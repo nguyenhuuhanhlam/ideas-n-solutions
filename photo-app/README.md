@@ -42,22 +42,25 @@ upload và chỉ báo kéo-làm-mới.
 ## Ẩn ảnh
 
 App tĩnh không xóa được ảnh trên Cloudinary (xóa cần chữ ký bằng API
-secret, không được để trong code trình duyệt), nên tính năng ẩn dùng
-"ảnh mốc": mỗi lần ẩn, app up 1 ảnh 1×1 trong suốt mang tag riêng
-`photo_app_hidden`, public_id = `hidden--` + public_id ảnh gốc. Mốc chỉ
-mang tag ẩn nên không hiện trong lưới chính. App đọc list JSON của tag
-mốc (`image/list/photo_app_hidden.json`) và lọc ảnh ẩn khỏi lưới trên
-mọi máy — máy vừa ẩn thấy ngay, máy khác thấy sau khi tải lại (list
-cache ~60s).
+secret, không được để trong code trình duyệt), nên danh sách ảnh ẩn lưu
+ở Firestore (project `dev-lab-vm` dùng chung với TuTi), tài liệu
+`photo_app_hidden/hidden` dạng `{ hidden: [public_id...] }`, đọc ghi qua
+REST API thuần (`src/hidden.js`, không cần Firebase SDK). App lọc ảnh
+ẩn khỏi lưới trên mọi máy; đọc Firestore lỗi (mất mạng) thì dùng cache
+localStorage gần nhất. Ảnh gốc vẫn nằm trên Cloudinary, không sinh thêm
+asset nào. Cần rule Firestore mở đọc/ghi cho collection
+`photo_app_hidden` (nội dung chỉ là public_id của ảnh vốn đã public).
 
 - **Ẩn:** trong trình xem, bấm "Ẩn ảnh" trong chú thích rồi xác nhận.
   Ảnh biến khỏi album trên mọi máy nhưng vẫn còn trên Cloudinary.
 - **Xem ảnh đã ẩn:** nút "Ảnh đã ẩn (n)" dưới lưới — liệt kê ảnh đã ẩn
-  kèm tên mốc của từng ảnh.
-- **Bỏ ẩn:** xóa ảnh mốc trong Cloudinary Console (Media Library, tìm
-  theo tên mốc `hidden--…`).
-- **Xóa hẳn ảnh:** xóa chính ảnh đó trong Cloudinary Console; mốc thừa
-  (trỏ tới ảnh không còn) tự vô hiệu vì không khớp ảnh nào.
+  kèm public_id của từng ảnh.
+- **Bỏ ẩn:** bấm "Bỏ ẩn" ngay trong danh sách đó.
+- **Xóa hẳn theo danh sách:** nút "Copy danh sách public_id" trong
+  danh sách ảnh đã ẩn; việc xóa thật chạy bằng script Admin API
+  `delete_resources` (tối đa 100 ID/lần gọi) với API secret giữ ngoài
+  app — hoặc xóa từng ảnh trong Cloudinary Console theo public_id.
+  Mục ẩn trỏ tới ảnh không còn trên Cloudinary thì tự vô hiệu.
 
 ## Đăng nhập tạm thời
 

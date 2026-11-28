@@ -16,16 +16,20 @@ import { VStack } from '@astryxdesign/core/VStack'
 import { isAuthed, setAuthed } from './auth.js'
 import {
   compressImage,
-  fetchHiddenIds,
   fetchPhotos,
-  markerPublicId,
   originalUrl,
   photoFromUpload,
   thumbUrl,
-  uploadHideMarker,
   uploadPhoto,
   viewUrl,
 } from './cloudinary.js'
+import {
+  addHiddenId,
+  cacheHiddenIds,
+  cachedHiddenIds,
+  fetchHiddenIds,
+  removeHiddenId,
+} from './hidden.js'
 import Login from './Login.jsx'
 
 const MAX_PARALLEL_UPLOADS = 3
@@ -103,10 +107,16 @@ export default function App() {
   const loadPhotos = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true)
     try {
-      // Danh sách ẩn tải kèm; lỗi thì mở hết (hiện tất cả) để không kẹt app.
+      // Danh sách ẩn tải kèm từ Firestore; không tới được thì dùng cache
+      // localStorage gần nhất để ảnh đã ẩn không hiện lại một cách khó hiểu.
       const [list, hidden] = await Promise.all([
         fetchPhotos(),
-        fetchHiddenIds().catch(() => new Set()),
+        fetchHiddenIds()
+          .then((ids) => {
+            cacheHiddenIds(ids)
+            return ids
+          })
+          .catch(() => cachedHiddenIds()),
       ])
       setPhotos((prev) => mergePhotos(prev, list))
       setHiddenIds(hidden)
@@ -134,8 +144,10 @@ export default function App() {
     setHiding(true)
     setHideError('')
     try {
-      await uploadHideMarker(hideTarget.public_id)
-      setHiddenIds((prev) => new Set(prev).add(hideTarget.public_id))
+      await addHiddenId(hiddenIds, hideTarget.public_id)
+      const next = new Set(hiddenIds).add(hideTarget.public_id)
+      setHiddenIds(next)
+      cacheHiddenIds(next)
       setViewerIndex(null)
       setHideTarget(null)
       setNotice({ text: 'Đã ẩn ảnh khỏi album trên mọi máy.', status: 'success' })
@@ -144,6 +156,39 @@ export default function App() {
       setHideError(err.message || 'Ẩn ảnh lỗi, thử lại sau')
     } finally {
       setHiding(false)
+    }
+  }
+
+  const unhide = async (p) => {
+    try {
+      await removeHiddenId(hiddenIds, p.public_id)
+      const next = new Set(hiddenIds)
+      next.delete(p.public_id)
+      setHiddenIds(next)
+      cacheHiddenIds(next)
+      if (next.size === 0) setShowHidden(false)
+    } catch (err) {
+      setNotice({
+        text: err.message || 'Bỏ ẩn lỗi, thử lại sau',
+        status: 'error',
+      })
+      setTimeout(() => setNotice(null), 5000)
+    }
+  }
+
+  const [copied, setCopied] = useState(false)
+  const copyHiddenList = async () => {
+    const text = hiddenPhotos.map((p) => p.public_id).join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setNotice({
+        text: 'Không copy được — trình duyệt chặn clipboard.',
+        status: 'error',
+      })
+      setTimeout(() => setNotice(null), 4000)
     }
   }
 
@@ -642,9 +687,9 @@ export default function App() {
           />
           <VStack gap={3}>
             <Text type="supporting">
-              Ảnh vẫn còn trên Cloudinary — để xóa hẳn, xóa ảnh trong
-              Cloudinary Console. Muốn hiện lại ảnh, xóa ảnh mốc{' '}
-              {markerPublicId(hideTarget.public_id)} trong Console.
+              Ảnh vẫn còn trên Cloudinary. Mở danh sách ảnh đã ẩn để hiện
+              lại bất cứ lúc nào, hoặc copy danh sách để xóa hẳn theo danh
+              sách.
             </Text>
             {hideError && <Banner status="error" title={hideError} />}
             <HStack gap={2}>
@@ -685,9 +730,9 @@ export default function App() {
           />
           <VStack gap={3}>
             <Text type="supporting">
-              Để hiện lại một ảnh, xóa ảnh mốc của nó trong Cloudinary
-              Console (Media Library, tìm theo tên mốc). Để xóa hẳn ảnh,
-              xóa chính ảnh đó trong Console.
+              Bấm Bỏ ẩn để hiện lại ảnh. Để xóa hẳn: copy danh sách
+              public_id dưới đây rồi nhờ xóa theo danh sách, hoặc xóa từng
+              ảnh trong Cloudinary Console theo public_id.
             </Text>
             <div className="hidden-list">
               {hiddenPhotos.map((p) => (
@@ -701,14 +746,24 @@ export default function App() {
                   <StackItem size="fill">
                     <VStack gap={0}>
                       <Text>{formatDate(p.created_at)}</Text>
-                      <Text type="supporting">
-                        Mốc: {markerPublicId(p.public_id)}
-                      </Text>
+                      <Text type="supporting">{p.public_id}</Text>
                     </VStack>
                   </StackItem>
+                  <Button
+                    label="Bỏ ẩn"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => unhide(p)}
+                  />
                 </HStack>
               ))}
             </div>
+            <Button
+              label={copied ? 'Đã copy' : 'Copy danh sách public_id'}
+              variant="secondary"
+              width="100%"
+              onClick={copyHiddenList}
+            />
           </VStack>
         </Dialog>
       )}
