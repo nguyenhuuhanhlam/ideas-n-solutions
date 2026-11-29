@@ -1,0 +1,46 @@
+# ============================================================
+#  CAU HINH TikTokLive Events - sua file nay de tu cau hinh
+#  Khoa bi mat (API key) KHONG ghi vao day - de trong file .env
+# ============================================================
+
+tiktok:
+  # Kenh can theo doi, dang @username hoac username
+  unique_id: "@tiktok"
+  # Khoa Euler Stream de tang gioi han ket noi (khong bat buoc).
+  # Lay mien phi tai eulerstream.com, dan vao file .env: SIGN_API_KEY=...
+  sign_api_key: "${SIGN_API_KEY}"
+
+events:
+  gift:
+    enabled: true
+    # true = chi tinh 1 lan khi chuoi qua lien tiep (streak) ket thuc.
+    # Neu de false se thay ca cac event giua streak va bi dem trung so luong.
+    only_final_streak: true
+    # Chi nhan qua co tong kim cuong tu muc nay tro len (0 = nhan tat ca)
+    min_diamonds: 0
+  comment:
+    enabled: true
+  like:
+    enabled: true
+  follow:
+    enabled: true
+  share:
+    enabled: true
+  join:
+    enabled: false        # nguoi vao phong - rat nhieu, mac dinh tat
+  viewer_count:
+    enabled: true         # so nguoi dang xem, cap nhat dinh ky
+  live_end:
+    enabled: true
+  unknown:
+    enabled: false        # cac event chua dinh nghia - bat khi can dieu tra
+
+output:
+  console: true           # in event ra man hinh
+  file: "logs/events.jsonl"   # ghi moi event 1 dong JSON vao file nay (de trong "" neu khong ghi)
+  include_raw: false      # true = kem theo toan bo du lieu tho cua TikTok trong moi dong JSON
+
+runtime:
+  wait_until_live: true             # true = cho kenh live roi moi ket noi
+  check_live_interval_seconds: 30   # bao lau kiem tra lai 1 lan khi cho live
+  reconnect: true                   # tu ket noi lai khi rot mang / ngat ket noi

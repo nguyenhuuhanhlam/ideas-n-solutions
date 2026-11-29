@@ -25,6 +25,7 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 | --- | --- | --- |
 | Clipboard Tool — tool tray Windows: tự chuẩn hoá link và bỏ `fbclid`, không lưu xuống đĩa | `clipboard-tool/` | Windows: `cargo build --release` rồi chạy `target/release/clipboard-tool.exe` (xem `clipboard-tool/README.md`) |
 | File Watcher — CLI Rust theo dõi thay đổi file không polling, web local xem log realtime | `file-watcher/` | `cargo build --release` rồi chạy `target/release/file-watcher` (Windows: `file-watcher.exe`) (xem `file-watcher/README.md`) |
+| TikTokLive Events — CLI Python bắt event TikTok LIVE (quà, comment, like...) theo cấu hình, ghi JSONL | `tiktoklive-events/` | `pip install -r requirements.txt` rồi chạy `python main.py` (xem `tiktoklive-events/README.md`) |
 
 Các app này chỉ có thẻ mô tả tĩnh ở trang chủ `index.html` (không có
 bản demo web) và không có bước build trong workflow Pages, vì chúng là
