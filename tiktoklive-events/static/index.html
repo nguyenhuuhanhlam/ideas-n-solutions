@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TikTokLive Events — Giám sát & Webhook quà tặng</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#fff; --line:#e3e6ea; --text:#16181d; --muted:#6b7280;
+    --accent:#fe2c55; --accent2:#25f4ee; --ok:#0a9d58; --err:#d93025; --warn:#b45309;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:#16181d;color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;font-weight:600}
+  header .sub{color:#a7adb8;font-size:13px}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600;background:#2a2e36;color:#d5d9e0}
+  .pill .dot{width:9px;height:9px;border-radius:50%;background:#8a919c}
+  .pill.connected{background:#063f27;color:#7ee2ae}.pill.connected .dot{background:#22c55e}
+  .pill.waiting_live,.pill.connecting,.pill.starting{background:#4a3503;color:#fcd34d}.pill.waiting_live .dot,.pill.connecting .dot,.pill.starting .dot{background:#f59e0b}
+  .pill.error{background:#4c0519;color:#fda4af}.pill.error .dot{background:#f43f5e}
+  main{max-width:1280px;margin:0 auto;padding:18px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+  .card h3{margin:0 0 12px;font-size:15px}
+  .card h3 .note{font-weight:400;color:var(--muted);font-size:12px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:14px;font-family:inherit;background:#fff;color:var(--text)}
+  textarea{resize:vertical;min-height:56px;font-family:Consolas,monospace;font-size:12.5px}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  button{cursor:pointer;border:0;border-radius:9px;padding:9px 14px;font-size:14px;font-weight:600;font-family:inherit}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-dark{background:#16181d;color:#fff}
+  .btn-ghost{background:#eef0f3;color:var(--text)}
+  .btn-sm{padding:5px 10px;font-size:12.5px;border-radius:7px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:#f8f9fb;border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+  .stat .v{font-size:21px;font-weight:700}
+  .stat .k{font-size:12px;color:var(--muted)}
+  #feed{display:flex;flex-direction:column;gap:7px;max-height:560px;overflow:auto}
+  .ev{display:flex;gap:10px;align-items:baseline;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font-size:13.5px;background:#fff}
+  .ev .time{color:var(--muted);font-size:12px;white-space:nowrap}
+  .ev.gift{border-left:4px solid var(--accent)}
+  .ev.comment{border-left:4px solid #9ca3af}
+  .ev.like{border-left:4px solid #f59e0b}
+  .ev.follow,.ev.share{border-left:4px solid var(--ok)}
+  .ev.connect{border-left:4px solid #2563eb}
+  .ev.live_end{border-left:4px solid var(--err)}
+  .ev .wh{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12.5px}
+  .ok{color:var(--ok);font-weight:600}.fail{color:var(--err);font-weight:600}
+  .muted{color:var(--muted);font-size:12.5px}
+  .full{grid-column:1/-1}
+  .switch{position:relative;width:38px;height:21px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{position:absolute;inset:0;background:#cbd2d9;border-radius:999px;transition:.15s}
+  .slider:before{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2.5px;left:3px;transition:.15s}
+  .switch input:checked + .slider{background:var(--ok)}
+  .switch input:checked + .slider:before{transform:translateX(16px)}
+  .msg{font-size:13px;margin-top:8px;min-height:16px}
+  .msg.err{color:var(--err)} .msg.good{color:var(--ok)}
+  ol.top{margin:0;padding-left:20px;font-size:13.5px}
+  ol.top li{margin:3px 0}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>TikTokLive Events</h1>
+  <span class="sub">Giám sát sự kiện LIVE &amp; webhook quà tặng</span>
+  <span style="flex:1"></span>
+  <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">Đang tải…</span></span>
+</header>
+
+<main>
+  <div>
+    <div class="card">
+      <h3>Điều khiển giám sát</h3>
+      <div class="row">
+        <button id="btnStart" class="btn-primary">▶ Bắt đầu nghe</button>
+        <button id="btnStop" class="btn-ghost">■ Dừng</button>
+      </div>
+      <div id="listenerMsg" class="msg"></div>
+      <label>Kênh đang theo dõi</label>
+      <input id="cfgUniqueId" placeholder="@username">
+      <label>Euler Stream API key <span class="muted" id="keyState"></span></label>
+      <input id="cfgApiKey" type="password" placeholder="Để trống = giữ nguyên key hiện tại">
+      <div style="margin-top:10px"><button id="btnSaveCfg" class="btn-dark" style="width:100%">Lưu cài đặt</button></div>
+      <div id="cfgMsg" class="msg"></div>
+      <p class="muted">Bật/tắt từng loại event và bộ lọc quà nằm trong file <b>settings.yaml</b> (mục <i>events</i>) — sửa file rồi khởi động lại việc nghe.</p>
+    </div>
+
+    <div class="card">
+      <h3>Thống kê</h3>
+      <div class="stats">
+        <div class="stat"><div class="v" id="stGifts">0</div><div class="k">Lượt tặng quà</div></div>
+        <div class="stat"><div class="v" id="stDiamonds">0</div><div class="k">Tổng kim cương 💎</div></div>
+        <div class="stat"><div class="v" id="stComments">0</div><div class="k">Bình luận</div></div>
+        <div class="stat"><div class="v" id="stViewers">–</div><div class="k">Đang xem (mới nhất)</div></div>
+        <div class="stat"><div class="v" id="stWhOk">0/0</div><div class="k">Webhook gửi thành công</div></div>
+        <div class="stat"><div class="v" id="stEvents">0</div><div class="k">Tổng event đã lưu</div></div>
+      </div>
+      <h3 style="margin-top:16px">Top người tặng quà</h3>
+      <ol class="top" id="topDonors"><li class="muted">Chưa có dữ liệu</li></ol>
+    </div>
+
+    <div class="card">
+      <h3>Phát event quà giả <span class="note">— để test webhook không cần live</span></h3>
+      <label>Người gửi (@unique_id)</label>
+      <input id="simSender" value="fan123">
+      <div class="row">
+        <div><label>Tên quà</label><input id="simGift" value="Rose"></div>
+        <div><label>Kim cương / cái</label><input id="simDiamond" type="number" value="1" min="0"></div>
+        <div><label>Số lượng</label><input id="simCount" type="number" value="5" min="1"></div>
+      </div>
+      <div style="margin-top:10px"><button id="btnSim" class="btn-dark" style="width:100%">Phát event giả</button></div>
+      <div id="simMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Luồng sự kiện trực tiếp
+        <span style="float:right"><button id="btnPauseFeed" class="btn-ghost btn-sm">Tạm dừng hiển thị</button>
+        <button id="btnClearFeed" class="btn-ghost btn-sm">Xoá hiển thị</button></span>
+      </h3>
+      <div id="feed"><p class="muted">Chưa có sự kiện nào. Bấm “Bắt đầu nghe” khi kênh đang live, hoặc phát event giả để thử.</p></div>
+    </div>
+
+    <div class="card">
+      <h3>Webhook cho sự kiện tặng quà</h3>
+      <form id="whForm">
+        <input type="hidden" id="whId">
+        <div class="row">
+          <div><label>Tên webhook</label><input id="whName" required placeholder="Ví dụ: n8n xử lý quà"></div>
+          <div><label>Phương thức</label>
+            <select id="whMethod"><option>POST</option><option>PUT</option></select></div>
+        </div>
+        <label>URL đích</label>
+        <input id="whUrl" required placeholder="https://…/webhook/…">
+        <div class="row">
+          <div><label>Chỉ gửi khi tổng kim cương ≥</label><input id="whMin" type="number" value="0" min="0"></div>
+          <div><label>Tên quà chứa chữ (để trống = mọi quà)</label><input id="whGiftContains" placeholder="Ví dụ: Galaxy"></div>
+        </div>
+        <label>Headers tuỳ thêm (JSON, không bắt buộc)</label>
+        <textarea id="whHeaders" placeholder='{"Authorization": "Bearer …"}'></textarea>
+        <label>Secret ký HMAC-SHA256 (không bắt buộc — gửi kèm header X-Signature)</label>
+        <input id="whSecret" type="password" placeholder="Để trống khi sửa = giữ nguyên secret cũ">
+        <label style="display:flex;align-items:center;gap:8px;color:var(--text)">
+          <span class="switch"><input type="checkbox" id="whEnabled" checked><span class="slider"></span></span> Đang bật
+        </label>
+        <div class="row" style="margin-top:8px">
+          <button type="submit" class="btn-primary" id="whSubmit">Thêm webhook</button>
+          <button type="button" class="btn-ghost" id="whCancel" style="display:none">Huỷ sửa</button>
+        </div>
+        <div id="whMsg" class="msg"></div>
+      </form>
+      <table>
+        <thead><tr><th>Tên</th><th>URL</th><th>Lọc</th><th>Bật</th><th></th></tr></thead>
+        <tbody id="whBody"><tr><td colspan="5" class="muted">Đang tải…</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Lịch sử gửi webhook <button id="btnRefreshDeliveries" class="btn-ghost btn-sm" style="float:right">Làm mới</button></h3>
+      <table>
+        <thead><tr><th>Thời gian</th><th>Webhook</th><th>Sự kiện</th><th>Kết quả</th><th>Lần thử</th></tr></thead>
+        <tbody id="dlBody"><tr><td colspan="5" class="muted">Chưa có lần gửi nào</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let feedPaused = false;
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  if(!r.ok){ let t = await r.text(); try{ t = JSON.parse(t).detail || t }catch(e){} throw new Error(t) }
+  return r.json();
+}
+const post = path => api(path, {method:"POST"});
+const jsonPost = (path, body) => api(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+const jsonPut = (path, body) => api(path, {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+
+/* ---------- Listener + settings ---------- */
+function renderStatus(st){
+  const pill = $("statusPill");
+  pill.className = "pill " + (st.state || "");
+  const names = {stopped:"Đã dừng", starting:"Đang khởi động", waiting_live:"Đang chờ live", connecting:"Đang kết nối", connected:"Đang nghe LIVE", error:"Lỗi"};
+  $("statusText").textContent = (names[st.state] || st.state) + (st.streamer ? " · " + st.streamer : "");
+  $("listenerMsg").textContent = st.message || "";
+  $("listenerMsg").className = "msg" + (st.state === "error" ? " err" : "");
+  $("btnStart").disabled = !!st.running;
+  $("btnStop").disabled = !st.running;
+}
+async function refreshStatus(){
+  try{ renderStatus(await api("/api/listener")); }catch(e){}
+  try{
+    const s = await api("/api/stats");
+    $("stGifts").textContent = s.gift_events;
+    $("stDiamonds").textContent = s.gift_diamonds.toLocaleString("vi-VN");
+    $("stComments").textContent = s.counts.comment || 0;
+    $("stViewers").textContent = s.latest_viewers ?? "–";
+    $("stWhOk").textContent = s.deliveries.success + "/" + s.deliveries.total;
+    $("stEvents").textContent = Object.values(s.counts).reduce((a,b)=>a+b,0);
+    $("topDonors").innerHTML = s.top_donors.length
+      ? s.top_donors.map(d => `<li><b>@${esc(d.user_unique_id)}</b> (${esc(d.nickname || "")}) — ${Number(d.diamonds).toLocaleString("vi-VN")} 💎 · ${d.gifts} lượt</li>`).join("")
+      : '<li class="muted">Chưa có dữ liệu</li>';
+  }catch(e){}
+}
+$("btnStart").onclick = async () => { try{ renderStatus(await post("/api/listener/start")); }catch(e){ alert(e.message) } refreshStatus(); };
+$("btnStop").onclick = async () => { try{ renderStatus(await post("/api/listener/stop")); }catch(e){ alert(e.message) } refreshStatus(); };
+
+async function loadSettings(){
+  const s = await api("/api/settings");
+  $("cfgUniqueId").value = s.unique_id || "";
+  $("keyState").textContent = s.sign_api_key_set ? "(đã có key)" : "(CHƯA có key — kết nối dễ bị Euler từ chối 401)";
+}
+$("btnSaveCfg").onclick = async () => {
+  const body = { unique_id: $("cfgUniqueId").value.trim() };
+  const key = $("cfgApiKey").value.trim();
+  if(key) body.sign_api_key = key;
+  try{
+    await jsonPut("/api/settings", body);
+    $("cfgApiKey").value = "";
+    $("cfgMsg").textContent = "Đã lưu cài đặt."; $("cfgMsg").className = "msg good";
+    loadSettings();
+  }catch(e){ $("cfgMsg").textContent = e.message; $("cfgMsg").className = "msg err"; }
+};
+
+/* ---------- Feed ---------- */
+function describeEvent(d){
+  const u = d.user || {}, t = (d.timestamp || "").slice(11,19);
+  let html = "";
+  if(d.event === "gift"){ const g = d.gift || {}; html = `🎁 <b>@${esc(u.unique_id)}</b> (${esc(u.nickname || "")}) tặng <b>${g.count}x ${esc(g.name)}</b> — ${Number(g.diamond_total).toLocaleString("vi-VN")} 💎`; }
+  else if(d.event === "comment") html = `💬 <b>@${esc(u.unique_id)}</b>: ${esc(d.comment)}`;
+  else if(d.event === "like") html = `❤️ <b>@${esc(u.unique_id)}</b> thích x${esc(d.like_count)} (tổng: ${esc(d.total_likes)})`;
+  else if(d.event === "follow") html = `➕ <b>@${esc(u.unique_id)}</b> vừa follow`;
+  else if(d.event === "share") html = `🔁 <b>@${esc(u.unique_id)}</b> vừa chia sẻ`;
+  else if(d.event === "join") html = `🚪 <b>@${esc(u.unique_id)}</b> vào phòng`;
+  else if(d.event === "viewer_count") html = `👀 Đang xem: <b>${esc(d.viewer_count)}</b>`;
+  else if(d.event === "connect") html = `✅ Đã kết nối tới <b>${esc(d.streamer)}</b> (Room ${esc(d.room_id)})`;
+  else if(d.event === "live_end") html = `🛑 Livestream đã kết thúc`;
+  else html = esc(d.event);
+  if(d.simulated) html += ' <span class="muted">(giả)</span>';
+  return `<span class="time">${t}</span><span>${html}</span>`;
+}
+function addFeed(d){
+  if(feedPaused) return;
+  const feed = $("feed");
+  if(feed.querySelector("p")) feed.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "ev " + d.event;
+  div.innerHTML = describeEvent(d);
+  feed.prepend(div);
+  while(feed.children.length > 100) feed.lastChild.remove();
+}
+$("btnPauseFeed").onclick = e => { feedPaused = !feedPaused; e.target.textContent = feedPaused ? "Tiếp tục hiển thị" : "Tạm dừng hiển thị"; };
+$("btnClearFeed").onclick = () => { $("feed").innerHTML = '<p class="muted">Đã xoá hiển thị (dữ liệu đã lưu vẫn còn).</p>'; };
+
+function connectStream(){
+  const es = new EventSource("/api/stream");
+  es.onmessage = ev => {
+    try{
+      const item = JSON.parse(ev.data);
+      if(item.type === "event") addFeed(item.data);
+      if(item.type === "delivery"){ loadDeliveries(); refreshStatus(); }
+      if(item.type === "event" && item.data.event === "gift") refreshStatus();
+    }catch(e){}
+  };
+  es.onerror = () => { /* EventSource tu ket noi lai */ };
+}
+
+/* ---------- Webhooks ---------- */
+let webhooks = [];
+async function loadWebhooks(){
+  webhooks = await api("/api/webhooks");
+  const body = $("whBody");
+  if(!webhooks.length){ body.innerHTML = '<tr><td colspan="5" class="muted">Chưa có webhook nào — thêm ở form phía trên.</td></tr>'; return; }
+  body.innerHTML = webhooks.map(w => `<tr>
+    <td><b>${esc(w.name)}</b><br><span class="muted">${esc(w.method)}${w.has_secret ? " · có secret" : ""}</span></td>
+    <td style="word-break:break-all">${esc(w.url)}</td>
+    <td>${w.min_diamonds ? "≥ " + w.min_diamonds + " 💎" : "mọi mức"}${w.gift_name_contains ? "<br>quà chứa “" + esc(w.gift_name_contains) + "”" : ""}</td>
+    <td><span class="switch"><input type="checkbox" ${w.enabled ? "checked" : ""} onchange="toggleWh(${w.id}, this.checked)"><span class="slider"></span></span></td>
+    <td style="white-space:nowrap">
+      <button class="btn-ghost btn-sm" onclick="testWh(${w.id})">Gửi thử</button>
+      <button class="btn-ghost btn-sm" onclick="editWh(${w.id})">Sửa</button>
+      <button class="btn-ghost btn-sm" onclick="delWh(${w.id})">Xoá</button>
+    </td></tr>`).join("");
+}
+function whFormData(){
+  let headers = {};
+  const raw = $("whHeaders").value.trim();
+  if(raw){ headers = JSON.parse(raw); }
+  const data = {
+    name: $("whName").value.trim(), url: $("whUrl").value.trim(),
+    method: $("whMethod").value, headers,
+    min_diamonds: parseInt($("whMin").value || "0", 10),
+    gift_name_contains: $("whGiftContains").value.trim(),
+    enabled: $("whEnabled").checked,
+  };
+  const secret = $("whSecret").value;
+  if($("whId").value){ if(secret) data.secret = secret; }  // sua: trong = giu nguyen
+  else data.secret = secret;
+  return data;
+}
+$("whForm").onsubmit = async e => {
+  e.preventDefault();
+  try{
+    const data = whFormData();
+    if($("whId").value) await jsonPut("/api/webhooks/" + $("whId").value, data);
+    else await jsonPost("/api/webhooks", data);
+    resetWhForm();
+    $("whMsg").textContent = "Đã lưu webhook."; $("whMsg").className = "msg good";
+    loadWebhooks();
+  }catch(err){ $("whMsg").textContent = "Lỗi: " + err.message; $("whMsg").className = "msg err"; }
+};
+function resetWhForm(){
+  $("whForm").reset(); $("whId").value = ""; $("whEnabled").checked = true;
+  $("whSubmit").textContent = "Thêm webhook"; $("whCancel").style.display = "none"; $("whSecret").value = "";
+}
+$("whCancel").onclick = resetWhForm;
+window.editWh = id => {
+  const w = webhooks.find(x => x.id === id); if(!w) return;
+  $("whId").value = w.id; $("whName").value = w.name; $("whUrl").value = w.url;
+  $("whMethod").value = w.method; $("whMin").value = w.min_diamonds;
+  $("whGiftContains").value = w.gift_name_contains || "";
+  $("whHeaders").value = Object.keys(w.headers || {}).length ? JSON.stringify(w.headers, null, 2) : "";
+  $("whEnabled").checked = w.enabled; $("whSecret").value = "";
+  $("whSubmit").textContent = "Lưu thay đổi"; $("whCancel").style.display = "";
+  window.scrollTo({top: $("whForm").offsetTop - 80, behavior: "smooth"});
+};
+window.delWh = async id => { if(confirm("Xoá webhook này?")){ await api("/api/webhooks/" + id, {method:"DELETE"}); loadWebhooks(); } };
+window.toggleWh = async (id, enabled) => {
+  const w = webhooks.find(x => x.id === id); if(!w) return;
+  await jsonPut("/api/webhooks/" + id, {name: w.name, url: w.url, method: w.method, headers: w.headers || {},
+    min_diamonds: w.min_diamonds, gift_name_contains: w.gift_name_contains || "", enabled});
+  loadWebhooks();
+};
+window.testWh = async id => { await post("/api/webhooks/" + id + "/test"); setTimeout(loadDeliveries, 1200); alert("Đã xếp hàng gửi thử — xem kết quả ở Lịch sử gửi."); };
+
+/* ---------- Deliveries ---------- */
+async function loadDeliveries(){
+  const rows = await api("/api/deliveries?limit=50");
+  $("dlBody").innerHTML = rows.length ? rows.map(d => `<tr>
+    <td style="white-space:nowrap">${esc((d.created_at || "").replace("T", " ").slice(0, 19))}</td>
+    <td><b>${esc(d.webhook_name)}</b>${d.is_test ? ' <span class="muted">(test)</span>' : ""}</td>
+    <td>${esc(d.event_summary)}</td>
+    <td>${d.success ? '<span class="ok">Thành công</span>' : '<span class="fail">Thất bại</span>'} <span class="muted">${d.status_code ? "HTTP " + d.status_code : esc(d.error || "")}</span></td>
+    <td>${d.attempts}</td></tr>`).join("")
+    : '<tr><td colspan="5" class="muted">Chưa có lần gửi nào</td></tr>';
+}
+$("btnRefreshDeliveries").onclick = loadDeliveries;
+
+/* ---------- Simulate ---------- */
+$("btnSim").onclick = async () => {
+  try{
+    await jsonPost("/api/simulate/gift", {
+      sender: $("simSender").value.trim() || "fan123", nickname: $("simSender").value.trim(),
+      gift_name: $("simGift").value.trim() || "Rose",
+      diamond_each: parseInt($("simDiamond").value || "1", 10),
+      count: parseInt($("simCount").value || "1", 10),
+    });
+    $("simMsg").textContent = "Đã phát event giả — xem luồng sự kiện và lịch sử gửi webhook."; $("simMsg").className = "msg good";
+    setTimeout(() => { loadDeliveries(); refreshStatus(); }, 1200);
+  }catch(e){ $("simMsg").textContent = e.message; $("simMsg").className = "msg err"; }
+};
+
+/* ---------- Init ---------- */
+(async function init(){
+  await loadSettings();
+  await loadWebhooks();
+  await loadDeliveries();
+  const old = await api("/api/events?limit=50");
+  old.forEach(addFeed);
+  await refreshStatus();
+  connectStream();
+  setInterval(refreshStatus, 5000);
+})();
+</script>
+</body>
+</html>

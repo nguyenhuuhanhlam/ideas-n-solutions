@@ -44,3 +44,8 @@ runtime:
   wait_until_live: true             # true = cho kenh live roi moi ket noi
   check_live_interval_seconds: 30   # bao lau kiem tra lai 1 lan khi cho live
   reconnect: true                   # tu ket noi lai khi rot mang / ngat ket noi
+
+# Giao dien web giam sat (python app.py) - chi mo tren may nay (localhost)
+server:
+  host: "127.0.0.1"
+  port: 8765

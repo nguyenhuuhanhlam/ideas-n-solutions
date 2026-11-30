@@ -1,2 +1,5 @@
 TikTokLive==7.0.1
 PyYAML>=6.0
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27

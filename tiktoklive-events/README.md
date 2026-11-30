@@ -1,10 +1,56 @@
-# TikTokLive Events — Giai đoạn 1: Lấy events từ TikTok LIVE
+# TikTokLive Events — Bắt events TikTok LIVE + frontend giám sát & webhook quà tặng
 
 Chương trình Python dùng thư viện **TikTokLive 7.0.1** để kết nối tới một kênh TikTok đang LIVE,
 bắt các event (quà tặng, comment, like, follow, share, số người xem, kết thúc live),
 chuẩn hoá thành JSON, in ra màn hình và ghi vào file `logs/events.jsonl`.
 
-Giai đoạn này **chưa** gọi sang API/ứng dụng khác — đó là giai đoạn 2, sẽ gắn thêm tại `EventSink` trong `main.py`.
+Có 2 cách chạy:
+- **Dòng lệnh** (`python main.py`) — bản giai đoạn 1, xem các mục dưới.
+- **Giao diện web** (`python app.py`) — giai đoạn 2: frontend giám sát + quản lý webhook, xem mục "Giao diện web".
+
+## Giao diện web — giám sát & webhook quà tặng
+
+```bat
+python app.py
+```
+
+Rồi mở **http://127.0.0.1:8765** (cổng/host đổi trong `settings.yaml` mục `server`).
+Giao diện chỉ nghe ở localhost, không mở ra mạng ngoài.
+
+Tính năng:
+
+- **Giám sát:** trạng thái kết nối theo thời gian thực (chờ live / đang nghe / lỗi — lỗi 401 của Euler
+  được dịch thành hướng dẫn điền API key), nút Bắt đầu/Dừng nghe, luồng sự kiện trực tiếp,
+  thống kê (lượt quà, tổng kim cương, bình luận, số người xem mới nhất) và top người tặng quà.
+- **Cài đặt ngay trên web:** đổi kênh `@unique_id`, điền API key Euler (lưu vào `.env`, không hiển thị lại).
+  Bật/tắt từng loại event vẫn sửa trong `settings.yaml` mục `events`.
+- **Webhook cho sự kiện tặng quà:** thêm/sửa/xoá/bật-tắt webhook với các bộ lọc:
+  tổng kim cương tối thiểu, tên quà chứa chữ. Mỗi webhook chọn POST/PUT, thêm headers tuỳ ý,
+  và secret để ký **HMAC-SHA256** (header `X-Signature: sha256=...`) nếu phía nhận cần kiểm chứng.
+  Gửi qua hàng đợi riêng (không nghẽn luồng nghe live), **tự thử lại 3 lần** khi lỗi,
+  mọi lần gửi đều ghi vào **lịch sử gửi** (thành công/thất bại, mã HTTP, số lần thử).
+- **Kiểm tra không cần live:** nút "Gửi thử" trên từng webhook và ô "Phát event quà giả"
+  (tự đặt người gửi, tên quà, kim cương, số lượng) — event giả đi qua đúng đường ống thật:
+  lọc → hàng đợi → gọi webhook → ghi lịch sử.
+
+Payload webhook nhận được chính là JSON sự kiện đã chuẩn hoá, kèm khối `webhook`:
+
+```json
+{
+  "event": "gift", "timestamp": "2026-11-30T10:31:16+07:00", "streamer": "@kenh",
+  "user": {"unique_id": "fan123", "nickname": "Minh Anh"},
+  "gift": {"id": 5655, "name": "Rose", "count": 5, "diamond_each": 1, "diamond_total": 5, "streaking": false},
+  "webhook": {"id": 1, "name": "n8n xu ly qua"}
+}
+```
+
+Dữ liệu web (webhook, lịch sử gửi, sự kiện đã lưu) nằm trong file SQLite `data.db`
+cạnh chương trình — xoá file này là làm mới toàn bộ (trừ `settings.yaml` và `.env`).
+
+Đã kiểm chứng đầu-cuối (2026-11-30, bằng receiver giả tại máy này): bộ lọc kim cương
+hoạt động đúng (webhook ≥500💎 chỉ nhận Galaxy 1000💎, không nhận Rose 5💎), chữ ký HMAC
+được gửi kèm khi có secret, webhook chết được thử lại đúng 3 lần và ghi lịch sử thất bại,
+luồng trực tiếp SSE đẩy event lên giao diện ngay khi phát event giả.
 
 ## Yêu cầu
 
