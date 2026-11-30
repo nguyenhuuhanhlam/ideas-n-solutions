@@ -6,6 +6,7 @@
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 import re
 import sqlite3
@@ -532,6 +533,47 @@ async def listener_start():
 @app.post("/api/listener/stop")
 async def listener_stop():
     return await listener.stop()
+
+
+@app.get("/api/channel/check")
+async def channel_check(unique_id: Optional[str] = None):
+    """Kiem tra nhanh 1 kenh: co ton tai khong, dang live khong, da co API key chua.
+    Chi doc thong tin cong khai qua is_live() - chua ket noi nghe that."""
+    load_dotenv(ENV_PATH)
+    import os
+    settings = load_settings(SETTINGS_PATH)
+    streamer = (unique_id or (settings.get("tiktok") or {}).get("unique_id") or "").strip()
+    result = {"unique_id": streamer, "checked_at": now_iso(),
+              "sign_api_key_set": bool(os.environ.get("SIGN_API_KEY")),
+              "exists": None, "live": None, "room_id": None, "title": None, "error": ""}
+    if not streamer:
+        result["error"] = "Chua nhap unique_id cua kenh"
+        return result
+    try:
+        client = make_client(settings, streamer)
+        live = await client.is_live()
+        result["exists"] = True
+        result["live"] = bool(live)
+        if live:
+            try:
+                result["room_id"] = client.room_id
+            except Exception:
+                pass
+            try:
+                info = client.room_info
+                if inspect.isawaitable(info):
+                    info = await info
+                if isinstance(info, dict):
+                    result["title"] = info.get("title") or (info.get("data") or {}).get("title")
+            except Exception:
+                pass
+    except Exception as e:
+        if type(e).__name__ == "UserNotFoundError":
+            result["exists"] = False
+            result["error"] = f"Kenh {streamer} khong ton tai (kiem tra lai unique_id)"
+        else:
+            result["error"] = f"{type(e).__name__}: {str(e)[:250]}"
+    return result
 
 
 @app.get("/api/settings")

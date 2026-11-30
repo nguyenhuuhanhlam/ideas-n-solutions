@@ -29,6 +29,9 @@ Tính năng:
 - **Giám sát:** trạng thái kết nối theo thời gian thực (chờ live / đang nghe / lỗi — lỗi 401 của Euler
   được dịch thành hướng dẫn điền API key), nút Bắt đầu/Dừng nghe, luồng sự kiện trực tiếp,
   thống kê (lượt quà, tổng kim cương, bình luận, số người xem mới nhất) và top người tặng quà.
+  Có nút **Kiểm tra kênh**: cho biết ngay kênh có tồn tại không, **đang live hay không** (kèm
+  tiêu đề buổi live nếu có) và đã có API key Euler chưa — tự kiểm tra khi mở trang và sau khi
+  lưu cài đặt, bấm lại lúc nào cũng được (đầu đọc `GET /api/channel/check?unique_id=@kenh`).
 - **Cài đặt ngay trên web:** đổi kênh `@unique_id`, điền API key Euler (lưu vào `.env`, không hiển thị lại).
   Bật/tắt từng loại event vẫn sửa trong `settings.yaml` mục `events`.
 - **Webhook cho sự kiện tặng quà:** thêm/sửa/xoá/bật-tắt webhook với các bộ lọc:

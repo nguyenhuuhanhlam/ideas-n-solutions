@@ -118,6 +118,8 @@
       <div id="listenerMsg" class="msg"></div>
       <label>Kênh đang theo dõi</label>
       <input id="cfgUniqueId" placeholder="@username">
+      <button id="btnCheckChannel" class="btn-ghost" style="width:100%;margin-top:8px">🔍 Kiểm tra kênh (có live không?)</button>
+      <div id="checkResult" class="msg"></div>
       <label>Euler Stream API key <span class="muted" id="keyState"></span></label>
       <input id="cfgApiKey" type="password" placeholder="Để trống = giữ nguyên key hiện tại">
       <div style="margin-top:10px"><button id="btnSaveCfg" class="btn-dark" style="width:100%">Lưu cài đặt</button></div>
@@ -309,8 +311,33 @@ $("btnSaveCfg").onclick = async () => {
     $("cfgApiKey").value = "";
     $("cfgMsg").textContent = "Đã lưu cài đặt."; $("cfgMsg").className = "msg good";
     loadSettings();
+    checkChannel();
   }catch(e){ $("cfgMsg").textContent = e.message; $("cfgMsg").className = "msg err"; }
 };
+
+/* ---------- Kiem tra kenh ---------- */
+async function checkChannel(){
+  const uid = $("cfgUniqueId").value.trim();
+  const el = $("checkResult");
+  el.className = "msg"; el.textContent = "Đang kiểm tra kênh…";
+  try{
+    const r = await api("/api/channel/check" + (uid ? "?unique_id=" + encodeURIComponent(uid) : ""));
+    let txt, cls = "msg";
+    if(r.exists === false){ txt = "🔴 " + (r.error || "Kênh không tồn tại"); cls += " err"; }
+    else if(r.error){ txt = "⚠️ Chưa kết luận được: " + r.error; cls += " err"; }
+    else if(r.live){
+      txt = `🟢 ${r.unique_id} ĐANG LIVE — kết nối được` + (r.title ? `: “${r.title}”` : "");
+      if(!r.sign_api_key_set) txt += " — nhưng CHƯA có API key Euler, lúc nghe thật có thể bị từ chối (401)";
+      cls += " good";
+    } else {
+      txt = `⚪ ${r.unique_id} tồn tại nhưng hiện không live — bấm Bắt đầu nghe, chương trình sẽ chờ tới khi kênh live`;
+      if(!r.sign_api_key_set) txt += "; nên điền API key Euler trước";
+    }
+    el.textContent = txt; el.className = cls;
+    return r;
+  }catch(e){ el.textContent = "Lỗi kiểm tra: " + e.message; el.className = "msg err"; }
+}
+$("btnCheckChannel").onclick = checkChannel;
 
 /* ---------- Feed ---------- */
 function describeEvent(d){
@@ -562,6 +589,7 @@ $("btnColRight").onclick = () => toggleCol("right");
 (async function init(){
   applyColState();
   await loadSettings();
+  checkChannel();
   await loadWebhooks();
   await loadRoutes();
   await loadObserved();
