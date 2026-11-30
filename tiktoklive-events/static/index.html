@@ -21,7 +21,18 @@
   .pill.connected{background:#063f27;color:#7ee2ae}.pill.connected .dot{background:#22c55e}
   .pill.waiting_live,.pill.connecting,.pill.starting{background:#4a3503;color:#fcd34d}.pill.waiting_live .dot,.pill.connecting .dot,.pill.starting .dot{background:#f59e0b}
   .pill.error{background:#4c0519;color:#fda4af}.pill.error .dot{background:#f43f5e}
-  main{flex:1;min-height:0;padding:14px;display:grid;grid-template-columns:330px minmax(0,1fr) 470px;gap:14px}
+  main{flex:1;min-height:0;padding:14px;display:grid;grid-template-columns:330px minmax(0,1fr) 470px;gap:14px;transition:grid-template-columns .18s ease}
+  main.left-collapsed{grid-template-columns:46px minmax(0,1fr) 470px}
+  main.right-collapsed{grid-template-columns:330px minmax(0,1fr) 46px}
+  main.left-collapsed.right-collapsed{grid-template-columns:46px minmax(0,1fr) 46px}
+  .col-rail{display:none}
+  main.left-collapsed #colLeft > *, main.right-collapsed #colRight > *{display:none}
+  main.left-collapsed #colLeft > .col-rail, main.right-collapsed #colRight > .col-rail{display:flex}
+  .col-rail{flex-direction:column;align-items:center;gap:12px;padding:12px 0;cursor:pointer;height:100%}
+  .col-rail .rail-label{writing-mode:vertical-rl;font-size:12.5px;color:var(--muted);font-weight:600;letter-spacing:.05em}
+  .col-rail:hover .rail-label{color:var(--accent)}
+  .hbtn{background:#2a2e36;color:#d5d9e0;padding:6px 12px;font-size:13px}
+  .hbtn.off{background:var(--accent);color:#fff}
   .col{overflow-y:auto;min-height:0;padding-right:2px}
   .col-center{overflow:hidden;display:flex}
   .feed-card{flex:1;display:flex;flex-direction:column;min-height:0;width:100%;margin-bottom:0}
@@ -74,10 +85,12 @@
   .badge.route{background:#fde7ee;color:#c21743}
   @media (max-width:1200px){
     body{height:auto;overflow:auto}
-    main{grid-template-columns:1fr}
+    main, main.left-collapsed, main.right-collapsed, main.left-collapsed.right-collapsed{grid-template-columns:1fr}
     .col{overflow:visible}
     .col-center{overflow:visible}
     #feed{max-height:480px;flex:none}
+    main.left-collapsed #colLeft > *, main.right-collapsed #colRight > *{display:block}
+    .col-rail{display:none !important}
   }
 </style>
 </head>
@@ -86,11 +99,16 @@
   <h1>TikTokLive Events</h1>
   <span class="sub">Giám sát sự kiện LIVE &amp; webhook quà tặng</span>
   <span style="flex:1"></span>
+  <button id="btnColLeft" class="hbtn" title="Thu gọn / mở cột điều khiển bên trái">◀ Điều khiển</button>
+  <button id="btnColRight" class="hbtn" title="Thu gọn / mở cột webhook bên phải">Webhook ▶</button>
   <span id="statusPill" class="pill"><span class="dot"></span><span id="statusText">Đang tải…</span></span>
 </header>
 
 <main>
-  <div class="col">
+  <div class="col" id="colLeft">
+    <div class="col-rail" onclick="toggleCol('left')" title="Mở cột điều khiển">
+      <button class="btn-ghost btn-sm">»</button><span class="rail-label">Điều khiển &amp; cài đặt</span>
+    </div>
     <div class="card">
       <h3>Điều khiển giám sát</h3>
       <div class="row">
@@ -146,7 +164,10 @@
     </div>
   </div>
 
-  <div class="col">
+  <div class="col" id="colRight">
+    <div class="col-rail" onclick="toggleCol('right')" title="Mở cột webhook">
+      <button class="btn-ghost btn-sm">«</button><span class="rail-label">Webhook &amp; định tuyến</span>
+    </div>
     <div class="card">
       <h3>Webhook cho sự kiện tặng quà</h3>
       <form id="whForm">
@@ -517,8 +538,29 @@ $("btnSim").onclick = async () => {
   }catch(e){ $("simMsg").textContent = e.message; $("simMsg").className = "msg err"; }
 };
 
+/* ---------- Thu gon 2 cot ben ---------- */
+function applyColState(){
+  const main = document.querySelector("main");
+  const L = localStorage.getItem("tle_col_left") === "1";
+  const R = localStorage.getItem("tle_col_right") === "1";
+  main.classList.toggle("left-collapsed", L);
+  main.classList.toggle("right-collapsed", R);
+  $("btnColLeft").classList.toggle("off", L);
+  $("btnColRight").classList.toggle("off", R);
+  $("btnColLeft").textContent = L ? "▶ Điều khiển" : "◀ Điều khiển";
+  $("btnColRight").textContent = R ? "Webhook ◀" : "Webhook ▶";
+}
+window.toggleCol = side => {
+  const key = side === "left" ? "tle_col_left" : "tle_col_right";
+  localStorage.setItem(key, localStorage.getItem(key) === "1" ? "0" : "1");
+  applyColState();
+};
+$("btnColLeft").onclick = () => toggleCol("left");
+$("btnColRight").onclick = () => toggleCol("right");
+
 /* ---------- Init ---------- */
 (async function init(){
+  applyColState();
   await loadSettings();
   await loadWebhooks();
   await loadRoutes();

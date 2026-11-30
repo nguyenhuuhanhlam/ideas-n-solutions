@@ -20,7 +20,9 @@ Giao diện chỉ nghe ở localhost, không mở ra mạng ngoài.
 Bố cục giao diện là **khung ứng dụng 3 cột, mỗi cột cuộn độc lập** (trang không cuộn chung):
 cột trái = điều khiển nghe/dừng + cài đặt + thống kê + phát event giả; cột giữa = luồng
 sự kiện trực tiếp trong khung riêng chiếm trọn chiều cao; cột phải = webhook lọc + bảng
-định tuyến theo quà + lịch sử gửi. Màn hình hẹp (≤1200px) tự xếp lại thành 1 cột.
+định tuyến theo quà + lịch sử gửi. **Hai cột bên thu gọn được** bằng nút trên thanh tiêu đề
+(hoặc bấm vào thanh ray dọc khi đã thu), cột giữa tự giãn ra, trạng thái thu/mở được nhớ
+lại cho lần mở sau. Màn hình hẹp (≤1200px) tự xếp lại thành 1 cột.
 
 Tính năng:
 
