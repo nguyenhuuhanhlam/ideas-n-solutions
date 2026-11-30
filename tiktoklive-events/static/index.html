@@ -11,7 +11,8 @@
     --radius:14px;
   }
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text)}
+  html,body{height:100%}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100vh;overflow:hidden}
   header{background:#16181d;color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   header h1{font-size:19px;margin:0;font-weight:600}
   header .sub{color:#a7adb8;font-size:13px}
@@ -20,7 +21,10 @@
   .pill.connected{background:#063f27;color:#7ee2ae}.pill.connected .dot{background:#22c55e}
   .pill.waiting_live,.pill.connecting,.pill.starting{background:#4a3503;color:#fcd34d}.pill.waiting_live .dot,.pill.connecting .dot,.pill.starting .dot{background:#f59e0b}
   .pill.error{background:#4c0519;color:#fda4af}.pill.error .dot{background:#f43f5e}
-  main{max-width:1280px;margin:0 auto;padding:18px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+  main{flex:1;min-height:0;padding:14px;display:grid;grid-template-columns:330px minmax(0,1fr) 470px;gap:14px}
+  .col{overflow-y:auto;min-height:0;padding-right:2px}
+  .col-center{overflow:hidden;display:flex}
+  .feed-card{flex:1;display:flex;flex-direction:column;min-height:0;width:100%;margin-bottom:0}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
   .card h3{margin:0 0 12px;font-size:15px}
   .card h3 .note{font-weight:400;color:var(--muted);font-size:12px}
@@ -38,7 +42,7 @@
   .stat{background:#f8f9fb;border:1px solid var(--line);border-radius:11px;padding:10px 12px}
   .stat .v{font-size:21px;font-weight:700}
   .stat .k{font-size:12px;color:var(--muted)}
-  #feed{display:flex;flex-direction:column;gap:7px;max-height:560px;overflow:auto}
+  #feed{display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;overflow-y:auto}
   .ev{display:flex;gap:10px;align-items:baseline;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font-size:13.5px;background:#fff}
   .ev .time{color:var(--muted);font-size:12px;white-space:nowrap}
   .ev.gift{border-left:4px solid var(--accent)}
@@ -68,7 +72,13 @@
   .chip:hover{border-color:var(--accent);color:var(--accent)}
   .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#eef0f3;color:var(--muted)}
   .badge.route{background:#fde7ee;color:#c21743}
-  @media (max-width:900px){main{grid-template-columns:1fr}}
+  @media (max-width:1200px){
+    body{height:auto;overflow:auto}
+    main{grid-template-columns:1fr}
+    .col{overflow:visible}
+    .col-center{overflow:visible}
+    #feed{max-height:480px;flex:none}
+  }
 </style>
 </head>
 <body>
@@ -80,7 +90,7 @@
 </header>
 
 <main>
-  <div>
+  <div class="col">
     <div class="card">
       <h3>Điều khiển giám sát</h3>
       <div class="row">
@@ -126,15 +136,17 @@
     </div>
   </div>
 
-  <div>
-    <div class="card">
+  <div class="col col-center">
+    <div class="card feed-card">
       <h3>Luồng sự kiện trực tiếp
         <span style="float:right"><button id="btnPauseFeed" class="btn-ghost btn-sm">Tạm dừng hiển thị</button>
         <button id="btnClearFeed" class="btn-ghost btn-sm">Xoá hiển thị</button></span>
       </h3>
       <div id="feed"><p class="muted">Chưa có sự kiện nào. Bấm “Bắt đầu nghe” khi kênh đang live, hoặc phát event giả để thử.</p></div>
     </div>
+  </div>
 
+  <div class="col">
     <div class="card">
       <h3>Webhook cho sự kiện tặng quà</h3>
       <form id="whForm">

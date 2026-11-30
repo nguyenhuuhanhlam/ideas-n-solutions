@@ -17,6 +17,11 @@ python app.py
 Rồi mở **http://127.0.0.1:8765** (cổng/host đổi trong `settings.yaml` mục `server`).
 Giao diện chỉ nghe ở localhost, không mở ra mạng ngoài.
 
+Bố cục giao diện là **khung ứng dụng 3 cột, mỗi cột cuộn độc lập** (trang không cuộn chung):
+cột trái = điều khiển nghe/dừng + cài đặt + thống kê + phát event giả; cột giữa = luồng
+sự kiện trực tiếp trong khung riêng chiếm trọn chiều cao; cột phải = webhook lọc + bảng
+định tuyến theo quà + lịch sử gửi. Màn hình hẹp (≤1200px) tự xếp lại thành 1 cột.
+
 Tính năng:
 
 - **Giám sát:** trạng thái kết nối theo thời gian thực (chờ live / đang nghe / lỗi — lỗi 401 của Euler
