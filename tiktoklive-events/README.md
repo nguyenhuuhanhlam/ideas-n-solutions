@@ -32,6 +32,9 @@ Tính năng:
   Có nút **Kiểm tra kênh**: cho biết ngay kênh có tồn tại không, **đang live hay không** (kèm
   tiêu đề buổi live nếu có) và đã có API key Euler chưa — tự kiểm tra khi mở trang và sau khi
   lưu cài đặt, bấm lại lúc nào cũng được (đầu đọc `GET /api/channel/check?unique_id=@kenh`).
+  Luồng sự kiện có **thanh lọc hiển thị**: bật/tắt từng loại (quà, chat, like, follow, chia sẻ,
+  vào phòng, người xem, hệ thống) và nút nhanh **"Chỉ quà + chat"** — chỉ lọc cái đang xem,
+  không ảnh hưởng việc lưu trữ, thống kê hay webhook; lựa chọn được nhớ cho lần mở sau.
 - **Cài đặt ngay trên web:** đổi kênh `@unique_id`, điền API key Euler (lưu vào `.env`, không hiển thị lại).
   Bật/tắt từng loại event vẫn sửa trong `settings.yaml` mục `events`.
 - **Webhook cho sự kiện tặng quà:** thêm/sửa/xoá/bật-tắt webhook với các bộ lọc:

@@ -81,6 +81,10 @@
   ol.top li{margin:3px 0}
   .chip{display:inline-block;padding:4px 11px;margin:0 6px 6px 0;border:1px solid var(--line);border-radius:999px;font-size:12.5px;background:#f8f9fb;cursor:pointer}
   .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .fbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+  .fchip{padding:4px 11px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;background:#16181d;color:#fff;font-weight:600}
+  .fchip.off{background:#eef0f3;color:var(--muted);font-weight:400;text-decoration:line-through}
+  .fpreset{background:none;border:0;color:var(--accent);font-size:12.5px;font-weight:600;padding:4px 2px;cursor:pointer}
   .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#eef0f3;color:var(--muted)}
   .badge.route{background:#fde7ee;color:#c21743}
   @media (max-width:1200px){
@@ -162,6 +166,20 @@
         <span style="float:right"><button id="btnPauseFeed" class="btn-ghost btn-sm">Tạm dừng hiển thị</button>
         <button id="btnClearFeed" class="btn-ghost btn-sm">Xoá hiển thị</button></span>
       </h3>
+      <div class="fbar" id="feedFilters">
+        <span class="muted" style="margin-right:2px">Hiện:</span>
+        <button type="button" class="fchip" data-group="gift">🎁 Quà</button>
+        <button type="button" class="fchip" data-group="comment">💬 Chat</button>
+        <button type="button" class="fchip" data-group="like">❤️ Like</button>
+        <button type="button" class="fchip" data-group="follow">➕ Follow</button>
+        <button type="button" class="fchip" data-group="share">🔁 Chia sẻ</button>
+        <button type="button" class="fchip" data-group="join">🚪 Vào phòng</button>
+        <button type="button" class="fchip" data-group="viewer_count">👀 Người xem</button>
+        <button type="button" class="fchip" data-group="system">⚙️ Hệ thống</button>
+        <span style="flex:1"></span>
+        <button type="button" class="fpreset" id="btnPresetGiftChat">Chỉ quà + chat</button>
+        <button type="button" class="fpreset" id="btnPresetAll">Tất cả</button>
+      </div>
       <div id="feed"><p class="muted">Chưa có sự kiện nào. Bấm “Bắt đầu nghe” khi kênh đang live, hoặc phát event giả để thử.</p></div>
     </div>
   </div>
@@ -362,12 +380,36 @@ function addFeed(d){
   if(feed.querySelector("p")) feed.innerHTML = "";
   const div = document.createElement("div");
   div.className = "ev " + d.event;
+  div.dataset.group = feedGroupOf(d.event);
   div.innerHTML = describeEvent(d);
+  if(feedFilters[div.dataset.group] === false) div.style.display = "none";
   feed.prepend(div);
   while(feed.children.length > 100) feed.lastChild.remove();
 }
 $("btnPauseFeed").onclick = e => { feedPaused = !feedPaused; e.target.textContent = feedPaused ? "Tiếp tục hiển thị" : "Tạm dừng hiển thị"; };
 $("btnClearFeed").onclick = () => { $("feed").innerHTML = '<p class="muted">Đã xoá hiển thị (dữ liệu đã lưu vẫn còn).</p>'; };
+
+/* ---------- Loc hien thi luong su kien (chi loc cai DANG XEM, khong anh huong luu tru/webhook) ---------- */
+const FEED_GROUPS = ["gift","comment","like","follow","share","join","viewer_count","system"];
+let feedFilters = {};
+try{ feedFilters = JSON.parse(localStorage.getItem("tle_feed_filters") || "{}"); }catch(e){ feedFilters = {}; }
+FEED_GROUPS.forEach(g => { if(feedFilters[g] === undefined) feedFilters[g] = true; });
+function feedGroupOf(kind){ return (kind === "connect" || kind === "live_end") ? "system" : kind; }
+function applyFeedFilters(){
+  document.querySelectorAll("#feedFilters .fchip").forEach(ch =>
+    ch.classList.toggle("off", !feedFilters[ch.dataset.group]));
+  document.querySelectorAll("#feed .ev").forEach(div => {
+    div.style.display = feedFilters[div.dataset.group] === false ? "none" : "";
+  });
+  localStorage.setItem("tle_feed_filters", JSON.stringify(feedFilters));
+}
+document.querySelectorAll("#feedFilters .fchip").forEach(ch =>
+  ch.onclick = () => { feedFilters[ch.dataset.group] = !feedFilters[ch.dataset.group]; applyFeedFilters(); });
+$("btnPresetGiftChat").onclick = () => {
+  FEED_GROUPS.forEach(g => feedFilters[g] = (g === "gift" || g === "comment"));
+  applyFeedFilters();
+};
+$("btnPresetAll").onclick = () => { FEED_GROUPS.forEach(g => feedFilters[g] = true); applyFeedFilters(); };
 
 function connectStream(){
   const es = new EventSource("/api/stream");
@@ -588,6 +630,7 @@ $("btnColRight").onclick = () => toggleCol("right");
 /* ---------- Init ---------- */
 (async function init(){
   applyColState();
+  applyFeedFilters();
   await loadSettings();
   checkChannel();
   await loadWebhooks();
