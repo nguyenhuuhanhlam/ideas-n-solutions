@@ -29,6 +29,15 @@ Tính năng:
   và secret để ký **HMAC-SHA256** (header `X-Signature: sha256=...`) nếu phía nhận cần kiểm chứng.
   Gửi qua hàng đợi riêng (không nghẽn luồng nghe live), **tự thử lại 3 lần** khi lỗi,
   mọi lần gửi đều ghi vào **lịch sử gửi** (thành công/thất bại, mã HTTP, số lần thử).
+- **Định tuyến theo từng món quà:** bảng riêng, mỗi món quà một URL webhook của chính nó —
+  khớp theo **Gift ID** (ổn định) hoặc **tên quà** (không phân biệt hoa thường). Quà chưa có
+  dòng riêng rơi về dòng **Mặc định** (nếu đặt). Phía trên bảng có danh sách **"Quà đã thấy"**
+  (từ các event đã lưu) để bấm chọn nhanh tên + ID khi tạo dòng. Lớp định tuyến chạy **song song**
+  với webhook lọc ở trên; payload gửi đi có thêm khối `route` (id, gift_id, gift_name),
+  và lịch sử gửi ghi rõ mỗi lần gửi thuộc lớp nào. Đã kiểm chứng (2026-11-30): Rose khớp dòng
+  Rose theo cả tên lẫn ID 5655, Galaxy đi đúng URL Galaxy, quà lạ "Comet" rơi về Mặc định,
+  webhook lọc vẫn nhận đủ mọi quà; DB `data.db` của bản trước được tự nâng cấp tại chỗ,
+  dữ liệu cũ giữ nguyên.
 - **Kiểm tra không cần live:** nút "Gửi thử" trên từng webhook và ô "Phát event quà giả"
   (tự đặt người gửi, tên quà, kim cương, số lượng) — event giả đi qua đúng đường ống thật:
   lọc → hàng đợi → gọi webhook → ghi lịch sử.

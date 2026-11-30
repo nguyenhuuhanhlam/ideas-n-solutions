@@ -86,7 +86,24 @@ def init_db() -> None:
             diamond_total INTEGER,
             payload_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS gift_routes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            gift_id INTEGER,
+            gift_name TEXT NOT NULL DEFAULT '',
+            url TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT 'POST',
+            headers_json TEXT NOT NULL DEFAULT '{}',
+            secret TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
         """)
+        # Nang cap bang deliveries cho cac DB da tao tu truoc: them cot nguon gui
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(deliveries)")}
+        if "source" not in cols:
+            conn.execute("ALTER TABLE deliveries ADD COLUMN source TEXT NOT NULL DEFAULT 'webhook'")
+        if "route_id" not in cols:
+            conn.execute("ALTER TABLE deliveries ADD COLUMN route_id INTEGER")
 
 
 def row_to_webhook(row: sqlite3.Row) -> dict:
@@ -99,6 +116,37 @@ def row_to_webhook(row: sqlite3.Row) -> dict:
     d.pop("secret", None)  # khong tra secret ve frontend
     d["has_secret"] = bool(row["secret"])
     return d
+
+
+def row_to_route(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["enabled"] = bool(d["enabled"])
+    try:
+        d["headers"] = json.loads(d.pop("headers_json") or "{}")
+    except Exception:
+        d["headers"] = {}
+    d.pop("secret", None)
+    d["has_secret"] = bool(row["secret"])
+    d["is_default"] = route_is_default(d)
+    d["label"] = d["gift_name"] or "Mac dinh (moi qua chua co dong rieng)"
+    return d
+
+
+def route_is_default(route: dict) -> bool:
+    return not (route.get("gift_name") or "").strip() and not route.get("gift_id")
+
+
+def route_matches_gift(route: dict, data: dict) -> bool:
+    """Route khop qua: theo gift ID (neu ca hai deu co) HOAC theo ten qua (khong phan biet hoa thuong)."""
+    gift = data.get("gift") or {}
+    rid = route.get("gift_id")
+    gid = gift.get("id")
+    if rid and gid and int(rid) == int(gid):
+        return True
+    rname = (route.get("gift_name") or "").strip().lower()
+    if rname and rname == (gift.get("name") or "").strip().lower():
+        return True
+    return False
 
 
 # ------------------------- SSE broadcast -------------------------
@@ -137,18 +185,18 @@ def gift_matches(webhook_row: dict, data: dict) -> bool:
     return True
 
 
-async def deliver(webhook: dict, payload: dict, is_test: bool) -> None:
-    """Gui 1 webhook voi retry, ghi lich su vao bang deliveries."""
+async def deliver(target: dict, payload: dict, is_test: bool, source: str = "webhook") -> None:
+    """Gui 1 lan goi (webhook loc hoac route theo qua) voi retry, ghi lich su vao deliveries."""
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json", "X-Event-Type": payload.get("event", "")}
     try:
-        custom = json.loads(webhook.get("headers_json") or "{}")
+        custom = json.loads(target.get("headers_json") or "{}")
         if isinstance(custom, dict):
             headers.update({str(k): str(v) for k, v in custom.items()})
     except Exception:
         pass
-    if webhook.get("secret"):
-        sig = hmac.new(webhook["secret"].encode(), body, hashlib.sha256).hexdigest()
+    if target.get("secret"):
+        sig = hmac.new(target["secret"].encode(), body, hashlib.sha256).hexdigest()
         headers["X-Signature"] = f"sha256={sig}"
     gift = payload.get("gift") or {}
     user = payload.get("user") or {}
@@ -164,7 +212,7 @@ async def deliver(webhook: dict, payload: dict, is_test: bool) -> None:
             for attempt in range(1, 4):
                 attempts = attempt
                 try:
-                    resp = await client.request(webhook["method"] or "POST", webhook["url"],
+                    resp = await client.request(target["method"] or "POST", target["url"],
                                                 content=body, headers=headers)
                     status_code = resp.status_code
                     if 200 <= resp.status_code < 300:
@@ -178,24 +226,29 @@ async def deliver(webhook: dict, payload: dict, is_test: bool) -> None:
                     await asyncio.sleep(1.5 * attempt)
     except Exception as e:
         error = f"{type(e).__name__}: {str(e)[:200]}"
+    display_name = target.get("label") or target["name"]
     with db() as conn:
         conn.execute(
-            "INSERT INTO deliveries (webhook_id, webhook_name, event_summary, status_code,"
-            " success, attempts, error, is_test, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (webhook["id"], webhook["name"], summary, status_code, success, attempts,
+            "INSERT INTO deliveries (webhook_id, route_id, source, webhook_name, event_summary,"
+            " status_code, success, attempts, error, is_test, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (target["id"] if source == "webhook" else None,
+             target["id"] if source == "route" else None,
+             source, display_name, summary, status_code, success, attempts,
              error, 1 if is_test else 0, now_iso()))
-    await broadcaster.publish({"type": "delivery", "webhook": webhook["name"],
+    await broadcaster.publish({"type": "delivery", "source": source, "target": display_name,
+                               "webhook": display_name,
                                "success": bool(success), "status_code": status_code,
                                "summary": summary, "timestamp": now_iso()})
 
 
 async def dispatch_worker() -> None:
     while True:
-        webhook, payload, is_test = await dispatch_queue.get()
+        target, payload, is_test, source = await dispatch_queue.get()
         try:
-            await deliver(webhook, payload, is_test)
+            await deliver(target, payload, is_test, source)
         except Exception as e:
-            print(f" Loi dispatch webhook: {e}", flush=True)
+            print(f" Loi dispatch: {e}", flush=True)
         dispatch_queue.task_done()
 
 
@@ -227,11 +280,25 @@ class Pipeline:
         if kind == "gift":
             with db() as conn:
                 rows = [dict(r) for r in conn.execute("SELECT * FROM webhooks WHERE enabled=1")]
+                route_rows = [dict(r) for r in conn.execute(
+                    "SELECT * FROM gift_routes WHERE enabled=1")]
+            # Lop 1: webhook loc theo dieu kien (nguong kim cuong / ten qua chua chu)
             for wh in rows:
                 if gift_matches(wh, data):
                     payload = dict(data)
                     payload["webhook"] = {"id": wh["id"], "name": wh["name"]}
-                    await dispatch_queue.put((wh, payload, False))
+                    await dispatch_queue.put((wh, payload, False, "webhook"))
+            # Lop 2: dinh tuyen theo tung mon qua - qua co dong rieng thi di dong do,
+            # khong co thi roi ve dong mac dinh (neu co)
+            specific = [r for r in route_rows
+                        if not route_is_default(r) and route_matches_gift(r, data)]
+            chosen = specific if specific else [r for r in route_rows if route_is_default(r)]
+            for r in chosen:
+                r["label"] = r["gift_name"] or "Mac dinh (moi qua chua co dong rieng)"
+                payload = dict(data)
+                payload["route"] = {"id": r["id"], "gift_id": r.get("gift_id"),
+                                    "gift_name": r.get("gift_name", "")}
+                await dispatch_queue.put((r, payload, False, "route"))
 
 
 pipeline = Pipeline()
@@ -425,10 +492,21 @@ class SettingsIn(BaseModel):
     sign_api_key: Optional[str] = None  # None = khong doi; "" = xoa; gia tri = dat moi
 
 
+class RouteIn(BaseModel):
+    gift_name: str = ""
+    gift_id: Optional[int] = None
+    url: str
+    method: str = "POST"
+    headers: dict = {}
+    secret: Optional[str] = None   # None = giu nguyen secret cu (khi sua); "" = xoa
+    enabled: bool = True
+
+
 class SimulateGiftIn(BaseModel):
     sender: str = "fan123"
     nickname: str = "Minh Anh"
     gift_name: str = "Rose"
+    gift_id: int = 0
     diamond_each: int = 1
     count: int = 5
 
@@ -569,8 +647,109 @@ async def webhooks_test(webhook_id: int):
     payload = sample_gift_payload(streamer)
     payload["webhook"] = {"id": wh["id"], "name": wh["name"]}
     payload["test"] = True
-    await dispatch_queue.put((wh, payload, True))
+    await dispatch_queue.put((wh, payload, True, "webhook"))
     return {"queued": True, "note": "Da xep hang gui - xem ket qua o Lich su gui"}
+
+
+# ------------------------- Dinh tuyen theo tung mon qua -------------------------
+
+def get_route_row(route_id: int) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM gift_routes WHERE id=?", (route_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Khong thay dong dinh tuyen")
+    return dict(row)
+
+
+def row_to_route_from_id(route_id: int) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM gift_routes WHERE id=?", (route_id,)).fetchone()
+    return row_to_route(row)
+
+
+@app.get("/api/routes")
+async def routes_list():
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM gift_routes ORDER BY id").fetchall()
+    return [row_to_route(r) for r in rows]
+
+
+@app.post("/api/routes")
+async def routes_create(body: RouteIn):
+    if not body.url.startswith(("http://", "https://")):
+        raise HTTPException(400, "URL phai bat dau bang http:// hoac https://")
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO gift_routes (gift_id, gift_name, url, method, headers_json, secret,"
+            " enabled, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (body.gift_id or None, body.gift_name.strip(), body.url.strip(),
+             (body.method or "POST").upper(), json.dumps(body.headers or {}),
+             body.secret or "", 1 if body.enabled else 0, now_iso()))
+        route_id = cur.lastrowid
+    return row_to_route_from_id(route_id)
+
+
+@app.put("/api/routes/{route_id}")
+async def routes_update(route_id: int, body: RouteIn):
+    old = get_route_row(route_id)
+    if not body.url.startswith(("http://", "https://")):
+        raise HTTPException(400, "URL phai bat dau bang http:// hoac https://")
+    secret = old["secret"] if body.secret is None else body.secret
+    with db() as conn:
+        conn.execute(
+            "UPDATE gift_routes SET gift_id=?, gift_name=?, url=?, method=?, headers_json=?,"
+            " secret=?, enabled=? WHERE id=?",
+            (body.gift_id or None, body.gift_name.strip(), body.url.strip(),
+             (body.method or "POST").upper(), json.dumps(body.headers or {}),
+             secret, 1 if body.enabled else 0, route_id))
+    return row_to_route_from_id(route_id)
+
+
+@app.delete("/api/routes/{route_id}")
+async def routes_delete(route_id: int):
+    get_route_row(route_id)
+    with db() as conn:
+        conn.execute("DELETE FROM gift_routes WHERE id=?", (route_id,))
+    return {"deleted": route_id}
+
+
+@app.post("/api/routes/{route_id}/test")
+async def routes_test(route_id: int):
+    r = get_route_row(route_id)
+    r["label"] = r["gift_name"] or "Mac dinh (moi qua chua co dong rieng)"
+    settings = load_settings(SETTINGS_PATH)
+    streamer = (settings.get("tiktok") or {}).get("unique_id", "@kenh")
+    payload = sample_gift_payload(streamer)
+    if r["gift_name"]:
+        payload["gift"]["name"] = r["gift_name"]
+    if r["gift_id"]:
+        payload["gift"]["id"] = r["gift_id"]
+    payload["route"] = {"id": r["id"], "gift_id": r.get("gift_id"),
+                        "gift_name": r.get("gift_name", "")}
+    payload["test"] = True
+    await dispatch_queue.put((r, payload, True, "route"))
+    return {"queued": True, "note": "Da xep hang gui - xem ket qua o Lich su gui"}
+
+
+@app.get("/api/gifts/observed")
+async def gifts_observed():
+    """Danh sach mon qua da tung thay trong cac event da luu - de chon nhanh khi tao route."""
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT payload_json FROM events WHERE kind='gift' ORDER BY id").fetchall()
+    agg: dict = {}
+    for r in rows:
+        try:
+            g = (json.loads(r["payload_json"]).get("gift") or {})
+        except Exception:
+            continue
+        key = (g.get("id") or 0, (g.get("name") or "").strip())
+        if not key[1]:
+            continue
+        a = agg.setdefault(key, {"gift_id": key[0], "name": key[1], "events": 0, "diamonds": 0})
+        a["events"] += 1
+        a["diamonds"] += int(g.get("diamond_total") or 0)
+    return sorted(agg.values(), key=lambda x: -x["diamonds"])
 
 
 @app.get("/api/deliveries")
@@ -627,7 +806,7 @@ async def simulate_gift(body: SimulateGiftIn):
     data = {
         "event": "gift", "timestamp": now_iso(), "streamer": streamer,
         "user": {"unique_id": body.sender, "nickname": body.nickname},
-        "gift": {"id": 0, "name": body.gift_name, "count": int(body.count),
+        "gift": {"id": int(body.gift_id or 0), "name": body.gift_name, "count": int(body.count),
                  "diamond_each": int(body.diamond_each),
                  "diamond_total": int(body.count) * int(body.diamond_each),
                  "streaking": False},
