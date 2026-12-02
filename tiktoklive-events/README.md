@@ -74,6 +74,32 @@ hoạt động đúng (webhook ≥500💎 chỉ nhận Galaxy 1000💎, không n
 được gửi kèm khi có secret, webhook chết được thử lại đúng 3 lần và ghi lịch sử thất bại,
 luồng trực tiếp SSE đẩy event lên giao diện ngay khi phát event giả.
 
+### Tự động cảm ơn khi có quà (reply vào chat của phòng)
+
+Thẻ **"Tự động cảm ơn khi có quà"** (cột trái): khi bật, mỗi event quà (đã chốt streak,
+đủ ngưỡng kim cương) sẽ được bot đăng một tin nhắn cảm ơn **thẳng vào khung chat của
+phòng** bằng hàm `send_room_chat` của TikTokLive.
+
+- Cần **session của một tài khoản TikTok**: cookie `sessionid` + `tt-target-idc` lấy từ
+  trình duyệt đang đăng nhập tài khoản đó (F12 → Application → Cookies → tiktok.com),
+  nhập trong giao diện — chỉ lưu vào `.env` (`TIKTOK_SESSION_ID`, `TIKTOK_TT_TARGET_IDC`),
+  API không bao giờ trả lại giá trị. Session tương đương khoá đăng nhập: không chia sẻ.
+- **Nên dùng tài khoản phụ/bot riêng**, không dùng tài khoản chính của kênh. Tài khoản
+  phải chat được trong phòng (phòng followers-only thì phải follow trước).
+- Lưu session xong phải **Dừng → Bắt đầu nghe lại** (session nạp lúc tạo client).
+- Chống spam có sẵn: hàng đợi tối đa 5 tin, **giãn cách giữa 2 tin** và **giãn cách theo
+  từng người tặng** cấu hình được, tin tối đa 150 ký tự, lịch sử gửi (thành công/thất bại
+  + phản hồi của TikTok) hiển thị ngay trong thẻ. Gửi quá dày có thể bị TikTok hạn chế
+  hoặc khoá tài khoản — giữ giãn cách mặc định (15 giây / 60 giây mỗi người) cho an toàn.
+- Mẫu câu mặc định: `Cảm ơn @{unique_id} ({nickname}) đã tặng {count}x {gift} — {diamonds} kim cương!`
+  Các biến: `{unique_id}`, `{nickname}`, `{gift}`, `{count}`, `{diamonds}`.
+- Tin nhắn đi qua endpoint chat của Euler bằng API key của bạn — nếu gửi thử báo lỗi từ
+  phía Euler thì có thể gói key hiện tại không gồm quyền gửi chat.
+- Đã kiểm chứng bằng client giả (2026-11-30): render mẫu câu đúng, giãn cách 2 giây giữa
+  2 tin được tôn trọng, người tặng 2 lần trong 60 giây chỉ được cảm ơn 1 lần, chưa có
+  session thì bỏ qua lặng lẽ, tin >150 ký tự bị chặn trước khi gửi. Gửi thật vào phòng
+  live cần session tài khoản thật của bạn nên chưa kiểm chứng tại máy này.
+
 ## Yêu cầu
 
 - Python **3.10 trở lên** (đã kiểm chứng với 3.12)

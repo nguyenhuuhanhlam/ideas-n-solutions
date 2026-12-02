@@ -98,6 +98,18 @@ def init_db() -> None:
             enabled INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS config (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS replies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            event_summary TEXT NOT NULL,
+            message TEXT NOT NULL,
+            success INTEGER NOT NULL DEFAULT 0,
+            response TEXT NOT NULL DEFAULT ''
+        );
         """)
         # Nang cap bang deliveries cho cac DB da tao tu truoc: them cot nguon gui
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(deliveries)")}
@@ -300,9 +312,154 @@ class Pipeline:
                 payload["route"] = {"id": r["id"], "gift_id": r.get("gift_id"),
                                     "gift_name": r.get("gift_name", "")}
                 await dispatch_queue.put((r, payload, False, "route"))
+            # Lop 3: tu dong reply cam on trong phong chat (neu bat + co session)
+            await reply_manager.maybe_enqueue(data)
 
 
 pipeline = Pipeline()
+
+
+# ------------------------- Tu dong reply cam on khi co qua -------------------------
+
+REPLY_DEFAULTS = {
+    "enabled": False,
+    "template": "Cảm ơn @{unique_id} ({nickname}) đã tặng {count}x {gift} — {diamonds} kim cương!",
+    "min_diamonds": 0,
+    "cooldown_seconds": 15,
+    "per_user_cooldown_seconds": 60,
+}
+
+
+def get_reply_config() -> dict:
+    cfg = dict(REPLY_DEFAULTS)
+    with db() as conn:
+        rows = conn.execute("SELECT key, value FROM config WHERE key LIKE 'reply_%'").fetchall()
+    for r in rows:
+        name = r["key"][len("reply_"):]
+        if name == "enabled":
+            cfg["enabled"] = r["value"] == "1"
+        elif name in ("min_diamonds", "cooldown_seconds", "per_user_cooldown_seconds"):
+            try:
+                cfg[name] = int(r["value"])
+            except Exception:
+                pass
+        elif name == "template":
+            cfg["template"] = r["value"]
+    return cfg
+
+
+def set_reply_config(cfg: dict) -> None:
+    items = {
+        "reply_enabled": "1" if cfg["enabled"] else "0",
+        "reply_template": str(cfg["template"]),
+        "reply_min_diamonds": str(int(cfg["min_diamonds"])),
+        "reply_cooldown_seconds": str(int(cfg["cooldown_seconds"])),
+        "reply_per_user_cooldown_seconds": str(int(cfg["per_user_cooldown_seconds"])),
+    }
+    with db() as conn:
+        conn.executemany("INSERT OR REPLACE INTO config (key, value) VALUES (?,?)",
+                         items.items())
+
+
+def session_configured() -> dict:
+    import os
+    load_dotenv(ENV_PATH)
+    return {"session_id_set": bool(os.environ.get("TIKTOK_SESSION_ID", "").strip()),
+            "tt_target_idc_set": bool(os.environ.get("TIKTOK_TT_TARGET_IDC", "").strip())}
+
+
+def render_reply(template: str, data: dict) -> str:
+    gift = data.get("gift") or {}
+    user = data.get("user") or {}
+    values = {"unique_id": user.get("unique_id") or "", "nickname": user.get("nickname") or "",
+              "gift": gift.get("name") or "", "count": gift.get("count") or 0,
+              "diamonds": gift.get("diamond_total") or 0}
+    out = template or ""
+    for k, v in values.items():
+        out = out.replace("{" + k + "}", str(v))
+    return out.strip()
+
+
+class ReplyManager:
+    """Hang doi gui tin cam on: gian cach giua cac tin + gian cach theo tung nguoi gui,
+    gioi han hang doi - tranh spam de TikTok khoa tai khoan."""
+
+    def __init__(self):
+        self.queue: asyncio.Queue = asyncio.Queue(maxsize=5)
+        self.last_sent_at: float = 0.0
+        self.per_user_at: dict = {}
+
+    async def maybe_enqueue(self, data: dict) -> None:
+        cfg = get_reply_config()
+        if not cfg["enabled"]:
+            return
+        sess = session_configured()
+        if not (sess["session_id_set"] and sess["tt_target_idc_set"]):
+            return  # chua co session thi bo qua am tham - trang thai da hien ro tren giao dien
+        gift = data.get("gift") or {}
+        if int(gift.get("diamond_total") or 0) < int(cfg["min_diamonds"]):
+            return
+        user = (data.get("user") or {}).get("unique_id") or ""
+        now = time.time()
+        per_user = int(cfg["per_user_cooldown_seconds"])
+        if per_user > 0 and now - self.per_user_at.get(user, 0) < per_user:
+            return  # nguoi nay vua duoc cam on xong
+        self.per_user_at[user] = now
+        message = render_reply(cfg["template"], data)
+        summary = (f"@{user} tang {gift.get('count')}x {gift.get('name')} "
+                   f"({gift.get('diamond_total')} kim cuong)")
+        try:
+            self.queue.put_nowait((summary, message))
+        except asyncio.QueueFull:
+            self._record(summary, message, False, "Hang doi day (qua nhieu qua cung luc) - da bo qua")
+
+    def _record(self, summary: str, message: str, success: bool, response: str) -> dict:
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO replies (created_at, event_summary, message, success, response)"
+                " VALUES (?,?,?,?,?)",
+                (now_iso(), summary, message, 1 if success else 0, response[:400]))
+        rec = {"summary": summary, "message": message, "success": success, "response": response}
+        return rec
+
+    async def _send_now(self, summary: str, message: str) -> dict:
+        if len(message) > 150:
+            return self._record(summary, message, False,
+                                f"Tin nhan dai {len(message)} ky tu - TikTok chi cho toi da 150")
+        client = listener.client
+        if client is None:
+            return self._record(summary, message, False,
+                                "Chua ket noi nghe - hay bam Bat dau nghe truoc")
+        try:
+            resp = await client.send_room_chat(message)
+            code = resp.get("code") if isinstance(resp, dict) else None
+            success = str(code) == "0"
+            rec = self._record(summary, message, success, str(resp)[:400])
+        except Exception as e:
+            rec = self._record(summary, message, False,
+                               f"{type(e).__name__}: {str(e)[:300]}")
+        self.last_sent_at = time.time()
+        await broadcaster.publish({"type": "reply", **rec, "timestamp": now_iso()})
+        return rec
+
+    async def send_test(self, message: str) -> dict:
+        return await self._send_now("[TEST] gui thu tu giao dien", message)
+
+    async def worker(self) -> None:
+        while True:
+            summary, message = await self.queue.get()
+            try:
+                cfg = get_reply_config()
+                wait = int(cfg["cooldown_seconds"]) - (time.time() - self.last_sent_at)
+                if self.last_sent_at and wait > 0:
+                    await asyncio.sleep(wait)
+                await self._send_now(summary, message)
+            except Exception as e:
+                print(f" Loi reply worker: {e}", flush=True)
+            self.queue.task_done()
+
+
+reply_manager = ReplyManager()
 
 
 # ------------------------- TikTok listener -------------------------
@@ -470,8 +627,10 @@ listener = ListenerManager()
 async def lifespan(app: FastAPI):
     init_db()
     worker = asyncio.create_task(dispatch_worker())
+    reply_worker = asyncio.create_task(reply_manager.worker())
     yield
     worker.cancel()
+    reply_worker.cancel()
 
 
 app = FastAPI(title="TikTokLive Events", lifespan=lifespan)
@@ -792,6 +951,95 @@ async def gifts_observed():
         a["events"] += 1
         a["diamonds"] += int(g.get("diamond_total") or 0)
     return sorted(agg.values(), key=lambda x: -x["diamonds"])
+
+
+# ------------------------- Tu dong reply cam on -------------------------
+
+def update_env_file(values: dict) -> None:
+    """Ghi/cap nhat cac khoa trong .env (gia tri rong = xoa khoa) va cap nhat os.environ."""
+    import os
+    lines, seen = [], set()
+    if ENV_PATH.exists():
+        for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            key = line.split("=", 1)[0].strip() if "=" in line else ""
+            if key in values:
+                seen.add(key)
+                if values[key] != "":
+                    lines.append(f"{key}={values[key]}")
+            else:
+                lines.append(line)
+    for k, v in values.items():
+        if k not in seen and v != "":
+            lines.append(f"{k}={v}")
+    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    for k, v in values.items():
+        if v:
+            os.environ[k] = v
+        else:
+            os.environ.pop(k, None)
+
+
+class ReplyIn(BaseModel):
+    enabled: bool = False
+    template: str = ""
+    min_diamonds: int = 0
+    cooldown_seconds: int = 15
+    per_user_cooldown_seconds: int = 60
+    session_id: Optional[str] = None      # None = giu nguyen; "" = xoa; gia tri = dat moi
+    tt_target_idc: Optional[str] = None
+
+
+class ReplyTestIn(BaseModel):
+    message: Optional[str] = None
+
+
+@app.get("/api/reply")
+async def reply_get():
+    sess = session_configured()
+    return {"config": get_reply_config(), **sess,
+            "queue_size": reply_manager.queue.qsize(),
+            "listener_running": bool(listener.status.get("running"))}
+
+
+@app.put("/api/reply")
+async def reply_put(body: ReplyIn):
+    updates = {}
+    if body.session_id is not None:
+        updates["TIKTOK_SESSION_ID"] = body.session_id.strip()
+    if body.tt_target_idc is not None:
+        updates["TIKTOK_TT_TARGET_IDC"] = body.tt_target_idc.strip()
+    if updates:
+        update_env_file(updates)
+    cfg = {"enabled": bool(body.enabled),
+           "template": body.template.strip() or REPLY_DEFAULTS["template"],
+           "min_diamonds": max(0, int(body.min_diamonds)),
+           "cooldown_seconds": max(0, int(body.cooldown_seconds)),
+           "per_user_cooldown_seconds": max(0, int(body.per_user_cooldown_seconds))}
+    set_reply_config(cfg)
+    return await reply_get()
+
+
+@app.post("/api/reply/test")
+async def reply_test(body: ReplyTestIn):
+    cfg = get_reply_config()
+    sample = {"user": {"unique_id": "fan_test", "nickname": "Nguoi Gui Thu"},
+              "gift": {"name": "Rose", "count": 5, "diamond_total": 5}}
+    message = (body.message or "").strip() or render_reply(cfg["template"], sample)
+    rec = await reply_manager.send_test(message)
+    return {"message": message, "success": rec["success"], "response": rec["response"]}
+
+
+@app.get("/api/replies")
+async def replies_list(limit: int = 20):
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM replies ORDER BY id DESC LIMIT ?",
+                            (limit,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["success"] = bool(d["success"])
+        out.append(d)
+    return out
 
 
 @app.get("/api/deliveries")

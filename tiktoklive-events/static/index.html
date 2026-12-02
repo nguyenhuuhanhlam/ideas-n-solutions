@@ -158,6 +158,32 @@
       <div style="margin-top:10px"><button id="btnSim" class="btn-dark" style="width:100%">Phát event giả</button></div>
       <div id="simMsg" class="msg"></div>
     </div>
+
+    <div class="card">
+      <h3>Tự động cảm ơn khi có quà <span class="note">— reply thẳng vào chat của phòng</span></h3>
+      <label><input type="checkbox" id="rpEnabled" style="width:auto"> Bật tự động cảm ơn</label>
+      <div class="hint">Bot sẽ đăng nhập bằng một tài khoản TikTok và nhắn tin cảm ơn trong phòng mỗi khi có người tặng quà (đủ ngưỡng). <b>Nên dùng tài khoản phụ/bot riêng</b>, không dùng tài khoản chính — gửi tin tự động quá dày có thể bị TikTok hạn chế/khoá tài khoản.</div>
+      <label>Session ID (cookie <i>sessionid</i>) <span id="rpSessionState" class="note"></span></label>
+      <input id="rpSessionId" type="password" autocomplete="off" placeholder="Để trống = giữ nguyên">
+      <label>TT Target IDC (cookie <i>tt-target-idc</i>) <span id="rpIdcState" class="note"></span></label>
+      <input id="rpIdc" autocomplete="off" placeholder="Để trống = giữ nguyên">
+      <div class="hint">Cách lấy: đăng nhập TikTok bằng tài khoản bot trên trình duyệt → F12 → thẻ <b>Application</b> → <b>Cookies</b> → <b>tiktok.com</b> → copy giá trị <i>sessionid</i> và <i>tt-target-idc</i>. Session tương đương khoá đăng nhập — chỉ lưu trong file .env trên máy này, không hiển thị lại. <b>Lưu xong cần Dừng → Bắt đầu nghe lại</b> để nạp session vào phiên nghe.</div>
+      <label>Mẫu câu cảm ơn</label>
+      <textarea id="rpTemplate" rows="2"></textarea>
+      <div class="hint">Biến dùng được: {unique_id} {nickname} {gift} {count} {diamonds}. Tin nhắn TikTok tối đa 150 ký tự.</div>
+      <div class="row">
+        <div><label>Chỉ cảm ơn từ (kim cương)</label><input id="rpMin" type="number" min="0" value="0"></div>
+        <div><label>Giãn cách 2 tin (giây)</label><input id="rpCooldown" type="number" min="0" value="15"></div>
+        <div><label>Giãn cách / người (giây)</label><input id="rpUserCooldown" type="number" min="0" value="60"></div>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button id="btnSaveReply" class="btn-dark">Lưu cài đặt reply</button>
+        <button id="btnTestReply" class="btn-ghost">Gửi thử 1 tin</button>
+      </div>
+      <div id="rpMsg" class="msg"></div>
+      <label style="margin-top:10px">Lịch sử gửi gần đây</label>
+      <ul id="rpHistory" class="hist"><li class="muted">Chưa gửi tin nào</li></ul>
+    </div>
   </div>
 
   <div class="col col-center">
@@ -418,6 +444,7 @@ function connectStream(){
       const item = JSON.parse(ev.data);
       if(item.type === "event") addFeed(item.data);
       if(item.type === "delivery"){ loadDeliveries(); refreshStatus(); }
+      if(item.type === "reply"){ loadReplies(); }
       if(item.type === "event" && item.data.event === "gift") refreshStatus();
     }catch(e){}
   };
@@ -628,6 +655,50 @@ $("btnColLeft").onclick = () => toggleCol("left");
 $("btnColRight").onclick = () => toggleCol("right");
 
 /* ---------- Init ---------- */
+async function loadReply(){
+  try{
+    const r = await api("/api/reply"); const c = r.config;
+    $("rpEnabled").checked = !!c.enabled;
+    $("rpTemplate").value = c.template || "";
+    $("rpMin").value = c.min_diamonds; $("rpCooldown").value = c.cooldown_seconds; $("rpUserCooldown").value = c.per_user_cooldown_seconds;
+    $("rpSessionState").textContent = r.session_id_set ? "(đã có — lưu trong .env)" : "(chưa có)";
+    $("rpIdcState").textContent = r.tt_target_idc_set ? "(đã có)" : "(chưa có)";
+  }catch(e){}
+}
+$("btnSaveReply").onclick = async () => {
+  const body = { enabled: $("rpEnabled").checked, template: $("rpTemplate").value,
+    min_diamonds: parseInt($("rpMin").value || "0"), cooldown_seconds: parseInt($("rpCooldown").value || "15"),
+    per_user_cooldown_seconds: parseInt($("rpUserCooldown").value || "60") };
+  const sid = $("rpSessionId").value.trim(), idc = $("rpIdc").value.trim();
+  if(sid) body.session_id = sid;
+  if(idc) body.tt_target_idc = idc;
+  try{
+    const r = await api("/api/reply", "PUT", body);
+    $("rpSessionId").value = ""; $("rpIdc").value = "";
+    await loadReply();
+    const okSess = r.session_id_set && r.tt_target_idc_set;
+    $("rpMsg").textContent = okSess ? "Đã lưu. Nếu vừa nạp session mới: Dừng → Bắt đầu nghe lại để áp dụng." : "Đã lưu cấu hình. Chưa có đủ session nên bot chưa gửi được tin.";
+    $("rpMsg").className = "msg good";
+  }catch(e){ $("rpMsg").textContent = e.message; $("rpMsg").className = "msg err"; }
+};
+$("btnTestReply").onclick = async () => {
+  $("rpMsg").textContent = "Đang gửi thử…"; $("rpMsg").className = "msg";
+  try{
+    const r = await api("/api/reply/test", "POST", {});
+    $("rpMsg").textContent = (r.success ? "Gửi thành công: " : "Gửi thất bại: ") + "“" + r.message + "” — " + r.response;
+    $("rpMsg").className = "msg " + (r.success ? "good" : "err");
+    loadReplies();
+  }catch(e){ $("rpMsg").textContent = e.message; $("rpMsg").className = "msg err"; }
+};
+async function loadReplies(){
+  try{
+    const rows = await api("/api/replies?limit=10");
+    $("rpHistory").innerHTML = rows.length ? rows.map(r =>
+      `<li class="${r.success ? "ok" : "fail"}"><b>${r.success ? "✓" : "✗"}</b> ${esc(r.message)} <span class="muted">— ${esc(r.event_summary)}</span></li>`).join("")
+      : `<li class="muted">Chưa gửi tin nào</li>`;
+  }catch(e){}
+}
+
 (async function init(){
   applyColState();
   applyFeedFilters();
@@ -637,6 +708,8 @@ $("btnColRight").onclick = () => toggleCol("right");
   await loadRoutes();
   await loadObserved();
   await loadDeliveries();
+  await loadReply();
+  await loadReplies();
   const old = await api("/api/events?limit=50");
   old.forEach(addFeed);
   await refreshStatus();

@@ -279,7 +279,18 @@ def make_client(settings: dict, streamer: str):
     sign_key = (settings.get("tiktok") or {}).get("sign_api_key") or ""
     if sign_key:
         WebDefaults.tiktok_sign_api_key = sign_key
-    return TikTokLiveClient(unique_id=streamer)
+    client = TikTokLiveClient(unique_id=streamer)
+    # Neu co session TikTok trong .env thi nap vao client - can cho gui tin nhan chat
+    # (send_room_chat). Chi nap khi co DU ca sessionid va tt-target-idc.
+    session_id = os.environ.get("TIKTOK_SESSION_ID", "").strip()
+    tt_target_idc = os.environ.get("TIKTOK_TT_TARGET_IDC", "").strip()
+    if session_id and tt_target_idc:
+        os.environ.setdefault("WHITELIST_AUTHENTICATED_SESSION_ID_HOST", "api.eulerstream.com")
+        try:
+            client.web.set_session(session_id, tt_target_idc)
+        except Exception:
+            pass
+    return client
 
 
 # ---------- Che do chay ----------
