@@ -4,9 +4,10 @@ Chương trình Python dùng thư viện **TikTokLive 7.0.1** để kết nối 
 bắt các event (quà tặng, comment, like, follow, share, số người xem, kết thúc live),
 chuẩn hoá thành JSON, in ra màn hình và ghi vào file `logs/events.jsonl`.
 
-Có 2 cách chạy:
+Có 3 cách chạy:
 - **Dòng lệnh** (`python main.py`) — bản giai đoạn 1, xem các mục dưới.
 - **Giao diện web** (`python app.py`) — giai đoạn 2: frontend giám sát + quản lý webhook, xem mục "Giao diện web".
+- **Không qua Euler** (`python page_capture.py`) — nghe event bằng cách mở trang live trong Chrome, xem mục "Chế độ không qua Euler (page capture)".
 
 ## Giao diện web — giám sát & webhook quà tặng
 
@@ -155,12 +156,42 @@ Mỗi event cũng được ghi 1 dòng JSON vào `logs/events.jsonl`, ví dụ:
 {"event": "gift", "timestamp": "2026-11-29T23:20:01+07:00", "streamer": "@kenh", "user": {"unique_id": "fan123", "nickname": "Minh Anh"}, "gift": {"id": 5655, "name": "Rose", "count": 5, "diamond_each": 1, "diamond_total": 5, "streaking": false}}
 ```
 
+## Chế độ không qua Euler (page capture)
+
+```bat
+python page_capture.py @kenh        :: nghe den khi phong tat live (hoac Ctrl+C)
+python page_capture.py @kenh 120    :: nghe 120 giay roi tong ket
+```
+
+Cách hoạt động: chương trình mở trang live bằng **Chrome headless** — trang tự ký và tự
+kết nối WebSocket như một khách xem bình thường — rồi nghe frame WebSocket của chính trang
+qua giao thức CDP và giải mã protobuf bằng bộ proto của TikTokLive. Event đầu ra dùng chung
+định dạng với `main.py` (cùng `EventSink`, cùng file `logs/events.jsonl`, cùng cấu hình
+`events.*` và bộ lọc quà trong `settings.yaml`).
+
+- **Không cần:** API key Euler, tài khoản TikTok, cookie/session.
+- **Cần:** máy có Google Chrome (hoặc Chromium/Edge; chỉ đường dẫn khác thì đặt biến môi trường `CHROME_BIN`).
+- Mỗi lần chạy dùng một profile Chrome tạm riêng, không đụng profile cá nhân.
+- Payload event có thể bị nén gzip — bộ giải mã đã xử lý (bản spike đầu tiên mất event lặng lẽ vì điểm này).
+- Độ ổn định phụ thuộc trang live phía TikTok: thỉnh thoảng trang headless không nối được
+  WebSocket webcast ngay lần tải đầu, chương trình tự tải lại trang 1 lần sau 20 giây nếu chưa thấy frame nào.
+- Chế độ này chỉ **nghe** (ghi log/console) — chưa nối webhook, giao diện web và tự động cảm ơn như `app.py`.
+
 ## Đã kiểm chứng (2026-11-29)
 
 - ✅ Cài đặt TikTokLive 7.0.1, nạp `settings.yaml`, kiểm tra trạng thái live (`@tv_asahi_news` → đang live, `@tiktok` → không live)
 - ✅ Chế độ `--simulate`: streak Rose x5 chỉ tính **một lần** với tổng đúng 5 kim cương (không đếm trùng 2+4+5), tổng kết top người tặng đúng
 - ✅ Kết nối thật đi tới được bước ký của Euler và nhận diện đúng lỗi 401 khi thiếu API key, chương trình dừng và hướng dẫn thay vì lặp vô hạn
-- ⏳ Bắt event thật từ một buổi live: **chưa kiểm chứng** — cần API key Euler của bạn và một kênh đang live để thử trên máy của bạn
+- ⏳ Bắt event thật từ một buổi live qua đường Euler: **chưa kiểm chứng** — cần API key Euler của bạn và một kênh đang live để thử trên máy của bạn
+
+## Đã kiểm chứng (2026-12-02) — chế độ không qua Euler
+
+Chạy `page_capture.py` trên máy Windows (IP dân cư), 3 phòng live công khai, mỗi phòng 75 giây:
+
+- ✅ Phòng @kieuhoalatham.01: 86 frame `msg`, **0 lỗi giải mã** — nhận 38 like, 34 lượt cập nhật số người xem, 2 comment thật có nội dung; 2 event quà ở giữa combo bị bộ lọc `only_final_streak` bỏ qua đúng thiết kế.
+- ✅ Phòng @hi.duyn08: 184 comment, 51 like, **1 event quà thật ghi xuống `logs/events.jsonl`** (`You're awesome`, 1 💎, người gửi @thanhdatt510), 36 lượt cập nhật người xem.
+- ⚠️ 1 trong 3 phòng trang headless không nối được WebSocket webcast (chỉ nhận 1 frame) — đã thêm cơ chế tự tải lại trang sau 20 giây khi chưa có frame webcast.
+- ✅ Hai sửa lỗi quan trọng rút ra từ đợt này: payload bị nén gzip phải giải nén trước khi parse, và trên Windows phải ép stdout sang UTF-8 (mặc định cp1252 làm chương trình chết ngay event đầu tiên có emoji).
 
 ## Giới hạn cần biết
 

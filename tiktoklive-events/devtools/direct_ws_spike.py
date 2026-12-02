@@ -28,6 +28,19 @@ def parse_msg(cls, data: bytes):
 
 
 async def get_ttwid() -> str:
+    # Cach 1 (chuan): endpoint dang ky ttwid cua ByteDance - tra cookie qua Set-Cookie
+    body = {"region": "sg", "aid": 1988, "needFid": False, "service": "www.tiktok.com",
+            "migrate_info": {"ticket": "", "source": "node"},
+            "cbUrlProtocol": "https", "union": True}
+    try:
+        async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=30) as c:
+            await c.post("https://ttwid.bytedance.com/ttwid/union/register/", json=body)
+            ttwid = c.cookies.get("ttwid") or ""
+            if ttwid:
+                return ttwid
+    except Exception:
+        pass
+    # Cach 2 (du phong): mo trang chu TikTok
     async with httpx.AsyncClient(headers={"User-Agent": UA}, follow_redirects=True,
                                  timeout=30) as c:
         await c.get("https://www.tiktok.com/")
