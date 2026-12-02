@@ -1,8 +1,10 @@
-/* Hairline UI — shared stylesheet (starter kit, synced with File Watcher 0.11.4)
+/* Hairline UI — shared stylesheet (starter kit, synced with File Watcher 0.11.4;
+   contrast guard + dropdown pairing added 2026-12-02, from TikTokLive Events)
    Rules: 1px lines only, no cards/shadows/radius, padding inside cells.
    Usage: <link rel="stylesheet" href="hairline.css"> then use .app shell etc.
    Reference spec: hairline-ui/README.md */
 :root {
+  color-scheme: light;
   --bg: #ffffff; --fg: #0a0a0a; --muted: #737373; --line: #e5e5e5;
   --hover: #fafafa; --accent: #2563eb;
   --green: #16a34a; --blue: #2563eb; --red: #dc2626; --purple: #9333ea;
@@ -11,6 +13,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --bg: #0b0b0c; --fg: #ededed; --muted: #8a8a8f; --line: #26262a;
     --hover: #131315; --accent: #60a5fa;
     --green: #4ade80; --blue: #60a5fa; --red: #f87171; --purple: #c084fc;
@@ -63,6 +66,13 @@ body {
 .section-chevron { flex-shrink: 0; }
 .sideblock { padding: 12px 14px; border-bottom: 1px solid var(--line); } .sideblock:last-child { border-bottom: 0; }
 input[type="text"], input[type="number"] { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--line); color: var(--fg); border-radius: 0; padding: 7px 9px; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+select { flex: 1; min-width: 0; background: transparent; border: 1px solid var(--line); color: var(--fg); border-radius: 0; padding: 7px 9px; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+select:focus { outline: 1px solid var(--accent); }
+/* Dropdown list (native popup): the OS default popup is white — pair option
+   bg/fg per scheme so text never lands unreadable on it. The checked row uses
+   the accent/bg pair, which holds >= 4.5:1 in both schemes. */
+select option, select optgroup { background: var(--bg); color: var(--fg); }
+select option:checked { background: var(--accent); color: var(--bg); }
 input:focus { outline: 1px solid var(--accent); }
 button { background: transparent; color: var(--fg); font: inherit; border: 1px solid var(--line); border-radius: 0; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--hover); border-color: var(--muted); }
@@ -79,6 +89,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .field { margin-bottom: 10px; }
 .field label { display: block; color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
 .field input[type="text"], .field input[type="number"] { width: 100%; }
+.field select { width: 100%; }
 .checkrow { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer; }
 .main { display: flex; flex-direction: column; overflow: hidden; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); flex-shrink: 0; }

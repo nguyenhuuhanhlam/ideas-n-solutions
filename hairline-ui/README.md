@@ -65,6 +65,10 @@
 Chế độ tối theo hệ thống qua `prefers-color-scheme`, không có nút
 đổi tay (chưa cần). Màu ngữ nghĩa (green/blue/red/purple) dùng cho
 loại event/trạng thái, luôn đi kèm chữ — không dùng màu nền.
+CSS khai `color-scheme: light` / `dark` theo scheme để các control
+gốc của trình duyệt (popup dropdown, thanh cuộn, checkbox) vẽ khớp
+tông — thiếu khai này, popup dropdown ở chế độ tối vẫn trắng trong
+khi chữ đã chuyển trắng (xem mục Tương phản chữ/nền).
 
 ### Chữ
 
@@ -377,6 +381,35 @@ sprite); ký tự `×`/`‹` chỉ còn là fallback khi không có sprite.
   HTML trực tiếp (`file://`) có trình duyệt sẽ chặn `<use>`
   trỏ file ngoài. App một file (như File Watcher) thì nhúng
   thẳng nội dung sprite vào trong HTML thay vì trỏ file ngoài.
+
+### Tương phản chữ/nền — thuật toán bảo đảm (thêm 2026-12-02, từ TikTokLive Events)
+
+Sự cố gốc: ở chế độ tối, chữ form đã là trắng xám (`--fg` `#ededed`)
+nhưng danh sách xổ xuống của `<select>` là popup do hệ điều hành vẽ,
+mặc định nền trắng → chữ trắng trên nền trắng, không đọc được. Ba lớp
+xử lý, theo thứ tự ưu tiên:
+
+1. **`color-scheme`** (trong `hairline.css`): khai `light`/`dark`
+   theo scheme để trình duyệt vẽ popup và control gốc khớp tông.
+2. **Ghép cặp option** (trong `hairline.css`): `option` luôn dùng
+   cặp `--bg`/`--fg`; dòng đang chọn dùng cặp `--accent`/`--bg` —
+   cặp này đạt ≥ 4.5:1 ở cả hai scheme (đo thực tế trên TikTokLive
+   Events: sáng 5.17:1, tối 7.74:1; dòng thường 16.8–19.8:1).
+3. **Thuật toán chạy lúc runtime** — `Hairline.ensureContrast(root?)`
+   trong `hairline.js`: quét mọi `input`/`select`/`textarea`, tính
+   tỉ lệ tương phản WCAG (độ sáng tương đối) giữa màu chữ và màu nền
+   thực tế — nền bán trong suốt được ghép lên nền trang trước khi
+   tính. Ô nào dưới **4.5:1** (mức AA cho chữ thường) thì lật màu chữ
+   sang đen hoặc trắng, phía nào tương phản cao hơn; khi cặp màu đạt
+   lại chuẩn thì trả màu chữ về CSS. Lớp này bắt các trường hợp CSS
+   không lường trước: app tự đặt nền ô nhập riêng (vd nền xanh nhạt),
+   tint đậm, theme đổi giữa chừng.
+
+`Hairline.initContrastGuard(root?)` chạy thuật toán một lần và tự
+chạy lại mỗi khi hệ thống đổi sáng/tối. `Hairline.contrastRatio(c1, c2)`
+phơi hàm tính tỉ lệ (đầu vào `{r, g, b}`) cho app tự kiểm tra cặp màu
+riêng. Kiểm chứng trên demo: gán chữ `#f2f2f2` lên nền xanh nhạt →
+thuật toán tự lật thành đen, tỉ lệ sau sửa 19:1.
 
 ## Hành vi & chuyển động
 

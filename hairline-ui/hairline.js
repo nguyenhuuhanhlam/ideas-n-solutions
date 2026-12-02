@@ -246,10 +246,57 @@
     });
   }
 
+  /* Contrast guard (2026-12-02, from TikTokLive Events): guarantee text on
+     form fields stays readable. For every input/select/textarea under root,
+     compute the WCAG contrast ratio between the computed text color and the
+     effective background (alpha composited over the page bg). Below 4.5:1
+     (AA, normal text) flip the text to black or white — whichever contrasts
+     more; restore the stylesheet color once the pair passes again.
+     The native dropdown popup is covered by CSS instead (color-scheme +
+     option pairing in hairline.css); this guard covers the closed controls
+     and any app-specific field background (e.g. a tinted --field-bg). */
+  function parseRGB(s) {
+    var m = String(s || "").match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    var p = m[1].split(",");
+    return { r: parseFloat(p[0]), g: parseFloat(p[1]), b: parseFloat(p[2]), a: p.length > 3 ? parseFloat(p[3]) : 1 };
+  }
+  function relLuminance(c) {
+    function f(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function contrastRatio(c1, c2) {
+    var l1 = relLuminance(c1), l2 = relLuminance(c2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function ensureContrast(root) {
+    var scope = root || document;
+    var pageBg = parseRGB(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+    scope.querySelectorAll("input, select, textarea").forEach(function (el) {
+      var cs = getComputedStyle(el);
+      var fg = parseRGB(cs.color), bg = parseRGB(cs.backgroundColor);
+      if (!fg || !bg) return;
+      if (bg.a < 1) bg = { r: bg.r * bg.a + pageBg.r * (1 - bg.a), g: bg.g * bg.a + pageBg.g * (1 - bg.a), b: bg.b * bg.a + pageBg.b * (1 - bg.a), a: 1 };
+      if (contrastRatio(fg, bg) < 4.5) {
+        el.style.color = contrastRatio({ r: 0, g: 0, b: 0 }, bg) >= contrastRatio({ r: 255, g: 255, b: 255 }, bg) ? "#000" : "#fff";
+      } else if (el.style.color) {
+        el.style.color = "";
+      }
+    });
+  }
+  /* Run ensureContrast once, then again whenever the OS scheme flips. */
+  function initContrastGuard(root) {
+    ensureContrast(root);
+    if (window.matchMedia) {
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      if (mq.addEventListener) mq.addEventListener("change", function () { setTimeout(function () { ensureContrast(root); }, 60); });
+    }
+  }
+
   function toast(el, msg, ms) {
     el.textContent = msg; el.classList.add("show");
     clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove("show"); }, ms || 1600);
   }
 
-  global.Hairline = { initSidebar: initSidebar, initFades: initFades, initTint: initTint, initCollapsibleSections: initCollapsibleSections, initVisibilityToggles: initVisibilityToggles, toast: toast, DEFAULT_W: DEFAULT_W };
+  global.Hairline = { initSidebar: initSidebar, initFades: initFades, initTint: initTint, initCollapsibleSections: initCollapsibleSections, initVisibilityToggles: initVisibilityToggles, ensureContrast: ensureContrast, initContrastGuard: initContrastGuard, contrastRatio: contrastRatio, toast: toast, DEFAULT_W: DEFAULT_W };
 })(typeof window !== "undefined" ? window : this);

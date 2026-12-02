@@ -46,6 +46,7 @@
       <h6 data-section="sample-form">Sample form</h6>
       <div class="sideblock">
         <div class="field"><label for="demoInput">Text field</label><input id="demoInput" type="text" placeholder="monospace, 1px border"></div>
+        <div class="field"><label for="demoSelect">Dropdown</label><select id="demoSelect"><option>Option one</option><option>Option two</option><option>Option three</option></select></div>
         <label class="checkrow"><input type="checkbox" checked> Checkbox</label>
         <button id="toastBtn">Show toast</button>
         <button class="demo-hover" style="margin-left:6px">Hover preview</button>
@@ -93,6 +94,7 @@
 (function () {
   var app = document.getElementById("app");
   Hairline.initSidebar({ app: app, resizer: document.getElementById("sideResizer"), toggle: document.getElementById("sideToggle") });
+  Hairline.initContrastGuard();
   Hairline.initCollapsibleSections(document.getElementById("side"));
   Hairline.initFades(document.getElementById("side"), document.getElementById("sideFadeTop"), document.getElementById("sideFadeBottom"));
   Hairline.initFades(document.getElementById("log"), document.getElementById("logFadeTop"), document.getElementById("logFadeBottom"));
