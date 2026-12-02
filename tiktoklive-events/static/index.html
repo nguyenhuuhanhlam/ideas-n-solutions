@@ -7,6 +7,7 @@
 <style>
   /* ===== Hairline UI (theo hairline-ui/hairline.css): 1px lines, no cards/shadows/radius ===== */
   :root{
+    color-scheme: light;
     --bg:#ffffff; --fg:#0a0a0a; --muted:#737373; --line:#e5e5e5;
     --hover:#fafafa; --accent:#2563eb;
     --green:#16a34a; --blue:#2563eb; --red:#dc2626; --purple:#9333ea;
@@ -17,6 +18,7 @@
   }
   @media (prefers-color-scheme: dark){
     :root{
+      color-scheme: dark;
       --bg:#0b0b0c; --fg:#ededed; --muted:#8a8a8f; --line:#26262a;
       --hover:#131315; --accent:#60a5fa;
       --green:#4ade80; --blue:#60a5fa; --red:#f87171; --purple:#c084fc;
@@ -62,6 +64,9 @@
   input{font-family:var(--mono)}
   textarea{resize:vertical;min-height:56px;font-family:var(--mono);font-size:12.5px}
   input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);outline-offset:-1px}
+  /* Danh sach tha xuong cua <select>: ep nen/chu theo theme (trinh duyet mac dinh de nen trang) */
+  select option, select optgroup{background:var(--bg);color:var(--fg)}
+  select option:checked{background:var(--accent);color:var(--bg)}
   .row{display:flex;gap:8px}.row>*{flex:1}
   button{cursor:pointer;border:1px solid var(--line);border-radius:0;padding:6px 12px;font-size:13px;font-family:inherit;background:transparent;color:var(--fg);white-space:nowrap}
   button:hover{background:var(--hover);border-color:var(--muted)}
@@ -819,7 +824,46 @@ async function loadReplies(){
   }catch(e){}
 }
 
+/* ---------- Thuat toan bao dam tuong phan chu/nen (WCAG) cho o nhap ----------
+   Voi moi input/select/textarea: tinh ti le tuong phan giua mau chu va mau nen
+   thuc te (nen rgba duoc ghep len nen trang). Neu < 4.5:1 (muc AA cho chu
+   thuong) thi lat mau chu sang den hoac trang - phia nao tuong phan cao hon. */
+function _parseRGB(s){
+  const m = String(s || "").match(/rgba?\(([^)]+)\)/);
+  if(!m) return null;
+  const p = m[1].split(",").map(v => parseFloat(v));
+  return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+}
+function _luminance(c){
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+function _contrastRatio(c1, c2){
+  const l1 = _luminance(c1), l2 = _luminance(c2);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+function ensureFieldContrast(){
+  const pageBg = _parseRGB(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+  document.querySelectorAll("input, select, textarea").forEach(el => {
+    const cs = getComputedStyle(el);
+    const fg = _parseRGB(cs.color); let bg = _parseRGB(cs.backgroundColor);
+    if(!fg || !bg) return;
+    if(bg.a < 1) bg = { r: bg.r * bg.a + pageBg.r * (1 - bg.a), g: bg.g * bg.a + pageBg.g * (1 - bg.a), b: bg.b * bg.a + pageBg.b * (1 - bg.a), a: 1 };
+    if(_contrastRatio(fg, bg) < 4.5){
+      const black = { r: 0, g: 0, b: 0 }, white = { r: 255, g: 255, b: 255 };
+      el.style.color = _contrastRatio(black, bg) >= _contrastRatio(white, bg) ? "#000" : "#fff";
+    } else if(el.style.color){
+      el.style.color = "";
+    }
+  });
+}
+if(window.matchMedia){
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if(mq.addEventListener) mq.addEventListener("change", () => setTimeout(ensureFieldContrast, 60));
+}
+
 (async function init(){
+  ensureFieldContrast();
   applyColState();
   applyFeedFilters();
   await loadSettings();
