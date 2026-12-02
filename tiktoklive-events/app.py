@@ -330,6 +330,22 @@ REPLY_DEFAULTS = {
 }
 
 
+def get_listener_transport() -> str:
+    """Che do nghe: 'euler' (mac dinh, qua Euler Stream) hoac 'page'
+    (page capture - mo trang live bang Chrome, khong qua Euler)."""
+    with db() as conn:
+        row = conn.execute(
+            "SELECT value FROM config WHERE key='listener_transport'").fetchone()
+    v = ((row["value"] if row else "") or "").strip().lower()
+    return v if v in ("euler", "page") else "euler"
+
+
+def set_listener_transport(v: str) -> None:
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES (?,?)",
+                     ("listener_transport", v))
+
+
 def get_reply_config() -> dict:
     cfg = dict(REPLY_DEFAULTS)
     with db() as conn:
@@ -393,6 +409,8 @@ class ReplyManager:
         cfg = get_reply_config()
         if not cfg["enabled"]:
             return
+        if listener.status.get("transport") == "page":
+            return  # page capture chi nghe, khong co client de gui chat - bo qua am tham
         sess = session_configured()
         if not (sess["session_id_set"] and sess["tt_target_idc_set"]):
             return  # chua co session thi bo qua am tham - trang thai da hien ro tren giao dien
@@ -428,6 +446,10 @@ class ReplyManager:
                                 f"Tin nhan dai {len(message)} ky tu - TikTok chi cho toi da 150")
         client = listener.client
         if client is None:
+            if listener.status.get("transport") == "page":
+                return self._record(summary, message, False,
+                                    "Che do nghe qua trang (page capture) khong gui duoc "
+                                    "tin chat - hay chuyen Che do nghe sang Euler de tu reply")
             return self._record(summary, message, False,
                                 "Chua ket noi nghe - hay bam Bat dau nghe truoc")
         try:
@@ -464,12 +486,29 @@ reply_manager = ReplyManager()
 
 # ------------------------- TikTok listener -------------------------
 
+class _PageSink:
+    """Cau noi page_capture -> pipeline cua web app: PageCaptureListener goi
+    sink.emit(data) dong bo trong cung event loop, ta day vao pipeline.process."""
+
+    def emit(self, data: dict) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(pipeline.process(data))
+
+    def summary(self) -> str:
+        return ""
+
+
 class ListenerManager:
     def __init__(self):
         self.task: Optional[asyncio.Task] = None
         self.client = None
+        self.page_listener = None
         self.status = {"running": False, "state": "stopped", "message": "",
-                       "streamer": "", "room_id": None, "started_at": None}
+                       "streamer": "", "room_id": None, "started_at": None,
+                       "transport": "euler", "page_frames": 0}
 
     def set(self, **kw):
         self.status.update(kw)
@@ -482,9 +521,13 @@ class ListenerManager:
         streamer = ((settings.get("tiktok") or {}).get("unique_id") or "").strip()
         if not streamer:
             raise HTTPException(400, "Chua cau hinh tiktok.unique_id")
+        transport = get_listener_transport()
         self.set(running=True, state="starting", message="", streamer=streamer,
-                 started_at=now_iso())
-        self.task = asyncio.create_task(self._run(settings, streamer))
+                 started_at=now_iso(), transport=transport, page_frames=0)
+        if transport == "page":
+            self.task = asyncio.create_task(self._run_page(settings, streamer))
+        else:
+            self.task = asyncio.create_task(self._run(settings, streamer))
         return self.status
 
     async def stop(self) -> dict:
@@ -502,6 +545,50 @@ class ListenerManager:
             self.client = None
         self.set(running=False, state="stopped", message="")
         return self.status
+
+    async def _run_page(self, settings: dict, streamer: str) -> None:
+        """Nghe bang page capture: Chrome mo trang live, nghe frame cua trang
+        qua CDP (page_capture.py). Khong can Euler/API key/session, nhung
+        khong gui duoc chat (tu reply tat o che do nay) va nen bat dau nghe
+        khi kenh dang live - trang khong co co che cho live nhu Euler."""
+        from page_capture import PageCaptureListener
+
+        cap = PageCaptureListener(streamer, settings, _PageSink())
+        self.page_listener = cap
+        announced = False
+
+        async def watch() -> None:
+            nonlocal announced
+            while True:
+                await asyncio.sleep(2)
+                frames = int(cap.stats.get("frames_webcast", 0) or 0)
+                self.set(page_frames=frames)
+                if frames > 0 and not announced:
+                    announced = True
+                    self.set(state="connected", message="")
+                    await pipeline.process({"event": "connect", "timestamp": now_iso(),
+                                            "streamer": streamer, "transport": "page"})
+
+        self.set(state="connecting",
+                 message="Dang mo trang live bang Chrome (khong qua Euler)...")
+        watch_task = asyncio.create_task(watch())
+        try:
+            await cap.run(0)
+            # run() tra ve khi WebSocket webcast cua trang dong = phong tat live
+            await pipeline.process({"event": "live_end", "timestamp": now_iso(),
+                                    "streamer": streamer})
+            self.set(state="stopped", message="Livestream da ket thuc")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self.set(state="error",
+                     message=f"Page capture: {type(e).__name__}: {str(e)[:250]}")
+        finally:
+            watch_task.cancel()
+            self.page_listener = None
+            self.set(running=False)
+            if self.status["state"] not in ("error",):
+                self.set(state="stopped")
 
     async def _run(self, settings: dict, streamer: str) -> None:
         from TikTokLive.events import (
@@ -650,6 +737,7 @@ class WebhookIn(BaseModel):
 class SettingsIn(BaseModel):
     unique_id: Optional[str] = None
     sign_api_key: Optional[str] = None  # None = khong doi; "" = xoa; gia tri = dat moi
+    transport: Optional[str] = None  # None = khong doi; 'euler' | 'page'
 
 
 class RouteIn(BaseModel):
@@ -743,6 +831,7 @@ async def settings_get():
     return {
         "unique_id": (settings.get("tiktok") or {}).get("unique_id", ""),
         "sign_api_key_set": bool(os.environ.get("SIGN_API_KEY")),
+        "transport": get_listener_transport(),
         "gift": ev_cfg(settings, "gift"),
         "events_enabled": {k: bool((v or {}).get("enabled"))
                            for k, v in (settings.get("events") or {}).items()},
@@ -751,6 +840,11 @@ async def settings_get():
 
 @app.put("/api/settings")
 async def settings_put(body: SettingsIn):
+    if body.transport is not None:
+        t = body.transport.strip().lower()
+        if t not in ("euler", "page"):
+            raise HTTPException(400, "transport chi nhan 'euler' hoac 'page'")
+        set_listener_transport(t)
     if body.unique_id is not None:
         text = SETTINGS_PATH.read_text(encoding="utf-8")
         new_text, n = re.subn(r"(?m)^(\s*unique_id:\s*).*$",
@@ -998,6 +1092,7 @@ async def reply_get():
     sess = session_configured()
     return {"config": get_reply_config(), **sess,
             "queue_size": reply_manager.queue.qsize(),
+            "transport": get_listener_transport(),
             "listener_running": bool(listener.status.get("running"))}
 
 

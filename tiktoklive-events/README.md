@@ -175,7 +175,14 @@ qua giao thức CDP và giải mã protobuf bằng bộ proto của TikTokLive. 
 - Payload event có thể bị nén gzip — bộ giải mã đã xử lý (bản spike đầu tiên mất event lặng lẽ vì điểm này).
 - Độ ổn định phụ thuộc trang live phía TikTok: thỉnh thoảng trang headless không nối được
   WebSocket webcast ngay lần tải đầu, chương trình tự tải lại trang 1 lần sau 20 giây nếu chưa thấy frame nào.
-- Chế độ này chỉ **nghe** (ghi log/console) — chưa nối webhook, giao diện web và tự động cảm ơn như `app.py`.
+- Chế độ này chỉ **nghe** — không gửi được tin chat (không có kết nối gửi như Euler).
+- **Dùng trong giao diện web:** ở thẻ Điều khiển, chọn *Chế độ nghe = "Qua trang live (Chrome)"*
+  rồi bấm Lưu cài đặt; sau đó Bắt đầu nghe như bình thường. Toàn bộ pipeline của `app.py`
+  (lưu event, SSE, webhook theo bộ lọc, định tuyến theo quà, thống kê) chạy như chế độ Euler;
+  riêng **tự động cảm ơn không hoạt động** ở chế độ này (giao diện có hiện cảnh báo ở thẻ reply).
+  Nên bấm Bắt đầu nghe khi kênh đang live — chế độ trang không có cơ chế chờ live/kết nối lại
+  như Euler. Đã kiểm chứng trên Windows 2026-12-02: app ở chế độ trang nối vào phòng đang live
+  trong ~10 giây, event like thật + số người xem chảy vào đúng pipeline và cơ sở dữ liệu.
 
 ## Đã kiểm chứng (2026-11-29)
 

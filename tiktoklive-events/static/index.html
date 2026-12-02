@@ -126,6 +126,12 @@
       <div id="checkResult" class="msg"></div>
       <label>Euler Stream API key <span class="muted" id="keyState"></span></label>
       <input id="cfgApiKey" type="password" placeholder="Để trống = giữ nguyên key hiện tại">
+      <label>Chế độ nghe</label>
+      <select id="cfgTransport">
+        <option value="euler">Euler Stream — cần API key, hỗ trợ tự reply</option>
+        <option value="page">Qua trang live (Chrome) — không cần Euler</option>
+      </select>
+      <div id="transportHint" class="hint"></div>
       <div style="margin-top:10px"><button id="btnSaveCfg" class="btn-dark" style="width:100%">Lưu cài đặt</button></div>
       <div id="cfgMsg" class="msg"></div>
       <p class="muted">Bật/tắt từng loại event và bộ lọc quà nằm trong file <b>settings.yaml</b> (mục <i>events</i>) — sửa file rồi khởi động lại việc nghe.</p>
@@ -161,6 +167,7 @@
 
     <div class="card">
       <h3>Tự động cảm ơn khi có quà <span class="note">— reply thẳng vào chat của phòng</span></h3>
+      <div id="rpPageWarn" class="hint" style="display:none;color:#b45309">⚠️ Đang ở <b>chế độ nghe qua trang live</b>: chế độ này chỉ nghe, không gửi được tin chat — tự reply cảm ơn sẽ không hoạt động. Muốn dùng tự reply, chuyển Chế độ nghe về Euler ở thẻ Điều khiển.</div>
       <label><input type="checkbox" id="rpEnabled" style="width:auto"> Bật tự động cảm ơn</label>
       <div class="hint">Bot sẽ đăng nhập bằng một tài khoản TikTok và nhắn tin cảm ơn trong phòng mỗi khi có người tặng quà (đủ ngưỡng). <b>Nên dùng tài khoản phụ/bot riêng</b>, không dùng tài khoản chính — gửi tin tự động quá dày có thể bị TikTok hạn chế/khoá tài khoản.</div>
       <label>Session ID (cookie <i>sessionid</i>) <span id="rpSessionState" class="note"></span></label>
@@ -317,7 +324,7 @@ function renderStatus(st){
   const pill = $("statusPill");
   pill.className = "pill " + (st.state || "");
   const names = {stopped:"Đã dừng", starting:"Đang khởi động", waiting_live:"Đang chờ live", connecting:"Đang kết nối", connected:"Đang nghe LIVE", error:"Lỗi"};
-  $("statusText").textContent = (names[st.state] || st.state) + (st.streamer ? " · " + st.streamer : "");
+  $("statusText").textContent = (names[st.state] || st.state) + (st.streamer ? " · " + st.streamer : "") + (st.transport === "page" ? " · qua trang live" : "");
   $("listenerMsg").textContent = st.message || "";
   $("listenerMsg").className = "msg" + (st.state === "error" ? " err" : "");
   $("btnStart").disabled = !!st.running;
@@ -345,9 +352,18 @@ async function loadSettings(){
   const s = await api("/api/settings");
   $("cfgUniqueId").value = s.unique_id || "";
   $("keyState").textContent = s.sign_api_key_set ? "(đã có key)" : "(CHƯA có key — kết nối dễ bị Euler từ chối 401)";
+  $("cfgTransport").value = s.transport || "euler";
+  updTransportHint();
 }
+function updTransportHint(){
+  const t = $("cfgTransport").value;
+  $("transportHint").textContent = t === "page"
+    ? "Mở trang live bằng Chrome ngay trên máy này và nghe frame của trang: không cần API key Euler, không cần session. Đánh đổi: không gửi được tin chat (tự reply cảm ơn tắt) và nên bấm Bắt đầu nghe khi kênh đang live."
+    : "Nghe qua Euler Stream: cần API key ở trên, có chờ kênh live + tự kết nối lại, và gửi được tin chat cho tính năng tự reply cảm ơn.";
+}
+$("cfgTransport").onchange = updTransportHint;
 $("btnSaveCfg").onclick = async () => {
-  const body = { unique_id: $("cfgUniqueId").value.trim() };
+  const body = { unique_id: $("cfgUniqueId").value.trim(), transport: $("cfgTransport").value };
   const key = $("cfgApiKey").value.trim();
   if(key) body.sign_api_key = key;
   try{
@@ -663,6 +679,7 @@ async function loadReply(){
     $("rpMin").value = c.min_diamonds; $("rpCooldown").value = c.cooldown_seconds; $("rpUserCooldown").value = c.per_user_cooldown_seconds;
     $("rpSessionState").textContent = r.session_id_set ? "(đã có — lưu trong .env)" : "(chưa có)";
     $("rpIdcState").textContent = r.tt_target_idc_set ? "(đã có)" : "(chưa có)";
+    $("rpPageWarn").style.display = r.transport === "page" ? "" : "none";
   }catch(e){}
 }
 $("btnSaveReply").onclick = async () => {
