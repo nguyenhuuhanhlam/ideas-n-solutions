@@ -6,7 +6,9 @@ chuẩn hoá thành JSON, in ra màn hình và ghi vào file `logs/events.jsonl`
 
 Có 3 cách chạy:
 - **Dòng lệnh** (`python main.py`) — bản giai đoạn 1, xem các mục dưới.
-- **Giao diện web** (`python app.py`) — giai đoạn 2: frontend giám sát + quản lý webhook, xem mục "Giao diện web".
+- **Giao diện web** (`python app.py`) — frontend giám sát + quản lý webhook, nghe **đa kênh (tối đa 20)**
+  với 3 chế độ nghe mỗi kênh: **Signer tự host** (không cần Euler), Euler Stream, hoặc qua trang live —
+  xem mục "Giao diện web" và "Đa kênh + signer tự host".
 - **Không qua Euler** (`python page_capture.py`) — nghe event bằng cách mở trang live trong Chrome, xem mục "Chế độ không qua Euler (page capture)".
 
 ## Giao diện web — giám sát & webhook quà tặng
@@ -19,7 +21,7 @@ Rồi mở **http://127.0.0.1:8765** (cổng/host đổi trong `settings.yaml` m
 Giao diện chỉ nghe ở localhost, không mở ra mạng ngoài.
 
 Bố cục giao diện là **khung ứng dụng 3 cột, mỗi cột cuộn độc lập** (trang không cuộn chung):
-cột trái = điều khiển nghe/dừng + cài đặt + thống kê + phát event giả; cột giữa = luồng
+cột trái = danh sách kênh + cài đặt + thống kê + phát event giả; cột giữa = luồng
 sự kiện trực tiếp trong khung riêng chiếm trọn chiều cao; cột phải = webhook lọc + bảng
 định tuyến theo quà + lịch sử gửi. **Hai cột bên thu gọn được** bằng nút trên thanh tiêu đề
 (hoặc bấm vào thanh ray dọc khi đã thu), cột giữa tự giãn ra, trạng thái thu/mở được nhớ
@@ -27,17 +29,25 @@ lại cho lần mở sau. Màn hình hẹp (≤1200px) tự xếp lại thành 1
 
 Tính năng:
 
+- **Đa kênh (từ 2026-12-03):** danh sách kênh ở cột trái — thêm/xoá tối đa **20 kênh**, mỗi kênh
+  chọn **chế độ nghe riêng** (Signer tự host / Euler Stream / Qua trang live), bấm Nghe/Dừng
+  từng kênh hoặc **Nghe tất cả** (khởi động lệch nhau 2 giây/kênh), tuỳ chọn *tự nghe khi mở app*
+  cho từng kênh. Mỗi kênh chạy độc lập: một kênh lỗi không ảnh hưởng các kênh khác. Luồng sự
+  kiện gắn nhãn kênh nguồn và **lọc được theo kênh**; thống kê có tổng số người xem của mọi kênh
+  và số liệu riêng từng kênh; payload webhook có thêm trường `channel`. Chi tiết kiến trúc ở mục
+  "Đa kênh + signer tự host" phía dưới.
 - **Giám sát:** trạng thái kết nối theo thời gian thực (chờ live / đang nghe / lỗi — lỗi 401 của Euler
-  được dịch thành hướng dẫn điền API key), nút Bắt đầu/Dừng nghe, luồng sự kiện trực tiếp,
-  thống kê (lượt quà, tổng kim cương, bình luận, số người xem mới nhất) và top người tặng quà.
-  Có nút **Kiểm tra kênh**: cho biết ngay kênh có tồn tại không, **đang live hay không** (kèm
-  tiêu đề buổi live nếu có) và đã có API key Euler chưa — tự kiểm tra khi mở trang và sau khi
-  lưu cài đặt, bấm lại lúc nào cũng được (đầu đọc `GET /api/channel/check?unique_id=@kenh`).
+  được dịch thành hướng dẫn điền API key), luồng sự kiện trực tiếp,
+  thống kê (lượt quà, tổng kim cương, bình luận, số người xem) và top người tặng quà.
+  Có nút **Kiểm tra kênh** (ở form thêm kênh): cho biết ngay kênh có tồn tại không, **đang live
+  hay không** (kèm tiêu đề buổi live nếu có) — đầu đọc `GET /api/channel/check?unique_id=@kenh`.
   Luồng sự kiện có **thanh lọc hiển thị**: bật/tắt từng loại (quà, chat, like, follow, chia sẻ,
-  vào phòng, người xem, hệ thống) và nút nhanh **"Chỉ quà + chat"** — chỉ lọc cái đang xem,
-  không ảnh hưởng việc lưu trữ, thống kê hay webhook; lựa chọn được nhớ cho lần mở sau.
-- **Cài đặt ngay trên web:** đổi kênh `@unique_id`, điền API key Euler (lưu vào `.env`, không hiển thị lại).
-  Bật/tắt từng loại event vẫn sửa trong `settings.yaml` mục `events`.
+  vào phòng, người xem, hệ thống), lọc theo kênh, và nút nhanh **"Chỉ quà + chat"** — chỉ lọc
+  cái đang xem, không ảnh hưởng việc lưu trữ, thống kê hay webhook; lựa chọn được nhớ cho lần mở sau.
+- **Cài đặt ngay trên web:** điền API key Euler (lưu vào `.env`, không hiển thị lại), URL sign
+  server tự host, chế độ nghe mặc định cho kênh mới. Kênh đầu tiên được tạo tự động từ
+  `settings.yaml` ở lần chạy đầu sau nâng cấp. Bật/tắt từng loại event vẫn sửa trong
+  `settings.yaml` mục `events`.
 - **Webhook cho sự kiện tặng quà:** thêm/sửa/xoá/bật-tắt webhook với các bộ lọc:
   tổng kim cương tối thiểu, tên quà chứa chữ. Mỗi webhook chọn POST/PUT, thêm headers tuỳ ý,
   và secret để ký **HMAC-SHA256** (header `X-Signature: sha256=...`) nếu phía nhận cần kiểm chứng.
@@ -60,7 +70,7 @@ Payload webhook nhận được chính là JSON sự kiện đã chuẩn hoá, k
 
 ```json
 {
-  "event": "gift", "timestamp": "2026-11-30T10:31:16+07:00", "streamer": "@kenh",
+  "event": "gift", "timestamp": "2026-11-30T10:31:16+07:00", "streamer": "@kenh", "channel": "@kenh",
   "user": {"unique_id": "fan123", "nickname": "Minh Anh"},
   "gift": {"id": 5655, "name": "Rose", "count": 5, "diamond_each": 1, "diamond_total": 5, "streaking": false},
   "webhook": {"id": 1, "name": "n8n xu ly qua"}
@@ -176,13 +186,82 @@ qua giao thức CDP và giải mã protobuf bằng bộ proto của TikTokLive. 
 - Độ ổn định phụ thuộc trang live phía TikTok: thỉnh thoảng trang headless không nối được
   WebSocket webcast ngay lần tải đầu, chương trình tự tải lại trang 1 lần sau 20 giây nếu chưa thấy frame nào.
 - Chế độ này chỉ **nghe** — không gửi được tin chat (không có kết nối gửi như Euler).
-- **Dùng trong giao diện web:** ở thẻ Điều khiển, chọn *Chế độ nghe = "Qua trang live (Chrome)"*
-  rồi bấm Lưu cài đặt; sau đó Bắt đầu nghe như bình thường. Toàn bộ pipeline của `app.py`
+- **Dùng trong giao diện web:** đặt *chế độ nghe của kênh* = "Trang live" trong danh sách kênh
+  rồi bấm Nghe như bình thường. Toàn bộ pipeline của `app.py`
   (lưu event, SSE, webhook theo bộ lọc, định tuyến theo quà, thống kê) chạy như chế độ Euler;
   riêng **tự động cảm ơn không hoạt động** ở chế độ này (giao diện có hiện cảnh báo ở thẻ reply).
-  Nên bấm Bắt đầu nghe khi kênh đang live — chế độ trang không có cơ chế chờ live/kết nối lại
-  như Euler. Đã kiểm chứng trên Windows 2026-12-02: app ở chế độ trang nối vào phòng đang live
+  Nên bấm Nghe khi kênh đang live — chế độ trang không có cơ chế chờ live/kết nối lại
+  như Euler/Signer, và mỗi kênh tốn một phiên Chrome riêng nên chỉ hợp cho 1–2 kênh. Đã kiểm chứng trên Windows 2026-12-02: app ở chế độ trang nối vào phòng đang live
   trong ~10 giây, event like thật + số người xem chảy vào đúng pipeline và cơ sở dữ liệu.
+
+## Đa kênh + signer tự host (2026-12-03)
+
+Web app nghe được **tối đa 20 kênh cùng lúc**. Mỗi kênh có chế độ nghe riêng:
+
+| Chế độ | Cần gì | Chờ live / nối lại | Gửi chat (tự reply) |
+|---|---|---|---|
+| **Signer tự host** | Sign server carcabot chạy local (mục `sign-server/`) | Có | Không |
+| Euler Stream | API key Euler (bản miễn phí có giới hạn phòng/ngày + kết nối đồng thời) | Có | **Có** |
+| Qua trang live | Google Chrome trên máy | Không | Không |
+
+### Signer tự host hoạt động thế nào
+
+Phòng live của TikTok hiện chạy chế độ **wsDirect**: trình phát tự dựng URL
+WebSocket `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/`
+rồi ký bằng SDK của TikTok. Endpoint `/webcast/im/fetch/` không còn là đường
+chính — nó trả **200 với 0 byte là bình thường** ở chế độ này (đừng chẩn đoán
+là lỗi). `signer_client.py` tái tạo đúng đường đó:
+
+1. Kiểm tra kênh live + lấy `room_id` bằng các API không cần ký của TikTokLive.
+2. Dựng query socket đúng mẫu trình phát (hồ sơ Safari/macOS khớp identity
+   của sign server), nhờ **carcabot/tiktok-signature** (Node + 1 Chromium,
+   cổng 8080) ký qua `POST /signature` → URL đã ký + cookie khách.
+3. Nối WebSocket thẳng bằng cookie khách — **tắt ping giao thức** của thư viện
+   websockets (server không trả pong; để mặc định socket bị cắt ở ~40 giây),
+   gửi frame `im_enter_room`, heartbeat `hb` mỗi 5 giây, ack từng frame có
+   `need_ack`, giải mã bằng bộ proto + hàm chuẩn hoá dùng chung với page capture.
+
+Không cần tài khoản TikTok, không session, không API key. Cài sign server
+bằng `sign-server/setup.ps1` (Windows) hoặc `setup.sh` — app tự khởi động nó
+khi kênh signer bắt đầu nghe mà server chưa chạy. Điểm trừ: client WebSocket
+có sẵn của TikTokLive chết sớm ~10 giây ở chế độ wsDirect nên app dùng vòng
+lặp WS tự viết; tự reply không chạy qua signer; TikTok đổi SDK ký thì phải
+cập nhật carcabot.
+
+Webhook/định tuyến ở giai đoạn này vẫn **áp dụng chung cho mọi kênh** (payload
+có trường `channel` để phía nhận tự phân biệt); gán webhook theo từng kênh là
+giai đoạn sau.
+
+### Đã kiểm chứng (2026-12-02) — spike signer
+
+Trên máy Windows, kênh live thật @999.theshadow, sign server carcabot
+(commit `28f16b3`, 3 identity khách):
+
+- ✅ Ký URL socket qua `/signature` (X-Bogus + X-Gnarly + msToken), bắt tay
+  WebSocket thành công bằng cookie khách, frame `im_enter_room` được chấp nhận.
+- ✅ **Soak 120 giây: 88 frame, socket sống khỏe tới cuối** (tự ngắt theo kịch bản);
+  event thật đủ loại: comment, like, số người xem, member vào phòng và **1 quà thật**.
+- ✅ Toàn bộ chuỗi qua client TikTokLive + adapter trung gian cũng đã nối được
+  (ConnectEvent + event thật) trước khi chốt phương án vòng lặp WS tự viết.
+- ⚠️ Chưa kiểm chứng 3 kênh đồng thời ở bước spike vì thời điểm test chỉ có
+  1 kênh live trong danh sách thử — việc này kiểm chứng ở bước tích hợp dưới đây.
+
+### Đã kiểm chứng (2026-12-03) — tích hợp đa kênh vào web app
+
+- ✅ VM: migration DB cũ tại chỗ (thêm bảng `channels` + cột `events.channel`,
+  dữ liệu cũ giữ nguyên), tự tạo kênh đầu từ `settings.yaml`; API kênh đủ
+  CRUD, chặn trùng/sai định dạng, **chặn kênh thứ 21**; event giả đi đúng kênh
+  chỉ định, thống kê theo kênh đúng; giao diện render không lỗi JS.
+- ✅ Desktop (Windows): app tự **khởi động sign server đóng gói** trong
+  `sign-server/carcabot` khi cần (lúc test, signer của buổi spike đã tắt —
+  app tự dựng lại, `/health` ready với 3 identity).
+- ✅ **Hai kênh signer chạy đồng thời**: @999.theshadow ở trạng thái chờ live,
+  @kieuhoalatham.01 **kết nối thật** — 36 frame trong ~1 phút, event thật chảy
+  vào đúng pipeline (connect + comment + like, gắn `channel` + `transport=signer`,
+  150–199 người xem). Kênh test đã xoá sau khi kiểm chứng; @999.theshadow giữ
+  cấu hình signer.
+- 🐛 Sẵn dịp sửa 2 lỗi cũ trong giao diện: nút **Lưu cài đặt reply** và
+  **Gửi thử 1 tin** gọi API sai chữ ký hàm nên bấm không chạy — đã sửa.
 
 ## Đã kiểm chứng (2026-11-29)
 

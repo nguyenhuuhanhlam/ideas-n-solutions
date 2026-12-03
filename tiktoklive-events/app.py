@@ -110,7 +110,19 @@ def init_db() -> None:
             success INTEGER NOT NULL DEFAULT 0,
             response TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            unique_id TEXT NOT NULL UNIQUE,
+            transport TEXT NOT NULL DEFAULT 'signer',
+            autostart INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
         """)
+        # events them cot channel (= streamer, de loc/thong ke theo kenh khi nghe da kenh)
+        ecols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
+        if "channel" not in ecols:
+            conn.execute("ALTER TABLE events ADD COLUMN channel TEXT NOT NULL DEFAULT ''")
+            conn.execute("UPDATE events SET channel = streamer WHERE channel = ''")
         # Nang cap bang deliveries cho cac DB da tao tu truoc: them cot nguon gui
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(deliveries)")}
         if "source" not in cols:
@@ -272,21 +284,27 @@ class Pipeline:
 
     def __init__(self):
         self.latest_viewers: Optional[int] = None
+        self.viewers_by_channel: dict = {}
 
     async def process(self, data: dict) -> None:
         kind = data.get("event")
+        # Kenh nguon cua event: da kenh thi streamer chinh la dinh danh kenh
+        data.setdefault("channel", data.get("streamer") or "")
         if kind == "viewer_count":
             self.latest_viewers = data.get("viewer_count")
+            if data.get("channel"):
+                self.viewers_by_channel[data["channel"]] = data.get("viewer_count")
             await broadcaster.publish({"type": "event", "data": data})
             return
         gift = data.get("gift") or {}
         user = data.get("user") or {}
         with db() as conn:
             conn.execute(
-                "INSERT INTO events (ts, kind, streamer, user_unique_id, nickname,"
+                "INSERT INTO events (ts, kind, streamer, channel, user_unique_id, nickname,"
                 " gift_name, gift_count, diamond_total, payload_json)"
-                " VALUES (?,?,?,?,?,?,?,?,?)",
-                (data.get("timestamp"), kind, data.get("streamer"), user.get("unique_id"),
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (data.get("timestamp"), kind, data.get("streamer"), data.get("channel"),
+                 user.get("unique_id"),
                  user.get("nickname"), gift.get("name"), gift.get("count"),
                  gift.get("diamond_total"), json.dumps(data, ensure_ascii=False)))
         await broadcaster.publish({"type": "event", "data": data})
@@ -330,14 +348,73 @@ REPLY_DEFAULTS = {
 }
 
 
+TRANSPORTS = ("euler", "page", "signer")
+MAX_CHANNELS = 20
+
+
 def get_listener_transport() -> str:
-    """Che do nghe: 'euler' (mac dinh, qua Euler Stream) hoac 'page'
-    (page capture - mo trang live bang Chrome, khong qua Euler)."""
+    """Che do nghe MAC DINH cho kenh moi: 'euler' | 'page' | 'signer'
+    (moi kenh co transport rieng luu trong bang channels)."""
     with db() as conn:
         row = conn.execute(
             "SELECT value FROM config WHERE key='listener_transport'").fetchone()
     v = ((row["value"] if row else "") or "").strip().lower()
-    return v if v in ("euler", "page") else "euler"
+    return v if v in TRANSPORTS else "euler"
+
+
+def set_listener_transport(v: str) -> None:
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES (?,?)",
+                     ("listener_transport", v))
+
+
+def get_signer_url() -> str:
+    from signer_client import DEFAULT_SIGNER_URL
+    with db() as conn:
+        row = conn.execute(
+            "SELECT value FROM config WHERE key='signer_url'").fetchone()
+    v = ((row["value"] if row else "") or "").strip()
+    return v or DEFAULT_SIGNER_URL
+
+
+def set_signer_url(v: str) -> None:
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES (?,?)",
+                     ("signer_url", v.strip()))
+
+
+# ------------------------- Kênh (bảng channels) -------------------------
+
+def list_channel_rows() -> list:
+    with db() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM channels ORDER BY id")]
+
+
+def get_channel_row(channel_id: int) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM channels WHERE id=?", (channel_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Khong thay kenh")
+    return dict(row)
+
+
+def seed_channels() -> None:
+    """Lan chay dau sau nang cap: chua co kenh nao thi tao 1 kenh tu
+    settings.yaml (giu nguyen hanh vi cu) voi transport mac dinh hien tai."""
+    with db() as conn:
+        n = conn.execute("SELECT COUNT(*) n FROM channels").fetchone()["n"]
+    if n:
+        return
+    settings = load_settings(SETTINGS_PATH)
+    uid = ((settings.get("tiktok") or {}).get("unique_id") or "").strip()
+    if not uid:
+        return
+    if not uid.startswith("@"):
+        uid = "@" + uid
+    with db() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO channels (unique_id, transport, autostart, created_at)"
+            " VALUES (?,?,?,?)", (uid, get_listener_transport(), 0, now_iso()))
 
 
 def set_listener_transport(v: str) -> None:
@@ -409,8 +486,12 @@ class ReplyManager:
         cfg = get_reply_config()
         if not cfg["enabled"]:
             return
-        if listener.status.get("transport") == "page":
-            return  # page capture chi nghe, khong co client de gui chat - bo qua am tham
+        # Tu reply chi chay duoc qua client Euler cua DUNG kenh nhan qua;
+        # kenh nghe bang signer/page khong co client gui chat -> bo qua am tham
+        streamer = data.get("streamer") or ""
+        rt = listener.runtimes.get(streamer)
+        if rt is None or rt.transport != "euler" or rt.client is None:
+            return
         sess = session_configured()
         if not (sess["session_id_set"] and sess["tt_target_idc_set"]):
             return  # chua co session thi bo qua am tham - trang thai da hien ro tren giao dien
@@ -420,14 +501,15 @@ class ReplyManager:
         user = (data.get("user") or {}).get("unique_id") or ""
         now = time.time()
         per_user = int(cfg["per_user_cooldown_seconds"])
-        if per_user > 0 and now - self.per_user_at.get(user, 0) < per_user:
-            return  # nguoi nay vua duoc cam on xong
-        self.per_user_at[user] = now
+        pkey = (streamer, user)
+        if per_user > 0 and now - self.per_user_at.get(pkey, 0) < per_user:
+            return  # nguoi nay vua duoc cam on xong (trong phong nay)
+        self.per_user_at[pkey] = now
         message = render_reply(cfg["template"], data)
         summary = (f"@{user} tang {gift.get('count')}x {gift.get('name')} "
                    f"({gift.get('diamond_total')} kim cuong)")
         try:
-            self.queue.put_nowait((summary, message))
+            self.queue.put_nowait((streamer, summary, message))
         except asyncio.QueueFull:
             self._record(summary, message, False, "Hang doi day (qua nhieu qua cung luc) - da bo qua")
 
@@ -440,18 +522,29 @@ class ReplyManager:
         rec = {"summary": summary, "message": message, "success": success, "response": response}
         return rec
 
-    async def _send_now(self, summary: str, message: str) -> dict:
+    async def _send_now(self, streamer: Optional[str], summary: str, message: str) -> dict:
         if len(message) > 150:
             return self._record(summary, message, False,
                                 f"Tin nhan dai {len(message)} ky tu - TikTok chi cho toi da 150")
-        client = listener.client
+        rt = listener.runtimes.get(streamer) if streamer else None
+        if rt is None:
+            # Gui thu tu giao dien: chon kenh Euler dau tien dang co client
+            for cand in listener.runtimes.values():
+                if cand.transport == "euler" and cand.client is not None:
+                    rt = cand
+                    break
+        client = rt.client if rt is not None else None
         if client is None:
-            if listener.status.get("transport") == "page":
+            if rt is not None and rt.transport in ("page", "signer"):
                 return self._record(summary, message, False,
-                                    "Che do nghe qua trang (page capture) khong gui duoc "
-                                    "tin chat - hay chuyen Che do nghe sang Euler de tu reply")
+                                    f"Kenh {rt.unique_id} nghe bang che do '{rt.transport}' "
+                                    "khong gui duoc tin chat - chi che do Euler moi tu reply duoc")
+            if any(r.transport in ("page", "signer") for r in listener.runtimes.values()):
+                return self._record(summary, message, False,
+                                    "Cac kenh dang nghe bang signer/page capture khong gui duoc "
+                                    "tin chat - tu reply chi chay voi kenh Euler")
             return self._record(summary, message, False,
-                                "Chua ket noi nghe - hay bam Bat dau nghe truoc")
+                                "Chua ket noi nghe - hay bam Nghe o mot kenh Euler truoc")
         try:
             resp = await client.send_room_chat(message)
             code = resp.get("code") if isinstance(resp, dict) else None
@@ -465,17 +558,17 @@ class ReplyManager:
         return rec
 
     async def send_test(self, message: str) -> dict:
-        return await self._send_now("[TEST] gui thu tu giao dien", message)
+        return await self._send_now(None, "[TEST] gui thu tu giao dien", message)
 
     async def worker(self) -> None:
         while True:
-            summary, message = await self.queue.get()
+            streamer, summary, message = await self.queue.get()
             try:
                 cfg = get_reply_config()
                 wait = int(cfg["cooldown_seconds"]) - (time.time() - self.last_sent_at)
                 if self.last_sent_at and wait > 0:
                     await asyncio.sleep(wait)
-                await self._send_now(summary, message)
+                await self._send_now(streamer, summary, message)
             except Exception as e:
                 print(f" Loi reply worker: {e}", flush=True)
             self.queue.task_done()
@@ -501,60 +594,189 @@ class _PageSink:
         return ""
 
 
-class ListenerManager:
-    def __init__(self):
+# ------------------------- Sign server tu host (subprocess) -------------------------
+
+_signer_proc = None
+
+
+def _signer_dir():
+    """Thu muc chua sign server: sign-server/ (neu tu vendor) hoac
+    sign-server/carcabot/ (ban clone bang setup - xem sign-server/README.md)."""
+    for cand in (BASE_DIR / "sign-server", BASE_DIR / "sign-server" / "carcabot"):
+        if (cand / "server.mjs").exists():
+            return cand
+    return None
+
+
+async def ensure_signer_running() -> bool:
+    """Dam bao sign server (carcabot) dang chay: da chay thi thoi, chua chay
+    thi thu khoi dong ban dong goi trong thu muc sign-server/ canh app.py.
+    Tra True neu /health bao ready."""
+    import os
+    import shutil
+    import subprocess
+    from urllib.parse import urlparse
+
+    from signer_client import signer_health
+
+    global _signer_proc
+    url = get_signer_url()
+    h = await signer_health(url)
+    if h["ok"] and h["ready"]:
+        return True
+    server_dir = _signer_dir()
+    if server_dir is None:
+        return False
+    if not (server_dir / "node_modules").exists():
+        return False  # chua npm install - xem sign-server/README.md
+    if _signer_proc is None or _signer_proc.poll() is not None:
+        node = shutil.which("node")
+        if not node:
+            return False
+        port = urlparse(url).port or 8080
+        env = dict(os.environ)
+        env["PORT"] = str(port)
+        logf = open(BASE_DIR / "signer-server.log", "ab")
+        _signer_proc = subprocess.Popen(
+            [node, "server.mjs"], cwd=str(server_dir), env=env,
+            stdout=logf, stderr=subprocess.STDOUT)
+    for _ in range(45):
+        await asyncio.sleep(1)
+        h = await signer_health(url)
+        if h["ok"] and h["ready"]:
+            return True
+    return False
+
+
+# ------------------------- Quan ly kenh nghe -------------------------
+
+class ChannelRuntime:
+    """Trang thai nghe cua MOT kenh (1 transport, 1 task rieng)."""
+
+    def __init__(self, unique_id: str, transport: str):
+        self.unique_id = unique_id
+        self.transport = transport
         self.task: Optional[asyncio.Task] = None
-        self.client = None
+        self.client = None            # chi che do euler moi co TikTokLiveClient
         self.page_listener = None
+        self.signer_listener = None
         self.status = {"running": False, "state": "stopped", "message": "",
-                       "streamer": "", "room_id": None, "started_at": None,
-                       "transport": "euler", "page_frames": 0}
+                       "streamer": unique_id, "room_id": None, "started_at": None,
+                       "transport": transport, "page_frames": 0, "frames": 0}
 
     def set(self, **kw):
         self.status.update(kw)
 
-    async def start(self) -> dict:
-        if self.task and not self.task.done():
-            return self.status
+    def public(self) -> dict:
+        d = dict(self.status)
+        d["viewers"] = pipeline.viewers_by_channel.get(self.unique_id)
+        return d
+
+
+class ChannelManager:
+    """Quan ly nhieu kenh nghe dong thoi (toi da MAX_CHANNELS kenh trong DB).
+    Moi kenh 1 task rieng - 1 kenh loi khong anh huong cac kenh con lai."""
+
+    def __init__(self):
+        self.runtimes: dict = {}
+
+    # --- Trang thai tong hop (giu tuong thich /api/listener cu) ---
+    @property
+    def status(self) -> dict:
+        chans = [rt.public() for rt in self.runtimes.values()]
+        running = [c for c in chans if c["running"]]
+        connected = [c for c in chans if c["state"] == "connected"]
+        if connected:
+            state = "connected"
+        elif running:
+            state = "waiting_live"
+        else:
+            state = "stopped"
+        return {"running": bool(running), "state": state,
+                "message": (f"{len(connected)}/{len(chans)} kenh dang nghe LIVE"
+                            if chans else ""),
+                "streamer": "", "room_id": None, "started_at": None,
+                "transport": "", "page_frames": 0,
+                "connected_count": len(connected), "running_count": len(running),
+                "channels": chans}
+
+    @property
+    def client(self):
+        for rt in self.runtimes.values():
+            if rt.transport == "euler" and rt.client is not None:
+                return rt.client
+        return None
+
+    def runtime_for(self, row: dict) -> ChannelRuntime:
+        uid = row["unique_id"]
+        rt = self.runtimes.get(uid)
+        if rt is None:
+            rt = ChannelRuntime(uid, row["transport"])
+            self.runtimes[uid] = rt
+        else:
+            rt.transport = row["transport"]
+            rt.status["transport"] = row["transport"]
+        return rt
+
+    async def start_channel(self, row: dict) -> dict:
+        rt = self.runtime_for(row)
+        if rt.task and not rt.task.done():
+            return rt.public()
         settings = load_settings(SETTINGS_PATH)
         load_dotenv(ENV_PATH)
-        streamer = ((settings.get("tiktok") or {}).get("unique_id") or "").strip()
-        if not streamer:
-            raise HTTPException(400, "Chua cau hinh tiktok.unique_id")
-        transport = get_listener_transport()
-        self.set(running=True, state="starting", message="", streamer=streamer,
-                 started_at=now_iso(), transport=transport, page_frames=0)
-        if transport == "page":
-            self.task = asyncio.create_task(self._run_page(settings, streamer))
+        rt.set(running=True, state="starting", message="", started_at=now_iso(),
+               page_frames=0, frames=0)
+        if rt.transport == "page":
+            rt.task = asyncio.create_task(self._run_page(rt, settings))
+        elif rt.transport == "signer":
+            rt.task = asyncio.create_task(self._run_signer(rt, settings))
         else:
-            self.task = asyncio.create_task(self._run(settings, streamer))
-        return self.status
+            rt.task = asyncio.create_task(self._run_euler(rt, settings))
+        return rt.public()
 
-    async def stop(self) -> dict:
-        if self.task and not self.task.done():
-            self.task.cancel()
+    async def stop_channel(self, unique_id: str) -> dict:
+        rt = self.runtimes.get(unique_id)
+        if rt is None:
+            return {"unique_id": unique_id, "running": False, "state": "stopped"}
+        if rt.task and not rt.task.done():
+            rt.task.cancel()
             try:
-                await self.task
+                await rt.task
             except asyncio.CancelledError:
                 pass
-        if self.client is not None:
+        if rt.client is not None:
             try:
-                await self.client.disconnect()
+                await rt.client.disconnect()
             except Exception:
                 pass
-            self.client = None
-        self.set(running=False, state="stopped", message="")
+            rt.client = None
+        rt.set(running=False, state="stopped", message="")
+        return rt.public()
+
+    async def start_all(self) -> dict:
+        for row in list_channel_rows():
+            await self.start_channel(row)
         return self.status
 
-    async def _run_page(self, settings: dict, streamer: str) -> None:
-        """Nghe bang page capture: Chrome mo trang live, nghe frame cua trang
-        qua CDP (page_capture.py). Khong can Euler/API key/session, nhung
-        khong gui duoc chat (tu reply tat o che do nay) va nen bat dau nghe
-        khi kenh dang live - trang khong co co che cho live nhu Euler."""
+    async def stop_all(self) -> dict:
+        for uid in list(self.runtimes):
+            await self.stop_channel(uid)
+        return self.status
+
+    # Tuong thich ten goi cu
+    async def start(self) -> dict:
+        return await self.start_all()
+
+    async def stop(self) -> dict:
+        return await self.stop_all()
+
+    # ---------- Transport: page capture ----------
+    async def _run_page(self, rt: ChannelRuntime, settings: dict) -> None:
         from page_capture import PageCaptureListener
 
+        streamer = rt.unique_id
         cap = PageCaptureListener(streamer, settings, _PageSink())
-        self.page_listener = cap
+        rt.page_listener = cap
         announced = False
 
         async def watch() -> None:
@@ -562,39 +784,121 @@ class ListenerManager:
             while True:
                 await asyncio.sleep(2)
                 frames = int(cap.stats.get("frames_webcast", 0) or 0)
-                self.set(page_frames=frames)
+                rt.set(page_frames=frames)
                 if frames > 0 and not announced:
                     announced = True
-                    self.set(state="connected", message="")
+                    rt.set(state="connected", message="")
                     await pipeline.process({"event": "connect", "timestamp": now_iso(),
                                             "streamer": streamer, "transport": "page"})
 
-        self.set(state="connecting",
-                 message="Dang mo trang live bang Chrome (khong qua Euler)...")
+        rt.set(state="connecting",
+               message="Dang mo trang live bang Chrome (khong qua Euler)...")
         watch_task = asyncio.create_task(watch())
         try:
             await cap.run(0)
-            # run() tra ve khi WebSocket webcast cua trang dong = phong tat live
             await pipeline.process({"event": "live_end", "timestamp": now_iso(),
                                     "streamer": streamer})
-            self.set(state="stopped", message="Livestream da ket thuc")
+            rt.set(state="stopped", message="Livestream da ket thuc")
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            self.set(state="error",
-                     message=f"Page capture: {type(e).__name__}: {str(e)[:250]}")
+            rt.set(state="error",
+                   message=f"Page capture: {type(e).__name__}: {str(e)[:250]}")
         finally:
             watch_task.cancel()
-            self.page_listener = None
-            self.set(running=False)
-            if self.status["state"] not in ("error",):
-                self.set(state="stopped")
+            rt.page_listener = None
+            rt.set(running=False)
+            if rt.status["state"] not in ("error",):
+                rt.set(state="stopped")
 
-    async def _run(self, settings: dict, streamer: str) -> None:
+    # ---------- Transport: signer tu host ----------
+    async def _run_signer(self, rt: ChannelRuntime, settings: dict) -> None:
+        from signer_client import SignerListener
+
+        streamer = rt.unique_id
+        runtime = settings.get("runtime") or {}
+        wait_until_live = bool(runtime.get("wait_until_live", True))
+        interval = int(runtime.get("check_live_interval_seconds", 30) or 30)
+        reconnect = bool(runtime.get("reconnect", True))
+        try:
+            while True:
+                health_ok = await ensure_signer_running()
+                if not health_ok:
+                    rt.set(state="error",
+                           message="Sign server chua chay - kiem tra thu muc "
+                                   "sign-server/ (da npm install chua?) hoac URL "
+                                   f"signer: {get_signer_url()}")
+                    if not reconnect:
+                        break
+                    await asyncio.sleep(15)
+                    continue
+                cap = SignerListener(streamer, settings, _PageSink(),
+                                     signer_url=get_signer_url())
+                rt.signer_listener = cap
+                announced = False
+
+                async def watch() -> None:
+                    nonlocal announced
+                    while True:
+                        await asyncio.sleep(2)
+                        frames = int(cap.stats.get("frames", 0) or 0)
+                        rt.set(frames=frames)
+                        if frames > 0 and not announced:
+                            announced = True
+                            rt.set(state="connected", message="",
+                                   room_id=cap.room_id)
+                            await pipeline.process(
+                                {"event": "connect", "timestamp": now_iso(),
+                                 "streamer": streamer, "room_id": cap.room_id,
+                                 "transport": "signer"})
+
+                rt.set(state="connecting",
+                       message="Dang ky URL socket qua sign server tu host...")
+                watch_task = asyncio.create_task(watch())
+                try:
+                    await cap.run(0)
+                    await pipeline.process({"event": "live_end",
+                                            "timestamp": now_iso(),
+                                            "streamer": streamer})
+                    rt.set(state="stopped", message="Livestream da ket thuc")
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    if "khong live" in str(e):
+                        if not wait_until_live:
+                            rt.set(state="stopped",
+                                   message=f"{streamer} hien khong live")
+                            break
+                        rt.set(state="waiting_live",
+                               message=f"Cho {streamer} live, kiem tra moi {interval}s")
+                        watch_task.cancel()
+                        await asyncio.sleep(interval)
+                        continue
+                    rt.set(state="error",
+                           message=f"Signer: {type(e).__name__}: {str(e)[:250]}")
+                finally:
+                    watch_task.cancel()
+                    rt.signer_listener = None
+                if not reconnect:
+                    break
+                if rt.status["state"] == "stopped":
+                    break  # phong tat live that - khong tu noi lai (nhu page capture)
+                rt.set(state="waiting_live", message="Ket noi lai sau 10s")
+                await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            pass
+        finally:
+            rt.set(running=False)
+            if rt.status["state"] not in ("error",):
+                rt.set(state="stopped")
+
+    # ---------- Transport: Euler (TikTokLive client) ----------
+    async def _run_euler(self, rt: ChannelRuntime, settings: dict) -> None:
         from TikTokLive.events import (
             CommentEvent, ConnectEvent, FollowEvent, GiftEvent, JoinEvent,
             LikeEvent, LiveEndEvent, RoomUserSeqEvent, ShareEvent,
         )
+        streamer = rt.unique_id
         runtime = settings.get("runtime") or {}
         wait_until_live = bool(runtime.get("wait_until_live", True))
         interval = int(runtime.get("check_live_interval_seconds", 30) or 30)
@@ -607,17 +911,17 @@ class ListenerManager:
                 try:
                     client = make_client(settings, streamer)
                 except Exception as e:
-                    self.set(state="error",
-                             message=f"Loi khoi tao client: {type(e).__name__}: {str(e)[:250]}")
+                    rt.set(state="error",
+                           message=f"Loi khoi tao client: {type(e).__name__}: {str(e)[:250]}")
                     if not reconnect:
                         break
                     await asyncio.sleep(10)
                     continue
-                self.client = client
+                rt.client = client
 
                 @client.on(ConnectEvent)
                 async def _connect(event):
-                    self.set(state="connected", room_id=client.room_id)
+                    rt.set(state="connected", room_id=client.room_id)
                     await pipeline.process({"event": "connect", "timestamp": now_iso(),
                                             "streamer": streamer, "room_id": client.room_id})
 
@@ -675,37 +979,37 @@ class ListenerManager:
 
                 try:
                     if wait_until_live:
-                        self.set(state="waiting_live",
-                                 message=f"Cho {streamer} live, kiem tra moi {interval}s")
+                        rt.set(state="waiting_live",
+                               message=f"Cho {streamer} live, kiem tra moi {interval}s")
                         while not await client.is_live():
                             await asyncio.sleep(interval)
-                    self.set(state="connecting", message="")
+                    rt.set(state="connecting", message="")
                     task = await client.start(fetch_gift_info=True)
                     await task
-                    self.set(state="stopped", message="Livestream da ket thuc")
+                    rt.set(state="stopped", message="Livestream da ket thuc")
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
                     msg = str(e)
                     if "401" in msg or "Anonymous access" in msg:
-                        self.set(state="error",
-                                 message="Euler Stream tu choi ket noi an danh (401): "
-                                         "can dien SIGN_API_KEY mien phi vao muc Cai dat")
+                        rt.set(state="error",
+                               message="Euler Stream tu choi ket noi an danh (401): "
+                                       "can dien SIGN_API_KEY mien phi vao muc Cai dat")
                         break
-                    self.set(state="error", message=f"{type(e).__name__}: {msg[:250]}")
+                    rt.set(state="error", message=f"{type(e).__name__}: {msg[:250]}")
                 if not reconnect:
                     break
-                self.set(state="waiting_live", message="Ket noi lai sau 10s")
+                rt.set(state="waiting_live", message="Ket noi lai sau 10s")
                 await asyncio.sleep(10)
         except asyncio.CancelledError:
             pass
         finally:
-            self.set(running=False)
-            if self.status["state"] not in ("error",):
-                self.set(state="stopped")
+            rt.set(running=False)
+            if rt.status["state"] not in ("error",):
+                rt.set(state="stopped")
 
 
-listener = ListenerManager()
+listener = ChannelManager()
 
 
 # ------------------------- API -------------------------
@@ -713,9 +1017,25 @@ listener = ListenerManager()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    seed_channels()
     worker = asyncio.create_task(dispatch_worker())
     reply_worker = asyncio.create_task(reply_manager.worker())
+    # Kenh nao danh dau autostart thi tu nghe khi app vua khoi dong (lech nhau 2s)
+    async def _autostart():
+        first = True
+        for row in list_channel_rows():
+            if not row["autostart"]:
+                continue
+            if not first:
+                await asyncio.sleep(2)
+            first = False
+            try:
+                await listener.start_channel(row)
+            except Exception as e:
+                print(f" Autostart kenh {row['unique_id']} loi: {e}", flush=True)
+    auto = asyncio.create_task(_autostart())
     yield
+    auto.cancel()
     worker.cancel()
     reply_worker.cancel()
 
@@ -737,7 +1057,18 @@ class WebhookIn(BaseModel):
 class SettingsIn(BaseModel):
     unique_id: Optional[str] = None
     sign_api_key: Optional[str] = None  # None = khong doi; "" = xoa; gia tri = dat moi
-    transport: Optional[str] = None  # None = khong doi; 'euler' | 'page'
+    transport: Optional[str] = None  # None = khong doi; 'euler' | 'page' | 'signer' (mac dinh cho kenh moi)
+    signer_url: Optional[str] = None  # None = khong doi; URL sign server tu host
+
+
+class ChannelIn(BaseModel):
+    unique_id: str
+    transport: str = "signer"
+
+
+class ChannelUpdateIn(BaseModel):
+    transport: Optional[str] = None
+    autostart: Optional[bool] = None
 
 
 class RouteIn(BaseModel):
@@ -757,6 +1088,7 @@ class SimulateGiftIn(BaseModel):
     gift_id: int = 0
     diamond_each: int = 1
     count: int = 5
+    channel: Optional[str] = None  # kenh dich cua event gia; trong = kenh dau tien
 
 
 def get_webhook_row(webhook_id: int) -> dict:
@@ -774,12 +1106,133 @@ async def listener_status():
 
 @app.post("/api/listener/start")
 async def listener_start():
-    return await listener.start()
+    return await listener.start_all()
 
 
 @app.post("/api/listener/stop")
 async def listener_stop():
-    return await listener.stop()
+    return await listener.stop_all()
+
+
+# ------------------------- API kênh -------------------------
+
+def channel_public(row: dict) -> dict:
+    rt = listener.runtimes.get(row["unique_id"])
+    d = dict(row)
+    d["autostart"] = bool(d["autostart"])
+    d["status"] = rt.public() if rt else {
+        "running": False, "state": "stopped", "message": "",
+        "streamer": row["unique_id"], "room_id": None, "started_at": None,
+        "transport": row["transport"], "page_frames": 0, "frames": 0,
+        "viewers": pipeline.viewers_by_channel.get(row["unique_id"])}
+    return d
+
+
+@app.get("/api/channels")
+async def channels_list():
+    return [channel_public(r) for r in list_channel_rows()]
+
+
+@app.post("/api/channels")
+async def channels_create(body: ChannelIn):
+    uid = body.unique_id.strip()
+    if not uid.startswith("@"):
+        uid = "@" + uid
+    if not re.fullmatch(r"@[A-Za-z0-9._-]{2,30}", uid):
+        raise HTTPException(400, "unique_id khong hop le (vi du: @username)")
+    t = (body.transport or "signer").strip().lower()
+    if t not in TRANSPORTS:
+        raise HTTPException(400, f"transport chi nhan: {', '.join(TRANSPORTS)}")
+    rows = list_channel_rows()
+    if len(rows) >= MAX_CHANNELS:
+        raise HTTPException(400, f"Da dat gioi han {MAX_CHANNELS} kenh")
+    if any(r["unique_id"].lower() == uid.lower() for r in rows):
+        raise HTTPException(400, f"Kenh {uid} da co trong danh sach")
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO channels (unique_id, transport, autostart, created_at)"
+            " VALUES (?,?,0,?)", (uid, t, now_iso()))
+        cid = cur.lastrowid
+    return channel_public(get_channel_row(cid))
+
+
+@app.put("/api/channels/{channel_id}")
+async def channels_update(channel_id: int, body: ChannelUpdateIn):
+    row = get_channel_row(channel_id)
+    rt = listener.runtimes.get(row["unique_id"])
+    if body.transport is not None:
+        t = body.transport.strip().lower()
+        if t not in TRANSPORTS:
+            raise HTTPException(400, f"transport chi nhan: {', '.join(TRANSPORTS)}")
+        if rt and rt.task and not rt.task.done():
+            raise HTTPException(400, "Kenh dang nghe - hay Dung truoc khi doi che do nghe")
+        with db() as conn:
+            conn.execute("UPDATE channels SET transport=? WHERE id=?", (t, channel_id))
+    if body.autostart is not None:
+        with db() as conn:
+            conn.execute("UPDATE channels SET autostart=? WHERE id=?",
+                         (1 if body.autostart else 0, channel_id))
+    return channel_public(get_channel_row(channel_id))
+
+
+@app.delete("/api/channels/{channel_id}")
+async def channels_delete(channel_id: int):
+    row = get_channel_row(channel_id)
+    await listener.stop_channel(row["unique_id"])
+    listener.runtimes.pop(row["unique_id"], None)
+    with db() as conn:
+        conn.execute("DELETE FROM channels WHERE id=?", (channel_id,))
+    return {"deleted": channel_id}
+
+
+@app.post("/api/channels/{channel_id}/start")
+async def channels_start(channel_id: int):
+    row = get_channel_row(channel_id)
+    return await listener.start_channel(row)
+
+
+@app.post("/api/channels/{channel_id}/stop")
+async def channels_stop(channel_id: int):
+    row = get_channel_row(channel_id)
+    return await listener.stop_channel(row["unique_id"])
+
+
+@app.post("/api/channels/start-all")
+async def channels_start_all():
+    # Bat stagger: cac kenh signer dung chung 1 sign server (ky tuan tu)
+    # nen khoi dong cach nhau vai giay de tranh don ky cung luc
+    rows = list_channel_rows()
+    for i, row in enumerate(rows):
+        if i:
+            await asyncio.sleep(2)
+        await listener.start_channel(row)
+    return listener.status
+
+
+@app.post("/api/channels/stop-all")
+async def channels_stop_all():
+    return await listener.stop_all()
+
+
+# ------------------------- API sign server -------------------------
+
+@app.get("/api/signer")
+async def signer_status():
+    from signer_client import signer_health
+    url = get_signer_url()
+    h = await signer_health(url)
+    d = _signer_dir()
+    return {"url": url, **h,
+            "bundled": d is not None,
+            "installed": bool(d and (d / "node_modules").exists())}
+
+
+@app.post("/api/signer/start")
+async def signer_start():
+    ok = await ensure_signer_running()
+    from signer_client import signer_health
+    h = await signer_health(get_signer_url())
+    return {"started": ok, **h}
 
 
 @app.get("/api/channel/check")
@@ -832,6 +1285,7 @@ async def settings_get():
         "unique_id": (settings.get("tiktok") or {}).get("unique_id", ""),
         "sign_api_key_set": bool(os.environ.get("SIGN_API_KEY")),
         "transport": get_listener_transport(),
+        "signer_url": get_signer_url(),
         "gift": ev_cfg(settings, "gift"),
         "events_enabled": {k: bool((v or {}).get("enabled"))
                            for k, v in (settings.get("events") or {}).items()},
@@ -842,9 +1296,15 @@ async def settings_get():
 async def settings_put(body: SettingsIn):
     if body.transport is not None:
         t = body.transport.strip().lower()
-        if t not in ("euler", "page"):
-            raise HTTPException(400, "transport chi nhan 'euler' hoac 'page'")
+        if t not in TRANSPORTS:
+            raise HTTPException(400, f"transport chi nhan: {', '.join(TRANSPORTS)}")
         set_listener_transport(t)
+    if body.signer_url is not None:
+        u = body.signer_url.strip()
+        if u and not u.startswith(("http://", "https://")):
+            raise HTTPException(400, "signer_url phai bat dau bang http:// hoac https://")
+        if u:
+            set_signer_url(u)
     if body.unique_id is not None:
         text = SETTINGS_PATH.read_text(encoding="utf-8")
         new_text, n = re.subn(r"(?m)^(\s*unique_id:\s*).*$",
@@ -928,6 +1388,7 @@ async def webhooks_delete(webhook_id: int):
 def sample_gift_payload(streamer: str) -> dict:
     return {
         "event": "gift", "timestamp": now_iso(), "streamer": streamer,
+        "channel": streamer,
         "user": {"unique_id": "fan_test", "nickname": "Nguoi Gui Thu"},
         "gift": {"id": 5655, "name": "Rose", "count": 5, "diamond_each": 1,
                  "diamond_total": 5, "streaking": False},
@@ -1090,9 +1551,14 @@ class ReplyTestIn(BaseModel):
 @app.get("/api/reply")
 async def reply_get():
     sess = session_configured()
+    transports = sorted({r["transport"] for r in list_channel_rows()})
+    euler_running = any(rt.transport == "euler" and rt.client is not None
+                        for rt in listener.runtimes.values())
     return {"config": get_reply_config(), **sess,
             "queue_size": reply_manager.queue.qsize(),
             "transport": get_listener_transport(),
+            "transports": transports,
+            "euler_running": euler_running,
             "listener_running": bool(listener.status.get("running"))}
 
 
@@ -1152,10 +1618,16 @@ async def deliveries_list(limit: int = 50):
 
 
 @app.get("/api/events")
-async def events_list(limit: int = 100):
+async def events_list(limit: int = 100, channel: Optional[str] = None):
     with db() as conn:
-        rows = conn.execute("SELECT payload_json FROM events ORDER BY id DESC LIMIT ?",
-                            (limit,)).fetchall()
+        if channel:
+            rows = conn.execute(
+                "SELECT payload_json FROM events WHERE channel=? ORDER BY id DESC LIMIT ?",
+                (channel, limit)).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT payload_json FROM events ORDER BY id DESC LIMIT ?",
+                (limit,)).fetchall()
     return [json.loads(r["payload_json"]) for r in rows][::-1]
 
 
@@ -1173,6 +1645,26 @@ async def stats():
             " ORDER BY diamonds DESC LIMIT 10")]
         wh = conn.execute(
             "SELECT COUNT(*) total, COALESCE(SUM(success),0) ok FROM deliveries").fetchone()
+        per_channel = {}
+        for r in conn.execute(
+                "SELECT channel, kind, COUNT(*) n FROM events GROUP BY channel, kind"):
+            per_channel.setdefault(r["channel"], {})[r["kind"]] = r["n"]
+        for r in conn.execute(
+                "SELECT channel, COALESCE(SUM(diamond_total),0) d FROM events"
+                " WHERE kind='gift' GROUP BY channel"):
+            per_channel.setdefault(r["channel"], {})["diamonds"] = r["d"]
+    channels_stat = []
+    for row in list_channel_rows():
+        uid = row["unique_id"]
+        agg = per_channel.get(uid, {})
+        rt = listener.runtimes.get(uid)
+        channels_stat.append({
+            "unique_id": uid, "transport": row["transport"],
+            "events": sum(v for k, v in agg.items() if k != "diamonds"),
+            "gifts": agg.get("gift", 0), "diamonds": agg.get("diamonds", 0),
+            "viewers": pipeline.viewers_by_channel.get(uid),
+            "status": rt.public() if rt else None})
+    total_viewers = sum(v for v in pipeline.viewers_by_channel.values() if v)
     return {
         "counts": counts,
         "gift_events": gift_row["n"],
@@ -1180,14 +1672,24 @@ async def stats():
         "top_donors": top,
         "deliveries": {"total": wh["total"], "success": wh["ok"]},
         "latest_viewers": pipeline.latest_viewers,
+        "total_viewers": total_viewers,
+        "channels": channels_stat,
         "listener": listener.status,
     }
 
 
 @app.post("/api/simulate/gift")
 async def simulate_gift(body: SimulateGiftIn):
-    settings = load_settings(SETTINGS_PATH)
-    streamer = (settings.get("tiktok") or {}).get("unique_id", "@kenh")
+    streamer = (body.channel or "").strip()
+    if not streamer:
+        rows = list_channel_rows()
+        if rows:
+            streamer = rows[0]["unique_id"]
+        else:
+            settings = load_settings(SETTINGS_PATH)
+            streamer = (settings.get("tiktok") or {}).get("unique_id", "@kenh")
+    if not streamer.startswith("@"):
+        streamer = "@" + streamer
     data = {
         "event": "gift", "timestamp": now_iso(), "streamer": streamer,
         "user": {"unique_id": body.sender, "nickname": body.nickname},

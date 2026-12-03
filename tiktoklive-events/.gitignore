@@ -4,3 +4,5 @@ __pycache__/
 logs/
 data.db
 settings.test.yaml
+signer-server.log
+sign-server/carcabot/

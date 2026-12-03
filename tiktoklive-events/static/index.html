@@ -127,6 +127,21 @@
   .badge{display:inline-block;padding:1px 6px;border:1px solid currentColor;border-radius:0;font-size:11px;font-weight:600;background:transparent;color:var(--muted)}
   .badge.route{color:var(--purple)}
   .hint{color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:8px}
+  /* Danh sach kenh da kenh */
+  .chan{border:1px solid var(--line);border-bottom:0;padding:9px 10px}
+  .chan:last-child{border-bottom:1px solid var(--line)}
+  .chan .r1{display:flex;align-items:center;gap:8px}
+  .chan .sq{width:9px;height:9px;flex:none;background:var(--muted)}
+  .chan .sq.connected{background:var(--green)}
+  .chan .sq.waiting_live,.chan .sq.connecting,.chan .sq.starting{background:var(--accent)}
+  .chan .sq.error{background:var(--red)}
+  .chan .nm{font-family:var(--mono);font-weight:600;font-size:13px;word-break:break-all}
+  .chan .r2{display:flex;align-items:center;gap:6px;margin-top:7px}
+  .chan select{width:auto;flex:1;padding:4px 6px;font-size:12.5px}
+  .chan .st{font-size:12px;color:var(--muted);margin-top:5px}
+  .chan .vw{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+  .ev .ch{flex:none;font-size:11px;color:var(--bg);background:var(--muted);padding:0 5px;font-family:var(--mono)}
+  #feedChanFilter{width:auto;padding:4px 6px;font-size:12.5px}
   @media (max-width:1200px){
     body{height:auto;overflow:auto}
     main, main.left-collapsed, main.right-collapsed, main.left-collapsed.right-collapsed{grid-template-columns:1fr}
@@ -166,20 +181,42 @@
       <button class="btn-ghost btn-sm">»</button><span class="rail-label">Điều khiển &amp; cài đặt</span>
     </div>
     <div class="card">
-      <h3>Điều khiển giám sát</h3>
+      <h3>Kênh theo dõi <span class="note" id="chanCount"></span></h3>
       <div class="row">
-        <button id="btnStart" class="btn-primary">▶ Bắt đầu nghe</button>
-        <button id="btnStop" class="btn-ghost">■ Dừng</button>
+        <button id="btnStartAll" class="btn-primary">▶ Nghe tất cả</button>
+        <button id="btnStopAll" class="btn-ghost">■ Dừng tất cả</button>
       </div>
-      <div id="listenerMsg" class="msg"></div>
-      <label>Kênh đang theo dõi</label>
-      <input id="cfgUniqueId" placeholder="@username">
-      <button id="btnCheckChannel" class="btn-ghost" style="width:100%;margin-top:8px">🔍 Kiểm tra kênh (có live không?)</button>
+      <div id="signerBox" style="margin-top:10px">
+        <div class="muted" id="signerStatus">Sign server: đang kiểm tra…</div>
+        <button id="btnSignerStart" class="btn-ghost btn-sm" style="margin-top:6px">Khởi động sign server</button>
+      </div>
+      <div id="chanList" style="margin-top:12px"></div>
+      <label>Thêm kênh mới (tối đa 20)</label>
+      <div class="row">
+        <input id="newChanId" placeholder="@username">
+        <select id="newChanTransport" style="flex:0 0 118px">
+          <option value="signer">Signer tự host</option>
+          <option value="euler">Euler Stream</option>
+          <option value="page">Trang live</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnAddChan" class="btn-dark">Thêm kênh</button>
+        <button id="btnCheckChannel" class="btn-ghost">🔍 Kiểm tra kênh</button>
+      </div>
+      <div id="chanMsg" class="msg"></div>
       <div id="checkResult" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h3>Cài đặt chung</h3>
       <label>Euler Stream API key <span class="muted" id="keyState"></span></label>
       <input id="cfgApiKey" type="password" placeholder="Để trống = giữ nguyên key hiện tại">
-      <label>Chế độ nghe <button type="button" class="ibtn" data-info="transport" title="Xem hướng dẫn về 2 chế độ nghe">i</button></label>
+      <label>URL sign server tự host</label>
+      <input id="cfgSignerUrl" placeholder="http://127.0.0.1:8080">
+      <label>Chế độ nghe mặc định (cho kênh mới) <button type="button" class="ibtn" data-info="transport" title="Xem hướng dẫn về các chế độ nghe">i</button></label>
       <select id="cfgTransport">
+        <option value="signer">Signer tự host — không cần Euler, nghe được nhiều kênh</option>
         <option value="euler">Euler Stream — cần API key, hỗ trợ tự reply</option>
         <option value="page">Qua trang live (Chrome) — không cần Euler</option>
       </select>
@@ -194,7 +231,7 @@
         <div class="stat"><div class="v" id="stGifts">0</div><div class="k">Lượt tặng quà</div></div>
         <div class="stat"><div class="v" id="stDiamonds">0</div><div class="k">Tổng kim cương 💎</div></div>
         <div class="stat"><div class="v" id="stComments">0</div><div class="k">Bình luận</div></div>
-        <div class="stat"><div class="v" id="stViewers">–</div><div class="k">Đang xem (mới nhất)</div></div>
+        <div class="stat"><div class="v" id="stViewers">–</div><div class="k">Đang xem (tổng các kênh)</div></div>
         <div class="stat"><div class="v" id="stWhOk">0/0</div><div class="k">Webhook gửi thành công</div></div>
         <div class="stat"><div class="v" id="stEvents">0</div><div class="k">Tổng event đã lưu</div></div>
       </div>
@@ -204,6 +241,8 @@
 
     <div class="card">
       <h3>Phát event quà giả <button type="button" class="ibtn" data-info="simGift" title="Xem hướng dẫn phát event giả">i</button></h3>
+      <label>Kênh đích</label>
+      <select id="simChannel"></select>
       <label>Người gửi (@unique_id)</label>
       <input id="simSender" value="fan123">
       <div class="row">
@@ -218,7 +257,7 @@
 
     <div class="card">
       <h3>Tự động cảm ơn khi có quà <button type="button" class="ibtn" data-info="reply" title="Xem hướng dẫn tự động cảm ơn">i</button></h3>
-      <div id="rpPageWarn" class="hint" style="display:none;color:var(--warn)">⚠️ Chế độ trang live: tự reply không hoạt động <button type="button" class="ibtn" data-info="reply" title="Xem chi tiết">i</button></div>
+      <div id="rpPageWarn" class="hint" style="display:none;color:var(--warn)">⚠️ Tự reply chỉ chạy với kênh nghe bằng Euler — hiện chưa có kênh Euler nào đang kết nối <button type="button" class="ibtn" data-info="reply" title="Xem chi tiết">i</button></div>
       <label><input type="checkbox" id="rpEnabled" style="width:auto"> Bật tự động cảm ơn</label>
       <label>Session ID (cookie <i>sessionid</i>) <span id="rpSessionState" class="note"></span></label>
       <input id="rpSessionId" type="password" autocomplete="off" placeholder="Để trống = giữ nguyên">
@@ -258,10 +297,11 @@
         <button type="button" class="fchip" data-group="viewer_count">👀 Người xem</button>
         <button type="button" class="fchip" data-group="system">⚙️ Hệ thống</button>
         <span style="flex:1"></span>
+        <select id="feedChanFilter" title="Lọc theo kênh"><option value="">Tất cả kênh</option></select>
         <button type="button" class="fpreset" id="btnPresetGiftChat">Chỉ quà + chat</button>
         <button type="button" class="fpreset" id="btnPresetAll">Tất cả</button>
       </div>
-      <div id="feed"><p class="muted">Chưa có sự kiện nào. Bấm “Bắt đầu nghe” khi kênh đang live, hoặc phát event giả để thử.</p></div>
+      <div id="feed"><p class="muted">Chưa có sự kiện nào. Bấm Nghe ở một kênh đang live, hoặc phát event giả để thử.</p></div>
     </div>
   </div>
 
@@ -365,19 +405,26 @@ let feedPaused = false;
 /* ---------- Dialog huong dan (icon i) ---------- */
 const INFO = {
   transport: { title: "Chế độ nghe — hướng dẫn", body: `
-    <h4>Euler Stream (mặc định)</h4>
+    <h4>Signer tự host (khuyên dùng cho đa kênh)</h4>
     <ul>
-      <li>Nghe qua dịch vụ Euler Stream — <b>cần API key</b>: lấy key miễn phí tại eulerstream.com (tạo tài khoản → Dashboard → Euler Stream API → API Keys → Create Key), dán vào ô phía trên rồi Lưu cài đặt.</li>
+      <li>Sign server <b>carcabot/tiktok-signature chạy ngay trên máy này</b> (thư mục <i>sign-server/</i>, cổng 8080) giữ các identity khách của TikTok và ký URL WebSocket — <b>không cần Euler, không cần API key, không cần tài khoản</b>.</li>
+      <li>Một sign server ký được cho <b>tối đa 20 kênh</b>; mỗi kênh là một kết nối WebSocket nhẹ độc lập — một kênh lỗi không ảnh hưởng kênh khác.</li>
+      <li>Có <b>chờ kênh live</b> và tự kết nối lại (ký lại) khi mất kết nối.</li>
+      <li>Đánh đổi: <b>không gửi được tin chat</b> (tự reply cảm ơn không hoạt động ở chế độ này). Khi TikTok đổi SDK ký, cần cập nhật sign server theo bản carcabot mới.</li>
+    </ul>
+    <h4>Euler Stream</h4>
+    <ul>
+      <li>Nghe qua dịch vụ Euler Stream — <b>cần API key</b>: lấy key miễn phí tại eulerstream.com (tạo tài khoản → Dashboard → Euler Stream API → API Keys → Create Key), dán vào ô phía trên rồi Lưu cài đặt. Bản miễn phí có giới hạn số phòng/ngày và số kết nối đồng thời.</li>
       <li>Có cơ chế <b>chờ kênh live</b> và tự kết nối lại khi mất mạng.</li>
       <li><b>Gửi được tin chat</b> — điều kiện để tính năng Tự động cảm ơn hoạt động.</li>
     </ul>
     <h4>Qua trang live (Chrome)</h4>
     <ul>
       <li>Chương trình mở trang live bằng <b>Chrome ngay trên máy này</b>; trang tự ký và tự kết nối, chương trình nghe frame của trang — <b>không cần API key Euler, không cần session/cookie</b>.</li>
-      <li>Máy cần có Google Chrome (hoặc Chromium/Edge).</li>
-      <li>Đánh đổi: <b>không gửi được tin chat</b> (tự reply cảm ơn không hoạt động) và nên bấm <b>Bắt đầu nghe khi kênh đang live</b> — chế độ này không có chờ live/kết nối lại như Euler.</li>
+      <li>Máy cần có Google Chrome (hoặc Chromium/Edge). Mỗi kênh tốn một phiên Chrome riêng — chỉ nên dùng cho 1–2 kênh.</li>
+      <li>Đánh đổi: <b>không gửi được tin chat</b> và nên bấm <b>Nghe khi kênh đang live</b> — chế độ này không có chờ live/kết nối lại như hai chế độ trên.</li>
     </ul>
-    <p>Đổi chế độ xong bấm <b>Lưu cài đặt</b>; nếu đang nghe thì Dừng rồi Bắt đầu nghe lại để áp dụng.</p>` },
+    <p>Mỗi kênh chọn chế độ riêng trong danh sách kênh. Đổi chế độ của một kênh: Dừng kênh đó trước, chọn lại chế độ, rồi Nghe lại.</p>` },
   eventsCfg: { title: "Cấu hình event trong settings.yaml", body: `
     <p>Bật/tắt từng loại event (quà, chat, like, follow, chia sẻ, vào phòng, số người xem…) và bộ lọc quà (chỉ tính event cuối combo, ngưỡng kim cương tối thiểu) nằm trong file <b>settings.yaml</b> ở thư mục chương trình, mục <i>events</i>.</p>
     <p>Sửa file xong cần <b>Dừng → Bắt đầu nghe lại</b> để cấu hình mới có hiệu lực.</p>` },
@@ -389,7 +436,7 @@ const INFO = {
     <h4>An toàn tài khoản</h4>
     <ul>
       <li><b>Nên dùng tài khoản phụ/bot riêng</b>, không dùng tài khoản chính — gửi tin tự động quá dày có thể bị TikTok hạn chế/khoá tài khoản. Chương trình đã có hàng đợi + giãn cách giữa các tin và theo từng người để giảm rủi ro.</li>
-      <li>Tính năng này cần <b>Chế độ nghe = Euler Stream</b>; ở chế độ Qua trang live, bot không gửi được tin.</li>
+      <li>Tính năng này cần <b>kênh nghe bằng Euler Stream</b>; kênh nghe bằng Signer tự host hoặc Qua trang live không gửi được tin.</li>
     </ul>
     <h4>Cách lấy Session ID và TT Target IDC</h4>
     <ul>
@@ -435,17 +482,95 @@ const post = path => api(path, {method:"POST"});
 const jsonPost = (path, body) => api(path, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
 const jsonPut = (path, body) => api(path, {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
 
-/* ---------- Listener + settings ---------- */
+/* ---------- Kênh + cài đặt ---------- */
+let channelsCache = [];
+const CH_STATE_NAMES = {stopped:"Đã dừng", starting:"Đang khởi động", waiting_live:"Đang chờ live", connecting:"Đang kết nối", connected:"Đang nghe LIVE", error:"Lỗi"};
+const CH_TRANSPORT_NAMES = {signer:"Signer tự host", euler:"Euler Stream", page:"Trang live"};
+
 function renderStatus(st){
   const pill = $("statusPill");
-  pill.className = "pill " + (st.state || "");
-  const names = {stopped:"Đã dừng", starting:"Đang khởi động", waiting_live:"Đang chờ live", connecting:"Đang kết nối", connected:"Đang nghe LIVE", error:"Lỗi"};
-  $("statusText").textContent = (names[st.state] || st.state) + (st.streamer ? " · " + st.streamer : "") + (st.transport === "page" ? " · qua trang live" : "");
-  $("listenerMsg").textContent = st.message || "";
-  $("listenerMsg").className = "msg" + (st.state === "error" ? " err" : "");
-  $("btnStart").disabled = !!st.running;
-  $("btnStop").disabled = !st.running;
+  const chans = st.channels || [];
+  const connected = chans.filter(c => c.state === "connected").length;
+  pill.className = "pill " + (connected ? "connected" : (st.running ? "waiting_live" : ""));
+  $("statusText").textContent = chans.length
+    ? `Đang nghe ${connected}/${chans.length} kênh`
+    : (CH_STATE_NAMES[st.state] || st.state || "Đã dừng");
 }
+function chanRowHtml(c){
+  const st = c.status || {};
+  const running = !!st.running;
+  const opts = ["signer","euler","page"].map(t =>
+    `<option value="${t}" ${c.transport === t ? "selected" : ""}>${CH_TRANSPORT_NAMES[t]}</option>`).join("");
+  return `<div class="chan">
+    <div class="r1"><span class="sq ${esc(st.state || "stopped")}"></span>
+      <span class="nm">${esc(c.unique_id)}</span>
+      <span class="vw">${st.viewers != null ? "👀 " + Number(st.viewers).toLocaleString("vi-VN") : ""}</span></div>
+    <div class="st">${esc(CH_STATE_NAMES[st.state] || st.state || "")}${st.message ? " — " + esc(st.message) : ""}</div>
+    <div class="r2">
+      <select onchange="chanTransport(${c.id}, this.value)" ${running ? "disabled" : ""} title="Chế độ nghe của kênh">${opts}</select>
+      ${running
+        ? `<button class="btn-ghost btn-sm" onclick="chanStop(${c.id})">■ Dừng</button>`
+        : `<button class="btn-primary btn-sm" onclick="chanStart(${c.id})">▶ Nghe</button>`}
+      <button class="btn-ghost btn-sm" onclick="chanDel(${c.id})" title="Xoá kênh">✕</button>
+    </div>
+    <label style="margin:6px 0 0;text-transform:none;letter-spacing:0;font-size:12px">
+      <input type="checkbox" style="width:auto" ${c.autostart ? "checked" : ""} onchange="chanAutostart(${c.id}, this.checked)"> Tự nghe khi mở app</label>
+  </div>`;
+}
+async function loadChannels(){
+  if($("chanList").contains(document.activeElement)) return; // dang thao tac thi khong ve lai
+  try{
+    channelsCache = await api("/api/channels");
+    $("chanCount").textContent = `(${channelsCache.length}/20)`;
+    $("chanList").innerHTML = channelsCache.length
+      ? channelsCache.map(chanRowHtml).join("")
+      : '<p class="muted">Chưa có kênh nào — thêm kênh ở form phía dưới.</p>';
+    // Select kenh dich cho event gia + bo loc feed theo kenh
+    const cur = $("simChannel").value;
+    $("simChannel").innerHTML = channelsCache.map(c => `<option value="${esc(c.unique_id)}">${esc(c.unique_id)}</option>`).join("");
+    if(cur) $("simChannel").value = cur;
+    const fcur = $("feedChanFilter").value;
+    $("feedChanFilter").innerHTML = '<option value="">Tất cả kênh</option>' +
+      channelsCache.map(c => `<option value="${esc(c.unique_id)}">${esc(c.unique_id)}</option>`).join("");
+    $("feedChanFilter").value = feedChanSel;
+    if(fcur !== feedChanSel) applyFeedFilters();
+  }catch(e){}
+}
+window.chanStart = async id => { try{ await post(`/api/channels/${id}/start`); }catch(e){ alert(e.message) } loadChannels(); refreshStatus(); };
+window.chanStop = async id => { try{ await post(`/api/channels/${id}/stop`); }catch(e){ alert(e.message) } loadChannels(); refreshStatus(); };
+window.chanDel = async id => { if(confirm("Xoá kênh này khỏi danh sách?")){ try{ await api(`/api/channels/${id}`, {method:"DELETE"}); }catch(e){ alert(e.message) } loadChannels(); refreshStatus(); } };
+window.chanTransport = async (id, t) => { try{ await jsonPut(`/api/channels/${id}`, {transport: t}); }catch(e){ alert(e.message) } loadChannels(); };
+window.chanAutostart = async (id, on) => { try{ await jsonPut(`/api/channels/${id}`, {autostart: on}); }catch(e){ alert(e.message) } };
+$("btnStartAll").onclick = async () => { try{ await post("/api/channels/start-all"); }catch(e){ alert(e.message) } loadChannels(); refreshStatus(); };
+$("btnStopAll").onclick = async () => { try{ await post("/api/channels/stop-all"); }catch(e){ alert(e.message) } loadChannels(); refreshStatus(); };
+$("btnAddChan").onclick = async () => {
+  const uid = $("newChanId").value.trim();
+  if(!uid){ $("chanMsg").textContent = "Chưa nhập @username của kênh."; $("chanMsg").className = "msg err"; return; }
+  try{
+    await jsonPost("/api/channels", {unique_id: uid, transport: $("newChanTransport").value});
+    $("newChanId").value = "";
+    $("chanMsg").textContent = "Đã thêm kênh."; $("chanMsg").className = "msg good";
+    loadChannels();
+  }catch(e){ $("chanMsg").textContent = e.message; $("chanMsg").className = "msg err"; }
+};
+
+async function loadSigner(){
+  try{
+    const s = await api("/api/signer");
+    let txt;
+    if(s.ok && s.ready) txt = `Sign server: ✅ sẵn sàng (${s.identities} identity khách) — ${esc(s.url)}`;
+    else if(s.ok) txt = `Sign server: ⚠️ đang chạy nhưng chưa sẵn sàng — ${esc(s.url)}`;
+    else txt = `Sign server: ❌ chưa chạy — ${esc(s.url)}${s.bundled ? "" : " (chưa có thư mục sign-server/)"}${s.bundled && !s.installed ? " (chưa npm install)" : ""}`;
+    $("signerStatus").textContent = txt;
+    $("btnSignerStart").style.display = (s.ok && s.ready) ? "none" : "";
+  }catch(e){ $("signerStatus").textContent = "Sign server: không kiểm tra được"; }
+}
+$("btnSignerStart").onclick = async () => {
+  $("signerStatus").textContent = "Đang khởi động sign server (nạp Chromium + identity, tối đa ~45 giây)…";
+  try{ await post("/api/signer/start"); }catch(e){}
+  loadSigner();
+};
+
 async function refreshStatus(){
   try{ renderStatus(await api("/api/listener")); }catch(e){}
   try{
@@ -453,53 +578,51 @@ async function refreshStatus(){
     $("stGifts").textContent = s.gift_events;
     $("stDiamonds").textContent = s.gift_diamonds.toLocaleString("vi-VN");
     $("stComments").textContent = s.counts.comment || 0;
-    $("stViewers").textContent = s.latest_viewers ?? "–";
+    $("stViewers").textContent = s.total_viewers ? s.total_viewers.toLocaleString("vi-VN") : "–";
     $("stWhOk").textContent = s.deliveries.success + "/" + s.deliveries.total;
     $("stEvents").textContent = Object.values(s.counts).reduce((a,b)=>a+b,0);
     $("topDonors").innerHTML = s.top_donors.length
       ? s.top_donors.map(d => `<li><b>@${esc(d.user_unique_id)}</b> (${esc(d.nickname || "")}) — ${Number(d.diamonds).toLocaleString("vi-VN")} 💎 · ${d.gifts} lượt</li>`).join("")
       : '<li class="muted">Chưa có dữ liệu</li>';
   }catch(e){}
+  loadChannels();
 }
-$("btnStart").onclick = async () => { try{ renderStatus(await post("/api/listener/start")); }catch(e){ alert(e.message) } refreshStatus(); };
-$("btnStop").onclick = async () => { try{ renderStatus(await post("/api/listener/stop")); }catch(e){ alert(e.message) } refreshStatus(); };
 
 async function loadSettings(){
   const s = await api("/api/settings");
-  $("cfgUniqueId").value = s.unique_id || "";
-  $("keyState").textContent = s.sign_api_key_set ? "(đã có key)" : "(CHƯA có key — kết nối dễ bị Euler từ chối 401)";
+  $("keyState").textContent = s.sign_api_key_set ? "(đã có key)" : "(CHƯA có key — kênh Euler dễ bị từ chối 401)";
   $("cfgTransport").value = s.transport || "euler";
+  $("cfgSignerUrl").value = s.signer_url || "";
+  $("newChanTransport").value = s.transport || "signer";
 }
 $("btnSaveCfg").onclick = async () => {
-  const body = { unique_id: $("cfgUniqueId").value.trim(), transport: $("cfgTransport").value };
+  const body = { transport: $("cfgTransport").value, signer_url: $("cfgSignerUrl").value.trim() };
   const key = $("cfgApiKey").value.trim();
   if(key) body.sign_api_key = key;
   try{
     await jsonPut("/api/settings", body);
     $("cfgApiKey").value = "";
     $("cfgMsg").textContent = "Đã lưu cài đặt."; $("cfgMsg").className = "msg good";
-    loadSettings();
-    checkChannel();
+    loadSettings(); loadSigner();
   }catch(e){ $("cfgMsg").textContent = e.message; $("cfgMsg").className = "msg err"; }
 };
 
 /* ---------- Kiem tra kenh ---------- */
 async function checkChannel(){
-  const uid = $("cfgUniqueId").value.trim();
+  const uid = $("newChanId").value.trim();
   const el = $("checkResult");
+  if(!uid){ el.className = "msg err"; el.textContent = "Nhập @username vào ô thêm kênh rồi bấm Kiểm tra."; return; }
   el.className = "msg"; el.textContent = "Đang kiểm tra kênh…";
   try{
-    const r = await api("/api/channel/check" + (uid ? "?unique_id=" + encodeURIComponent(uid) : ""));
+    const r = await api("/api/channel/check?unique_id=" + encodeURIComponent(uid));
     let txt, cls = "msg";
     if(r.exists === false){ txt = "🔴 " + (r.error || "Kênh không tồn tại"); cls += " err"; }
     else if(r.error){ txt = "⚠️ Chưa kết luận được: " + r.error; cls += " err"; }
     else if(r.live){
       txt = `🟢 ${r.unique_id} ĐANG LIVE — kết nối được` + (r.title ? `: “${r.title}”` : "");
-      if(!r.sign_api_key_set) txt += " — nhưng CHƯA có API key Euler, lúc nghe thật có thể bị từ chối (401)";
       cls += " good";
     } else {
-      txt = `⚪ ${r.unique_id} tồn tại nhưng hiện không live — bấm Bắt đầu nghe, chương trình sẽ chờ tới khi kênh live`;
-      if(!r.sign_api_key_set) txt += "; nên điền API key Euler trước";
+      txt = `⚪ ${r.unique_id} tồn tại nhưng hiện không live — thêm kênh rồi bấm Nghe, chương trình sẽ chờ tới khi kênh live (Signer/Euler)`;
     }
     el.textContent = txt; el.className = cls;
     return r;
@@ -522,7 +645,8 @@ function describeEvent(d){
   else if(d.event === "live_end") html = `🛑 Livestream đã kết thúc`;
   else html = esc(d.event);
   if(d.simulated) html += ' <span class="muted">(giả)</span>';
-  return `<span class="time">${t}</span><span>${html}</span>`;
+  const ch = d.channel || d.streamer || "";
+  return `<span class="time">${t}</span>${ch ? `<span class="ch">${esc(ch)}</span>` : ""}<span>${html}</span>`;
 }
 function addFeed(d){
   if(feedPaused) return;
@@ -531,8 +655,9 @@ function addFeed(d){
   const div = document.createElement("div");
   div.className = "ev " + d.event;
   div.dataset.group = feedGroupOf(d.event);
+  div.dataset.channel = d.channel || d.streamer || "";
   div.innerHTML = describeEvent(d);
-  if(feedFilters[div.dataset.group] === false) div.style.display = "none";
+  if(feedFilters[div.dataset.group] === false || (feedChanSel && div.dataset.channel !== feedChanSel)) div.style.display = "none";
   feed.prepend(div);
   while(feed.children.length > 100) feed.lastChild.remove();
 }
@@ -545,14 +670,19 @@ let feedFilters = {};
 try{ feedFilters = JSON.parse(localStorage.getItem("tle_feed_filters") || "{}"); }catch(e){ feedFilters = {}; }
 FEED_GROUPS.forEach(g => { if(feedFilters[g] === undefined) feedFilters[g] = true; });
 function feedGroupOf(kind){ return (kind === "connect" || kind === "live_end") ? "system" : kind; }
+let feedChanSel = localStorage.getItem("tle_feed_channel") || "";
 function applyFeedFilters(){
   document.querySelectorAll("#feedFilters .fchip").forEach(ch =>
     ch.classList.toggle("off", !feedFilters[ch.dataset.group]));
   document.querySelectorAll("#feed .ev").forEach(div => {
-    div.style.display = feedFilters[div.dataset.group] === false ? "none" : "";
+    const typeOff = feedFilters[div.dataset.group] === false;
+    const chanOff = feedChanSel && div.dataset.channel !== feedChanSel;
+    div.style.display = (typeOff || chanOff) ? "none" : "";
   });
   localStorage.setItem("tle_feed_filters", JSON.stringify(feedFilters));
+  localStorage.setItem("tle_feed_channel", feedChanSel);
 }
+$("feedChanFilter").onchange = () => { feedChanSel = $("feedChanFilter").value; applyFeedFilters(); };
 document.querySelectorAll("#feedFilters .fchip").forEach(ch =>
   ch.onclick = () => { feedFilters[ch.dataset.group] = !feedFilters[ch.dataset.group]; applyFeedFilters(); });
 $("btnPresetGiftChat").onclick = () => {
@@ -747,6 +877,7 @@ $("btnRefreshDeliveries").onclick = loadDeliveries;
 $("btnSim").onclick = async () => {
   try{
     await jsonPost("/api/simulate/gift", {
+      channel: $("simChannel").value || undefined,
       sender: $("simSender").value.trim() || "fan123", nickname: $("simSender").value.trim(),
       gift_name: $("simGift").value.trim() || "Rose",
       gift_id: parseInt($("simGiftId").value || "0", 10),
@@ -787,7 +918,7 @@ async function loadReply(){
     $("rpMin").value = c.min_diamonds; $("rpCooldown").value = c.cooldown_seconds; $("rpUserCooldown").value = c.per_user_cooldown_seconds;
     $("rpSessionState").textContent = r.session_id_set ? "(đã có — lưu trong .env)" : "(chưa có)";
     $("rpIdcState").textContent = r.tt_target_idc_set ? "(đã có)" : "(chưa có)";
-    $("rpPageWarn").style.display = r.transport === "page" ? "" : "none";
+    $("rpPageWarn").style.display = r.euler_running ? "none" : "";
   }catch(e){}
 }
 $("btnSaveReply").onclick = async () => {
@@ -798,7 +929,7 @@ $("btnSaveReply").onclick = async () => {
   if(sid) body.session_id = sid;
   if(idc) body.tt_target_idc = idc;
   try{
-    const r = await api("/api/reply", "PUT", body);
+    const r = await jsonPut("/api/reply", body);
     $("rpSessionId").value = ""; $("rpIdc").value = "";
     await loadReply();
     const okSess = r.session_id_set && r.tt_target_idc_set;
@@ -809,7 +940,7 @@ $("btnSaveReply").onclick = async () => {
 $("btnTestReply").onclick = async () => {
   $("rpMsg").textContent = "Đang gửi thử…"; $("rpMsg").className = "msg";
   try{
-    const r = await api("/api/reply/test", "POST", {});
+    const r = await jsonPost("/api/reply/test", {});
     $("rpMsg").textContent = (r.success ? "Gửi thành công: " : "Gửi thất bại: ") + "“" + r.message + "” — " + r.response;
     $("rpMsg").className = "msg " + (r.success ? "good" : "err");
     loadReplies();
@@ -865,9 +996,10 @@ if(window.matchMedia){
 (async function init(){
   ensureFieldContrast();
   applyColState();
-  applyFeedFilters();
   await loadSettings();
-  checkChannel();
+  await loadChannels();
+  loadSigner();
+  applyFeedFilters();
   await loadWebhooks();
   await loadRoutes();
   await loadObserved();
