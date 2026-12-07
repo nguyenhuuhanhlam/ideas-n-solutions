@@ -1,16 +1,21 @@
 # clipboard-tool
 
-Windows tray clipboard tool, in Rust. Plain text only, for now.
+Windows tray clipboard tool, in Rust. Text modules run on every copy;
+a copied image is scanned for a QR code and, on a hit, the decoded
+link is suggested in a tray balloon (never opened automatically).
 
 ## Locked spec (2026-11-03 discussion)
 
 - Resident tray app, one user session. Not a Windows Service (a service
   in session 0 cannot see the desktop clipboard).
-- Plain text only. Highlight / system-wide selection is explicitly
-  out of scope for now.
+- Plain text pipeline. Highlight / system-wide selection is explicitly
+  out of scope for now. Images are read only to scan them for QR
+  codes (see below); they are never stored, never transformed and
+  never written back to the clipboard by the app itself.
 - No clipboard storage at all: no file, no database. The current text
   and the hash of the last self-written result live in RAM only and
-  are gone on exit / shutdown.
+  are gone on exit / shutdown. A copied image likewise lives in RAM
+  only, for the duration of one QR decode.
 - The only file that may persist is `config.json` (settings). It
   never contains clipboard text.
 - Modules are decoupled Rust modules behind one trait. They run
@@ -82,6 +87,52 @@ a clipboard update matching it is ignored, so the pipeline never
 re-processes its own output. Stale results are discarded by sequence
 number, so a slow pipeline run cannot overwrite a newer copy.
 
+## QR scanner (notifier only)
+
+`qr_scanner` is a second notifier like the translator, but for
+images instead of text. Design borrowed from
+[qr-snip](https://github.com/IsaacJoel06/qr-snip) (MIT) — a browser
+extension that scans QR codes on screen / in images with bundled
+jsQR, fully offline, links never opened automatically, with a
+security screening step before any link is offered.
+
+- On every copy that holds **no text but a DIB image** (`CF_DIB` /
+  `CF_DIBV5`, as offered by Print Screen, Snipping Tool and browsers),
+  the image is decoded on a worker thread with `rqrr` (pure Rust,
+  the jsQR equivalent — no network, no system library). Decoding is
+  multi-pass, mirroring qr-snip: quiet-zone pad, inverted, Otsu
+  binarized, upscale for small codes, downscale for large ones.
+  Images over the configured max side (default 4000px) are skipped.
+- On a QR hit it shows a tray balloon with the decoded content:
+  a link as `QR: <domain>` with the URL as the body, plain text
+  (Wi-Fi, vCard, ...) as `QR code` with the text as the body.
+  On a miss it shows nothing, so screenshots without a QR code
+  never pop up.
+- Security screening, ported from qr-snip's `inspectDecodedText`:
+  `javascript:` / `data:` / `vbscript:` / `file:` links are blocked
+  (balloon says so, never offered as a link); `http://` links,
+  punycode / lookalike domains and known shorteners (`bit.ly`,
+  `tinyurl.com`, `t.co`, ...) get a `Caution:` prefix in the
+  balloon. One extension over qr-snip: a bare domain such as
+  `example.com` is treated as an `https://` link, matching this
+  app's own link detector.
+- The link is **never opened automatically** and the copied image
+  is **never overwritten**. Clicking the balloon copies the
+  suggested link (or the raw text for a blocked / non-link QR) to
+  the clipboard — that explicit click is the only write, and it is
+  hash-guarded like a pipeline write, so it never loops. Turn
+  `qr_scanner.copy_on_click` off and the balloon is informational
+  only.
+- A copy that holds both text and an image takes the text path;
+  the QR scan only runs when there is no text. `CF_BITMAP`-only
+  clipboard content is not read (no DIB to parse); PNG-format
+  clipboard data is not decoded yet.
+
+Test it: `tests/fixtures/qr-url.png` is a QR code for
+`https://example.com/test?x=1` — open it, copy the image, and the
+balloon should offer that link. The same QR is embedded as raw
+grayscale in `tests/fixtures/qr-url.gray` for `cargo test`.
+
 ## Build on Windows
 
 ```powershell
@@ -102,7 +153,8 @@ It edits: auto-run, overwrite-clipboard, max chars, each module's
 enabled flag and order (↑ / ↓), and each module's own parameters
 (link detector: missing scheme / localhost / IP / default scheme /
 max length; fbclid stripper: strip list / case-insensitive), plus
-the translator balloon toggle on the Save row.
+the translator balloon toggle on the Save row, and the QR scanner
+tab (scan on/off, max image side, click-to-copy on/off).
 Unknown modules show their params as raw JSON.
 
 Save writes `config.json` (settings only, never clipboard text) and
@@ -149,6 +201,9 @@ echo 'www.example.com/?fbclid=XYZ' | cargo run
 - `src/modules/query_stripper.rs` — module 3
 - `src/modules/translator.rs` — translator notifier (dictionary data
   lives separately in `assets/dictionary.tsv`)
+- `src/modules/qr_scanner.rs` — QR scanner notifier (rqrr decode,
+  DIB parsing, qr-snip security screening); test fixture in
+  `tests/fixtures/qr-url.gray` (+ `qr-url.png` for a manual check)
 - `src/win.rs` — Windows-only hidden window, tray, clipboard listener
 - `src/settings_ui.rs` — Windows-only native Win32 settings window
 - `src/main.rs` — entry point, config loading

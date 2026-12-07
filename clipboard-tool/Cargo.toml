@@ -2,7 +2,7 @@
 name = "clipboard-tool"
 version = "0.1.0"
 edition = "2021"
-description = "Windows tray clipboard tool: plain-text only, RAM only, decoupled Rust modules"
+description = "Windows tray clipboard tool: text modules + offline QR scan of copied images, RAM only, decoupled Rust modules"
 license = "MIT"
 
 [lib]
@@ -17,6 +17,10 @@ path = "src/main.rs"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 url = "2.5"
+# Pure-Rust QR decoder (port of quirc). No network, no system libs:
+# the clipboard image is decoded from RAM only, exactly like the
+# translator's offline dictionary lookup.
+rqrr = "0.11"
 
 # Build-time only: embeds the Common Controls v6 manifest (see
 # build.rs). Not a runtime dependency; the exe stays a single file.

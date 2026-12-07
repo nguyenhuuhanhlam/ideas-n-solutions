@@ -3,6 +3,11 @@
 //! This is the frame the core plugs into. It owns NO module logic and
 //! NO storage: on `WM_CLIPBOARDUPDATE` it snapshots the text, hands it
 //! to the pipeline on a worker thread, and writes back at most once.
+//! When the clipboard holds no text but a DIB image, it instead hands
+//! the image bytes to the QR scanner on a worker thread: on a QR hit
+//! it shows a tray balloon suggesting the decoded link (a click on
+//! that balloon copies the link; the image itself is never
+//! overwritten automatically), and on a miss it shows nothing.
 //!
 //! Loop protection: the hash of the last text *we* wrote is kept in RAM.
 //! A clipboard update whose hash matches it is our own write and is
@@ -30,7 +35,9 @@ use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
     IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIIF_INFO, NIIF_NONE, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIF_ICON,
     NIF_INFO,
@@ -45,9 +52,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const CF_UNICODETEXT: u32 = 13;
+const CF_DIB: u32 = 8;
+const CF_DIBV5: u32 = 17;
 const WM_CLIPBOARDUPDATE: u32 = 0x031D;
 const WM_RBUTTONUP: u32 = 0x0205;
 const WM_LBUTTONDBLCLK: u32 = 0x0203;
+// Tray balloon notifications (NIN_BALLOONSHOW/HIDE/TIMEOUT/USERCLICK).
+const NIN_BALLOONUSERCLICK: u32 = 0x0405;
+const NIN_BALLOONTIMEOUT: u32 = 0x0404;
 const WM_TRAY: u32 = WM_USER + 1;
 const WM_PIPELINE_RESULT: u32 = WM_USER + 2;
 pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
@@ -62,6 +74,11 @@ struct State {
     paused: bool,
     last_written_hash: u64,
     seq: u64,
+    /// What a click on the balloon currently on screen should copy
+    /// to the clipboard (`None` for a translator balloon, which has
+    /// no click action, or when no balloon is showing). Set when a
+    /// balloon is shown, consumed on click, cleared on timeout.
+    last_balloon_action: Option<String>,
 }
 
 struct PipelineOutput {
@@ -74,10 +91,15 @@ struct PipelineOutput {
 /// separate from pipeline output on purpose: a balloon is never a
 /// clipboard write, and it is shown from the Win32 thread, never
 /// from the worker thread.
+///
+/// `action` is the text a click on this balloon copies to the
+/// clipboard (`Some` for a QR balloon, `None` for a translator
+/// balloon, whose click does nothing).
 struct BalloonOutput {
     seq: u64,
     title: String,
     body: String,
+    action: Option<String>,
 }
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
@@ -92,6 +114,7 @@ fn state() -> &'static Mutex<State> {
             paused: false,
             last_written_hash: 0,
             seq: 0,
+            last_balloon_action: None,
         })
     })
 }
@@ -178,6 +201,50 @@ fn read_clipboard_text(hwnd: HWND) -> Option<String> {
         })();
         let _ = CloseClipboard();
         text
+    }
+}
+
+/// Read a copied image as raw DIB bytes (`CF_DIB`, falling back to
+/// `CF_DIBV5`), copied out of the clipboard's global memory so the
+/// bytes stay valid after `CloseClipboard`. Returns `None` when the
+/// clipboard holds no DIB image. The bytes are the QR scanner's
+/// input; they live in RAM only and are never written to disk.
+///
+/// Note: `CF_BITMAP` alone is not read — a bitmap handle without a
+/// DIB would need a `GetDIBits` round-trip through a device context.
+/// In practice Print Screen, Snipping Tool and browsers all offer
+/// `CF_DIB` for a copied image, so this covers the common cases.
+fn read_clipboard_dib(hwnd: HWND) -> Option<Vec<u8>> {
+    unsafe {
+        if OpenClipboard(hwnd).is_err() {
+            return None;
+        }
+        let bytes = (|| {
+            for format in [CF_DIB, CF_DIBV5] {
+                if IsClipboardFormatAvailable(format).is_err() {
+                    continue;
+                }
+                let data = GetClipboardData(format).ok()?;
+                if data.0.is_null() {
+                    continue;
+                }
+                let size = GlobalSize(HGLOBAL(data.0));
+                if size == 0 {
+                    continue;
+                }
+                let locked = GlobalLock(HGLOBAL(data.0));
+                if locked.is_null() {
+                    continue;
+                }
+                let slice = std::slice::from_raw_parts(locked as *const u8, size);
+                let out = slice.to_vec();
+                let _ = GlobalUnlock(HGLOBAL(data.0));
+                return Some(out);
+            }
+            None
+        })();
+        let _ = CloseClipboard();
+        bytes
     }
 }
 
@@ -306,6 +373,7 @@ unsafe extern "system" fn wnd_proc(
                                         seq,
                                         title: word,
                                         body: gloss,
+                                        action: None,
                                     });
                                 }
                             }
@@ -313,6 +381,59 @@ unsafe extern "system" fn wnd_proc(
                                 let hwnd2 = HWND(hwnd_addr as *mut std::ffi::c_void);
                                 let _ =
                                     PostMessageW(hwnd2, WM_PIPELINE_RESULT, WPARAM(0), LPARAM(0));
+                            }
+                        });
+                    }
+                } else if config.qr_scanner.enabled {
+                    // No text on the clipboard: it may be an image.
+                    // Decode it on a worker thread (a 4K screenshot
+                    // must never stall the Win32 message loop) and,
+                    // only on a QR hit, suggest the decoded link in
+                    // a balloon. A miss pushes nothing: no balloon
+                    // spam for every screenshot. The image itself is
+                    // never overwritten.
+                    if let Some(dib) = read_clipboard_dib(hwnd) {
+                        let seq = {
+                            let mut s = state().lock().unwrap();
+                            s.seq += 1;
+                            s.seq
+                        };
+                        let qr_config = config.qr_scanner.clone();
+                        let hwnd_addr = hwnd.0 as isize;
+                        std::thread::spawn(move || {
+                            let max_side = if qr_config.max_side == 0 {
+                                4000
+                            } else {
+                                qr_config.max_side
+                            };
+                            let hit = (|| {
+                                let (gray, w, h) =
+                                    crate::modules::qr_scanner::parse_dib_to_grayscale(
+                                        &dib,
+                                    )?;
+                                if w > max_side || h > max_side {
+                                    return None;
+                                }
+                                crate::modules::qr_scanner::decode_grayscale(&gray, w, h)
+                            })();
+                            if let Some(raw) = hit {
+                                let (title, body, copy_text) =
+                                    crate::modules::qr_scanner::balloon_for(&raw);
+                                balloon_queue().lock().unwrap().push_back(BalloonOutput {
+                                    seq,
+                                    title,
+                                    body,
+                                    action: Some(copy_text),
+                                });
+                                unsafe {
+                                    let hwnd2 = HWND(hwnd_addr as *mut std::ffi::c_void);
+                                    let _ = PostMessageW(
+                                        hwnd2,
+                                        WM_PIPELINE_RESULT,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    );
+                                }
                             }
                         });
                     }
@@ -347,6 +468,13 @@ unsafe extern "system" fn wnd_proc(
             for b in balloons {
                 if b.seq == current_seq {
                     show_balloon(hwnd, &b.title, &b.body);
+                    // Remember what a click on this balloon should do
+                    // (a QR link to copy, or nothing for a translator
+                    // balloon). Set here, on the Win32 thread, so a
+                    // click can never race a worker thread's push.
+                    if let Ok(mut s) = state().lock() {
+                        s.last_balloon_action = b.action.clone();
+                    }
                 }
             }
             LRESULT(0)
@@ -361,6 +489,37 @@ unsafe extern "system" fn wnd_proc(
                     (s.config.clone(), s.config_path.clone())
                 };
                 crate::settings_ui::open_settings(hwnd, path, config);
+            } else if code == NIN_BALLOONUSERCLICK {
+                // The user clicked the balloon on screen. For a QR
+                // balloon this copies the suggested link/text to the
+                // clipboard (the image the user copied is replaced
+                // only now, by an explicit click — never
+                // automatically). A translator balloon has no
+                // action, so its click still does nothing. The
+                // write is hash-guarded like a pipeline write, so
+                // it never re-triggers the pipeline on itself.
+                let (action, copy_on_click) = {
+                    let mut s = state().lock().unwrap();
+                    (s.last_balloon_action.take(), s.config.qr_scanner.copy_on_click)
+                };
+                if copy_on_click {
+                    if let Some(text) = action {
+                        {
+                            let mut s = state().lock().unwrap();
+                            s.last_written_hash = hash_text(&text);
+                        }
+                        write_clipboard_text(hwnd, &text);
+                    }
+                }
+            } else if code == NIN_BALLOONTIMEOUT {
+                // The balloon is gone, so its click action is gone
+                // with it. (Deliberately not cleared on
+                // NIN_BALLOONHIDE: showing a new balloon dismisses
+                // the old one first, and that hide notification
+                // would arrive after the new action was stored.)
+                if let Ok(mut s) = state().lock() {
+                    s.last_balloon_action = None;
+                }
             }
             LRESULT(0)
         }

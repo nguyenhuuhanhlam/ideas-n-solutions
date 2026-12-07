@@ -19,8 +19,8 @@
 //! the front.
 //!
 //! Layout: a Win32 tab control (`SysTabControl32`) splits the window
-//! into General, Link Detector, Facebook, Translator and Query
-//! Stripper tabs, so each module's settings live on its own page
+//! into General, Link Detector, Facebook, Translator, Query Stripper
+//! and QR Scanner tabs, so each module's settings live on its own page
 //! instead of one long stacked form. Save / Cancel / Status and the File: line stay visible on
 //! every tab; switching tabs only shows/hides that tab's controls
 //! (hidden controls still exist, so Save reads all tabs). The tab
@@ -81,6 +81,9 @@ const IDC_TR_MAX_WORDS: usize = 2051;
 const IDC_TR_MAX_LEN: usize = 2052;
 const IDC_QS_ENABLED: usize = 2060;
 const IDC_QS_HOSTS: usize = 2061;
+const IDC_QR_ENABLED: usize = 2070;
+const IDC_QR_MAX_SIDE: usize = 2071;
+const IDC_QR_COPY: usize = 2072;
 // The tab control itself, plus static labels that must be shown/hidden
 // with their tab (unlike the File: line above the tabs, which is global).
 const IDC_TABS: usize = 2000;
@@ -94,6 +97,8 @@ const LBL_TR_LEN: usize = 2106;
 const LBL_TR_INFO: usize = 2107;
 const LBL_QS_HOSTS: usize = 2108;
 const LBL_QS_INFO: usize = 2109;
+const LBL_QR_SIDE: usize = 2110;
+const LBL_QR_INFO: usize = 2111;
 
 // Tab control messages / notifications (TCM_FIRST = 0x1300).
 const TCM_GETCURSEL: u32 = 0x130B;
@@ -101,9 +106,9 @@ const TCM_INSERTITEMW: u32 = 0x133E;
 const TCN_SELCHANGE: i32 = -551;
 
 // (control id, tab index): 0 General, 1 Link Detector, 2 Facebook,
-// 3 Translator, 4 Query Stripper. Save / Cancel / Status / File: /
-// the tab control itself are deliberately absent: they stay visible
-// on every tab.
+// 3 Translator, 4 Query Stripper, 5 QR Scanner. Save / Cancel /
+// Status / File: / the tab control itself are deliberately absent:
+// they stay visible on every tab.
 const TAB_CONTROLS: &[(usize, usize)] = &[
     (IDC_AUTO_RUN, 0),
     (IDC_OVERWRITE, 0),
@@ -135,6 +140,11 @@ const TAB_CONTROLS: &[(usize, usize)] = &[
     (LBL_QS_HOSTS, 4),
     (IDC_QS_HOSTS, 4),
     (LBL_QS_INFO, 4),
+    (IDC_QR_ENABLED, 5),
+    (LBL_QR_SIDE, 5),
+    (IDC_QR_MAX_SIDE, 5),
+    (IDC_QR_COPY, 5),
+    (LBL_QR_INFO, 5),
 ];
 
 // Win32 message numbers not exported as constants in windows 0.58.
@@ -346,7 +356,7 @@ fn create_tab_control(parent: HWND) -> Option<HWND> {
     // WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS.
     let style = WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | 0x04000000);
     let tabs = create_control(parent, w!("SysTabControl32"), "", style, 12, 40, 576, 470, IDC_TABS)?;
-    for (i, title) in ["General", "Link Detector", "Facebook", "Translator", "Query Stripper"]
+    for (i, title) in ["General", "Link Detector", "Facebook", "Translator", "Query Stripper", "QR Scanner"]
         .iter()
         .enumerate()
     {
@@ -953,6 +963,82 @@ fn create_controls(parent: HWND) {
             LBL_QS_INFO,
         ),
     );
+
+    // QR scanner tab. Like the translator it is a notifier, not a
+    // pipeline module, so it does not appear in the module order
+    // listbox on the General tab.
+    let c = create_control(
+        parent,
+        w!("BUTTON"),
+        "Scan copied images for QR codes",
+        style_button_checkbox(),
+        16,
+        80,
+        300,
+        22,
+        IDC_QR_ENABLED,
+    );
+    put(IDC_QR_ENABLED, c);
+    if let Some(h) = c {
+        set_check(h, config.qr_scanner.enabled);
+    }
+    put(
+        LBL_QR_SIDE,
+        create_control(
+            parent,
+            w!("STATIC"),
+            "Skip images with a side longer than (px):",
+            style_static(),
+            16,
+            108,
+            260,
+            20,
+            LBL_QR_SIDE,
+        ),
+    );
+    put(
+        IDC_QR_MAX_SIDE,
+        create_control(
+            parent,
+            w!("EDIT"),
+            &config.qr_scanner.max_side.to_string(),
+            style_edit(),
+            280,
+            104,
+            100,
+            22,
+            IDC_QR_MAX_SIDE,
+        ),
+    );
+    let c = create_control(
+        parent,
+        w!("BUTTON"),
+        "Clicking the QR balloon copies the suggested link",
+        style_button_checkbox(),
+        16,
+        136,
+        380,
+        22,
+        IDC_QR_COPY,
+    );
+    put(IDC_QR_COPY, c);
+    if let Some(h) = c {
+        set_check(h, config.qr_scanner.copy_on_click);
+    }
+    put(
+        LBL_QR_INFO,
+        create_control(
+            parent,
+            w!("STATIC"),
+            "When you copy an image holding a QR code, the app shows a balloon with the decoded link (with a caution for HTTP, lookalike and shortener links, and a block for dangerous javascript:/data: links). The link is never opened automatically and the image is never overwritten: only a click on the balloon copies the link. Images without a QR code show nothing.",
+            style_static(),
+            16,
+            168,
+            540,
+            80,
+            LBL_QR_INFO,
+        ),
+    );
     put(
         IDC_STATUS,
         create_control(
@@ -1097,6 +1183,19 @@ fn do_save(hwnd: HWND) {
             return;
         }
     };
+    let qr_max_side: usize = match ctrl(IDC_QR_MAX_SIDE).map(get_text) {
+        Some(t) => match t.trim().parse() {
+            Ok(v) if v >= 1 => v,
+            _ => {
+                set_status("Error: QR max side must be an integer >= 1.");
+                return;
+            }
+        },
+        None => {
+            set_status("Error: Could not read the QR max side field.");
+            return;
+        }
+    };
     let scheme = ctrl(IDC_LINK_SCHEME).map(get_text).unwrap_or_default();
     let scheme = scheme.trim().to_string();
     if scheme != "http" && scheme != "https" {
@@ -1157,6 +1256,13 @@ fn do_save(hwnd: HWND) {
     }
     new_config.translator.max_words = tr_max_words;
     new_config.translator.max_len = tr_max_len;
+    new_config.qr_scanner.max_side = qr_max_side;
+    if let Some(v) = ctrl(IDC_QR_ENABLED).map(get_check) {
+        new_config.qr_scanner.enabled = v;
+    }
+    if let Some(v) = ctrl(IDC_QR_COPY).map(get_check) {
+        new_config.qr_scanner.copy_on_click = v;
+    }
     new_config.max_chars = max_chars;
     // Order from the listbox; modules not in the list keep their order.
     for (idx, id) in order.iter().enumerate() {

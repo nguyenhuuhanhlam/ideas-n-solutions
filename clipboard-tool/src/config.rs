@@ -38,6 +38,10 @@ pub struct AppConfig {
     /// config.json files (without this section) loading fine.
     #[serde(default)]
     pub translator: TranslatorConfig,
+    /// QR scanner (image notifier) settings. Same `#[serde(default)]`
+    /// rule: old config.json files load fine without this section.
+    #[serde(default)]
+    pub qr_scanner: QrConfig,
 }
 
 fn default_max_chars() -> usize {
@@ -73,6 +77,43 @@ impl Default for TranslatorConfig {
             enabled: true,
             max_words: default_translator_max_words(),
             max_len: default_translator_max_len(),
+        }
+    }
+}
+
+/// QR scanner (image notifier) settings. Like the translator, this
+/// is NOT a pipeline module: it never transforms text or writes the
+/// clipboard by itself, so it does not appear in `modules[]` or in
+/// the order listbox.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QrConfig {
+    /// Master switch for scanning copied images for QR codes.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Images with a side longer than this are not scanned at all
+    /// (a guard against gigantic screenshots stalling the worker).
+    /// The decoder itself downscales what it does scan to a 1600px
+    /// max side, so this only decides *whether* to try. 0 means the
+    /// default below.
+    #[serde(default = "default_qr_max_side")]
+    pub max_side: usize,
+    /// Clicking the QR balloon copies the suggested link/text to the
+    /// clipboard (replacing the image). Off = the balloon is
+    /// informational only; a click does nothing.
+    #[serde(default = "default_true")]
+    pub copy_on_click: bool,
+}
+
+fn default_qr_max_side() -> usize {
+    4000
+}
+
+impl Default for QrConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_side: default_qr_max_side(),
+            copy_on_click: true,
         }
     }
 }
@@ -129,6 +170,7 @@ impl Default for AppConfig {
             max_chars: default_max_chars(),
             modules: default_modules(),
             translator: TranslatorConfig::default(),
+            qr_scanner: QrConfig::default(),
         }
     }
 }
@@ -197,6 +239,20 @@ mod tests {
         // Idempotent: a second call adds nothing.
         config.ensure_known_modules();
         assert_eq!(config.modules.len(), 3);
+    }
+
+    #[test]
+    fn old_config_without_qr_scanner_gets_defaults() {
+        // A config.json written before the QR scanner existed must
+        // still load, with the scanner on by default.
+        let text = r#"{"auto_run":true,"max_chars":1000000,"modules":[
+            {"enabled":true,"id":"link_detector","order":1,"params":{}}
+        ],"overwrite_clipboard":true}"#;
+        let config: AppConfig = serde_json::from_str(text).unwrap();
+        assert!(config.qr_scanner.enabled);
+        assert!(config.qr_scanner.copy_on_click);
+        assert_eq!(config.qr_scanner.max_side, 4000);
+        assert!(config.translator.enabled);
     }
 
     #[test]
