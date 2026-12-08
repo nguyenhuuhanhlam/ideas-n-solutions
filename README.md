@@ -16,6 +16,7 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 | Synaps Draft — vẽ kiến trúc 2D chính xác theo mm, xem 3D đồng bộ, xuất DXF qua API local | `synaps-draft/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/synaps-draft/ |
 | Group Photos — chụp ảnh mobile up lên Cloudinary, cả nhóm xem chung mọi máy | `photo-app/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/photo-app/ |
 | Command Map — kho lệnh dạng mindmap, bấm lệnh là copy, đồng bộ Firebase qua đăng nhập Google | `command-map/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/command-map/ |
+| GIS TT16 Node Model — mô hình node cấu trúc hồ sơ và CSDL GIS quy hoạch theo Phụ lục II, TT 16/2025/TT-BXD, đủ 29 nhóm và 149 lớp thực tế | `gis-tt16-node-model/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/gis-tt16-node-model/ |
 | Mientay Website — demo tái thiết kế mientay.com.vn theo bố cục kienviet.net, đủ 34 dự án thật | `mientay-demo/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/mientay-demo/ |
 | Hairline UI — kit giao diện hairline grid dùng lại: chỉ line 1px, không card/shadow/bo góc | `hairline-ui/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/hairline-ui/demo.html |
 
