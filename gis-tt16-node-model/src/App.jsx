@@ -134,11 +134,12 @@ function buildFocusLayout(selectedId) {
     }
   }
 
+  const childrenBottom = children.length
+    ? ((children.length - 1) / 2) * 92 + NODE_H
+    : NODE_H
+  const incomingY = Math.max(250, childrenBottom + 130)
   incoming.forEach((id, index) => {
-    const y = hasParent
-      ? 150 + index * 92
-      : (index - (incoming.length - 1) / 2) * 92
-    place(id, -380, y)
+    place(id, (index - (incoming.length - 1) / 2) * 340, incomingY)
   })
   outgoing.forEach((id, index) => {
     place(
@@ -155,7 +156,9 @@ function ModelNode({ data }) {
   const node = data.node
   return (
     <div className={`model-node kind-${node.kind} ${data.selected ? 'selected' : ''} ${data.focusCenter ? 'focus-center' : ''} ${data.placeholder ? 'placeholder' : ''}`}>
-      <Handle type="target" position={Position.Left} />
+      <Handle id="target-left" type="target" position={Position.Left} />
+      <Handle id="target-bottom" type="target" position={Position.Bottom} className="handle-vertical" />
+      <Handle id="source-top" type="source" position={Position.Top} className="handle-vertical" />
       <div className="node-main">
         <div className="node-kicker">
           <span>{KIND_LABEL[node.kind] || node.kind}</span>
@@ -180,7 +183,7 @@ function ModelNode({ data }) {
           {data.expanded ? '−' : `+${data.childCount}`}
         </button>
       )}
-      <Handle type="source" position={Position.Right} />
+      <Handle id="source-right" type="source" position={Position.Right} />
     </div>
   )
 }
@@ -346,6 +349,8 @@ function GisModel() {
         id: `parent-placeholder-${selectedId}`,
         source: PARENT_PLACEHOLDER_ID,
         target: selectedId,
+        sourceHandle: 'source-right',
+        targetHandle: 'target-left',
         type: 'smoothstep',
         className: 'tree-edge incident placeholder-edge',
         markerEnd: arrow(incidentColor),
@@ -360,19 +365,27 @@ function GisModel() {
           id: `tree-${node.parent}-${id}`,
           source: node.parent,
           target: id,
+          sourceHandle: 'source-right',
+          targetHandle: 'target-left',
           type: 'smoothstep',
           className: incident ? 'tree-edge incident' : 'tree-edge',
           markerEnd: arrow(incident ? incidentColor : treeColor),
         })
       }
     }
+    const selectedChildIds = new Set(MODEL_CHILDREN.get(selectedId) || [])
     for (const [source, target, label] of CROSS_LINKS) {
       if (!layout.visible.has(source) || !layout.visible.has(target)) continue
       const active = source === selectedId || target === selectedId
+      const incomingToSelected = focusMode
+        && target === selectedId
+        && !selectedChildIds.has(source)
       edges.push({
         id: `cross-${source}-${target}`,
         source,
         target,
+        sourceHandle: incomingToSelected ? 'source-top' : 'source-right',
+        targetHandle: incomingToSelected ? 'target-bottom' : 'target-left',
         type: 'smoothstep',
         label: active ? label : undefined,
         className: active ? 'cross-edge active' : 'cross-edge',

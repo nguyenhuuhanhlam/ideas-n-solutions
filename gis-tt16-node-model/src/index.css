@@ -506,6 +506,7 @@ footer {
 .react-flow__edge-text { fill: var(--cross-text); font-size: 11px; font-weight: 700; }
 .react-flow__edge-textbg { fill: var(--cross-bg); }
 .react-flow__handle { width: 8px; height: 8px; border: 2px solid var(--canvas); background: var(--handle); }
+.react-flow__handle.handle-vertical { opacity: 0; pointer-events: none; }
 .react-flow__controls { border: 1px solid var(--border); box-shadow: none; }
 .react-flow__controls button { background: var(--surface); border-bottom: 1px solid var(--border-soft); color: var(--text-soft); }
 .react-flow__minimap { border: 1px solid var(--border); background: var(--bg); }
