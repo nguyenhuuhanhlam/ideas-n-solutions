@@ -21,6 +21,14 @@ const NODE_W = 258
 const NODE_H = 72
 const X_GAP = 310
 const Y_UNIT = 86
+const PARENT_PLACEHOLDER_ID = '__parent_placeholder__'
+const PARENT_PLACEHOLDER_NODE = {
+  id: PARENT_PLACEHOLDER_ID,
+  kind: 'parent-placeholder',
+  title: 'Node cha',
+  subtitle: 'Bấm để chuyển lên',
+  status: 'tham khảo',
+}
 
 const KIND_LABEL = {
   root: 'Hệ thống',
@@ -43,6 +51,7 @@ const KIND_LABEL = {
   source: 'Nguồn',
   warning: 'Chưa chốt',
   checklist: 'Kiểm tra',
+  'parent-placeholder': 'Cấp trên',
 }
 
 const STATUS_CLASS = {
@@ -105,10 +114,8 @@ function buildFocusLayout(selectedId) {
     positions.set(id, { x, y })
   }
 
-  const ancestors = ancestorsOf(selectedId)
-  ancestors.forEach((id, index) => {
-    place(id, (index - ancestors.length) * 340, 0)
-  })
+  const hasParent = Boolean(MODEL_BY_ID.get(selectedId)?.parent)
+  if (hasParent) place(PARENT_PLACEHOLDER_ID, -340, 0)
   place(selectedId, 0, 0)
 
   const children = MODEL_CHILDREN.get(selectedId) || []
@@ -128,7 +135,7 @@ function buildFocusLayout(selectedId) {
   }
 
   incoming.forEach((id, index) => {
-    const y = ancestors.length
+    const y = hasParent
       ? 150 + index * 92
       : (index - (incoming.length - 1) / 2) * 92
     place(id, -380, y)
@@ -147,12 +154,14 @@ function buildFocusLayout(selectedId) {
 function ModelNode({ data }) {
   const node = data.node
   return (
-    <div className={`model-node kind-${node.kind} ${data.selected ? 'selected' : ''} ${data.focusCenter ? 'focus-center' : ''}`}>
+    <div className={`model-node kind-${node.kind} ${data.selected ? 'selected' : ''} ${data.focusCenter ? 'focus-center' : ''} ${data.placeholder ? 'placeholder' : ''}`}>
       <Handle type="target" position={Position.Left} />
       <div className="node-main">
         <div className="node-kicker">
           <span>{KIND_LABEL[node.kind] || node.kind}</span>
-          <span className={`status-dot ${STATUS_CLASS[node.status] || ''}`} title={node.status} />
+          {!data.placeholder && (
+            <span className={`status-dot ${STATUS_CLASS[node.status] || ''}`} title={node.status} />
+          )}
         </div>
         <strong title={node.title}>{node.title}</strong>
         <small title={node.subtitle}>{node.subtitle}</small>
@@ -298,13 +307,15 @@ function GisModel() {
   const flowNodes = useMemo(
     () =>
       [...layout.visible].map((id) => {
-        const node = MODEL_BY_ID.get(id)
+        const placeholder = id === PARENT_PLACEHOLDER_ID
+        const node = placeholder ? PARENT_PLACEHOLDER_NODE : MODEL_BY_ID.get(id)
         return {
           id,
           type: 'model',
           position: layout.positions.get(id),
           data: {
             node,
+            placeholder,
             selected: id === selectedId,
             focusCenter: focusMode && id === selectedId,
             expanded: expanded.has(id),
@@ -330,7 +341,18 @@ function GisModel() {
       color,
     })
 
+    if (focusMode && layout.visible.has(PARENT_PLACEHOLDER_ID)) {
+      edges.push({
+        id: `parent-placeholder-${selectedId}`,
+        source: PARENT_PLACEHOLDER_ID,
+        target: selectedId,
+        type: 'smoothstep',
+        className: 'tree-edge incident placeholder-edge',
+        markerEnd: arrow(incidentColor),
+      })
+    }
     for (const id of layout.visible) {
+      if (id === PARENT_PLACEHOLDER_ID) continue
       const node = MODEL_BY_ID.get(id)
       if (node.parent && layout.visible.has(node.parent)) {
         const incident = node.parent === selectedId || id === selectedId
@@ -418,6 +440,16 @@ function GisModel() {
   const relations = CROSS_LINKS.filter(
     ([source, target]) => source === selected.id || target === selected.id,
   )
+  const focusNodeCount = layout.visible.size
+    - (layout.visible.has(PARENT_PLACEHOLDER_ID) ? 1 : 0)
+
+  const handleNodeClick = (_, node) => {
+    if (node.id === PARENT_PLACEHOLDER_ID) {
+      if (selected.parent) selectNode(selected.parent)
+      return
+    }
+    setSelectedId(node.id)
+  }
 
   return (
     <div className="app-shell">
@@ -518,7 +550,7 @@ function GisModel() {
             <div className="focus-banner">
               <div>
                 <strong>Đang tách riêng: {selected.title}</strong>
-                <span>{layout.visible.size} node gồm cấp trên, node con và liên kết trực tiếp</span>
+                <span>{focusNodeCount} node thật · node cha rút gọn thành node rỗng</span>
               </div>
               <button type="button" onClick={toggleFocusMode}>Thoát xem riêng</button>
             </div>
@@ -527,7 +559,7 @@ function GisModel() {
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={nodeTypes}
-            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onNodeClick={handleNodeClick}
             onNodeDoubleClick={(_, node) => toggle(node.id)}
             nodesDraggable={false}
             nodesConnectable={false}

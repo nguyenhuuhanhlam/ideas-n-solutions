@@ -493,6 +493,10 @@ footer {
   stroke: var(--accent);
   stroke-width: 2.2;
 }
+.react-flow__edge.placeholder-edge .react-flow__edge-path {
+  stroke-dasharray: 5 5;
+  opacity: 0.72;
+}
 .react-flow__edge.cross-edge .react-flow__edge-path {
   stroke: var(--cross);
   stroke-dasharray: 5 5;
@@ -524,6 +528,16 @@ footer {
   outline-width: 3px;
   box-shadow: 0 0 0 5px var(--hover), 0 14px 34px var(--shadow);
 }
+.model-node.placeholder {
+  border-style: dashed;
+  border-left-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.82;
+}
+.model-node.placeholder strong { color: var(--muted-strong); }
+.model-node.placeholder .node-kicker,
+.model-node.placeholder small { color: var(--muted-faint); }
 .model-node.kind-root { border-left-color: var(--root-bg); background: var(--root-bg); color: var(--root-text); }
 .model-node.kind-root small, .model-node.kind-root .node-kicker { color: var(--root-muted); }
 .model-node.kind-electronic, .model-node.kind-component { border-left-color: var(--accent); }
