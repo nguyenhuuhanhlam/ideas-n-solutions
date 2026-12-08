@@ -29,6 +29,8 @@ const PARENT_PLACEHOLDER_NODE = {
   subtitle: 'Bấm để chuyển lên',
   status: 'tham khảo',
 }
+const CHILDREN_PLACEHOLDER_ID = '__children_placeholder__'
+const FOCUS_CHILDREN_LIMIT = 5
 
 const KIND_LABEL = {
   root: 'Hệ thống',
@@ -52,6 +54,7 @@ const KIND_LABEL = {
   warning: 'Chưa chốt',
   checklist: 'Kiểm tra',
   'parent-placeholder': 'Cấp trên',
+  'children-placeholder': 'Node con',
 }
 
 const STATUS_CLASS = {
@@ -105,7 +108,7 @@ function buildLayout(expanded) {
   return { positions, visible }
 }
 
-function buildFocusLayout(selectedId) {
+function buildFocusLayout(selectedId, childrenOpen = false) {
   const positions = new Map()
   const visible = new Set()
   const place = (id, x, y) => {
@@ -119,9 +122,15 @@ function buildFocusLayout(selectedId) {
   place(selectedId, 0, 0)
 
   const children = MODEL_CHILDREN.get(selectedId) || []
-  children.forEach((id, index) => {
-    place(id, 380, (index - (children.length - 1) / 2) * 92)
-  })
+  const childrenCollapsed = children.length > FOCUS_CHILDREN_LIMIT && !childrenOpen
+  const displayedChildren = childrenCollapsed ? [] : children
+  if (childrenCollapsed) {
+    place(CHILDREN_PLACEHOLDER_ID, 380, 0)
+  } else {
+    displayedChildren.forEach((id, index) => {
+      place(id, 380, (index - (displayedChildren.length - 1) / 2) * 92)
+    })
+  }
 
   const incoming = []
   const outgoing = []
@@ -134,8 +143,8 @@ function buildFocusLayout(selectedId) {
     }
   }
 
-  const childrenBottom = children.length
-    ? ((children.length - 1) / 2) * 92 + NODE_H
+  const childrenBottom = displayedChildren.length
+    ? ((displayedChildren.length - 1) / 2) * 92 + NODE_H
     : NODE_H
   const incomingY = Math.max(250, childrenBottom + 130)
   incoming.forEach((id, index) => {
@@ -144,7 +153,7 @@ function buildFocusLayout(selectedId) {
   outgoing.forEach((id, index) => {
     place(
       id,
-      children.length ? 760 : 380,
+      children.length ? 760 : 380, // placeholder cũng chiếm cột node con
       (index - (outgoing.length - 1) / 2) * 92,
     )
   })
@@ -242,6 +251,7 @@ function GisModel() {
   const [selectedId, setSelectedId] = useState('root')
   const [activePreset, setActivePreset] = useState('overview')
   const [focusMode, setFocusMode] = useState(false)
+  const [focusChildrenOpen, setFocusChildrenOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [pendingCenter, setPendingCenter] = useState({ id: 'electronic', zoom: 0.78 })
   const flow = useReactFlow()
@@ -253,16 +263,27 @@ function GisModel() {
     try { localStorage.setItem('gis-tt16-theme', theme) } catch {}
   }, [theme])
 
+  useEffect(() => {
+    setFocusChildrenOpen(false)
+  }, [focusMode, selectedId])
+
   const layout = useMemo(
-    () => (focusMode ? buildFocusLayout(selectedId) : buildLayout(expanded)),
-    [expanded, focusMode, selectedId],
+    () => (focusMode
+      ? buildFocusLayout(selectedId, focusChildrenOpen)
+      : buildLayout(expanded)),
+    [expanded, focusMode, selectedId, focusChildrenOpen],
   )
   const selected = MODEL_BY_ID.get(selectedId) || MODEL_BY_ID.get('root')
   const selectedChildren = MODEL_CHILDREN.get(selected.id) || []
   const selectedPath = [...ancestorsOf(selected.id), selected.id]
 
   const toggle = (id) => {
-    if (focusMode) return
+    if (focusMode) {
+      if (id === selectedId && selectedChildren.length > FOCUS_CHILDREN_LIMIT) {
+        setFocusChildrenOpen((previous) => !previous)
+      }
+      return
+    }
     setActivePreset('')
     setExpanded((previous) => {
       const next = new Set(previous)
@@ -311,7 +332,21 @@ function GisModel() {
     () =>
       [...layout.visible].map((id) => {
         const placeholder = id === PARENT_PLACEHOLDER_ID
-        const node = placeholder ? PARENT_PLACEHOLDER_NODE : MODEL_BY_ID.get(id)
+          || id === CHILDREN_PLACEHOLDER_ID
+        const node = id === PARENT_PLACEHOLDER_ID
+          ? PARENT_PLACEHOLDER_NODE
+          : id === CHILDREN_PLACEHOLDER_ID
+            ? {
+                id,
+                kind: 'children-placeholder',
+                title: `${selectedChildren.length} node con`,
+                subtitle: 'Đang đóng · bấm để mở',
+                status: 'tham khảo',
+              }
+            : MODEL_BY_ID.get(id)
+        const focusToggle = focusMode
+          && id === selectedId
+          && selectedChildren.length > FOCUS_CHILDREN_LIMIT
         return {
           id,
           type: 'model',
@@ -321,15 +356,17 @@ function GisModel() {
             placeholder,
             selected: id === selectedId,
             focusCenter: focusMode && id === selectedId,
-            expanded: expanded.has(id),
-            childCount: focusMode ? 0 : (MODEL_CHILDREN.get(id) || []).length,
+            expanded: focusToggle ? focusChildrenOpen : expanded.has(id),
+            childCount: focusMode
+              ? (focusToggle ? selectedChildren.length : 0)
+              : (MODEL_CHILDREN.get(id) || []).length,
             onToggle: toggle,
           },
           draggable: false,
           selectable: true,
         }
       }),
-    [layout, selectedId, expanded, focusMode],
+    [layout, selectedId, expanded, focusMode, focusChildrenOpen, selectedChildren.length],
   )
 
   const flowEdges = useMemo(() => {
@@ -356,8 +393,20 @@ function GisModel() {
         markerEnd: arrow(incidentColor),
       })
     }
+    if (focusMode && layout.visible.has(CHILDREN_PLACEHOLDER_ID)) {
+      edges.push({
+        id: `children-placeholder-${selectedId}`,
+        source: selectedId,
+        target: CHILDREN_PLACEHOLDER_ID,
+        sourceHandle: 'source-right',
+        targetHandle: 'target-left',
+        type: 'smoothstep',
+        className: 'tree-edge incident placeholder-edge',
+        markerEnd: arrow(incidentColor),
+      })
+    }
     for (const id of layout.visible) {
-      if (id === PARENT_PLACEHOLDER_ID) continue
+      if (id === PARENT_PLACEHOLDER_ID || id === CHILDREN_PLACEHOLDER_ID) continue
       const node = MODEL_BY_ID.get(id)
       if (node.parent && layout.visible.has(node.parent)) {
         const incident = node.parent === selectedId || id === selectedId
@@ -455,13 +504,29 @@ function GisModel() {
   )
   const focusNodeCount = layout.visible.size
     - (layout.visible.has(PARENT_PLACEHOLDER_ID) ? 1 : 0)
+    - (layout.visible.has(CHILDREN_PLACEHOLDER_ID) ? 1 : 0)
+  const focusChildrenCollapsed = focusMode
+    && selectedChildren.length > FOCUS_CHILDREN_LIMIT
+    && !focusChildrenOpen
 
   const handleNodeClick = (_, node) => {
     if (node.id === PARENT_PLACEHOLDER_ID) {
       if (selected.parent) selectNode(selected.parent)
       return
     }
+    if (node.id === CHILDREN_PLACEHOLDER_ID) {
+      setFocusChildrenOpen(true)
+      return
+    }
     setSelectedId(node.id)
+  }
+
+  const handleNodeDoubleClick = (_, node) => {
+    if (node.id === CHILDREN_PLACEHOLDER_ID) {
+      setFocusChildrenOpen(true)
+      return
+    }
+    if (node.id !== PARENT_PLACEHOLDER_ID) toggle(node.id)
   }
 
   return (
@@ -563,7 +628,12 @@ function GisModel() {
             <div className="focus-banner">
               <div>
                 <strong>Đang tách riêng: {selected.title}</strong>
-                <span>{focusNodeCount} node thật · node cha rút gọn thành node rỗng</span>
+                <span>
+                  {focusNodeCount} node thật · node cha rút gọn thành node rỗng
+                  {focusChildrenCollapsed
+                    ? ` · ${selectedChildren.length} node con đang đóng`
+                    : ''}
+                </span>
               </div>
               <button type="button" onClick={toggleFocusMode}>Thoát xem riêng</button>
             </div>
@@ -573,7 +643,7 @@ function GisModel() {
             edges={flowEdges}
             nodeTypes={nodeTypes}
             onNodeClick={handleNodeClick}
-            onNodeDoubleClick={(_, node) => toggle(node.id)}
+            onNodeDoubleClick={handleNodeDoubleClick}
             nodesDraggable={false}
             nodesConnectable={false}
             elementsSelectable
