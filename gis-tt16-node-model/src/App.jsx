@@ -168,7 +168,15 @@ function presetExpanded(name) {
   return new Set(['root', 'electronic', 'gis'])
 }
 
+function initialTheme() {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme) {
+    return document.documentElement.dataset.theme
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 function GisModel() {
+  const [theme, setTheme] = useState(initialTheme)
   const [expanded, setExpanded] = useState(() => presetExpanded('overview'))
   const [selectedId, setSelectedId] = useState('root')
   const [activePreset, setActivePreset] = useState('overview')
@@ -176,6 +184,12 @@ function GisModel() {
   const [pendingCenter, setPendingCenter] = useState({ id: 'electronic', zoom: 0.78 })
   const flow = useReactFlow()
   const searchRef = useRef(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    try { localStorage.setItem('gis-tt16-theme', theme) } catch {}
+  }, [theme])
 
   const layout = useMemo(() => buildLayout(expanded), [expanded])
   const selected = MODEL_BY_ID.get(selectedId) || MODEL_BY_ID.get('root')
@@ -340,7 +354,26 @@ function GisModel() {
             </button>
           ))}
         </div>
-        <div className="search-box">
+        <div className="toolbar-actions">
+          <div className="theme-toggle" role="group" aria-label="Giao diện sáng hoặc tối">
+            <button
+              type="button"
+              className={theme === 'light' ? 'active' : ''}
+              aria-pressed={theme === 'light'}
+              onClick={() => setTheme('light')}
+            >
+              Sáng
+            </button>
+            <button
+              type="button"
+              className={theme === 'dark' ? 'active' : ''}
+              aria-pressed={theme === 'dark'}
+              onClick={() => setTheme('dark')}
+            >
+              Tối
+            </button>
+          </div>
+          <div className="search-box">
           <input
             ref={searchRef}
             value={query}
@@ -378,6 +411,7 @@ function GisModel() {
               )) : <p>Không tìm thấy node phù hợp.</p>}
             </div>
           )}
+          </div>
         </div>
       </section>
 
@@ -396,7 +430,7 @@ function GisModel() {
             maxZoom={1.8}
             proOptions={{ hideAttribution: true }}
           >
-            <Background gap={24} size={1} color="#d8d2c4" />
+            <Background gap={24} size={1} color={theme === 'dark' ? '#33413b' : '#d8d2c4'} />
             <Controls showInteractive={false} />
           </ReactFlow>
           <div className="canvas-hint">Bấm node để xem chi tiết · nút +N để mở nhánh · kéo nền để di chuyển · cuộn để phóng to</div>

@@ -12,6 +12,7 @@ Mô hình node tương tác diễn tả cấu trúc hồ sơ và cơ sở dữ l
   Phụ lục II: Hiện trạng 67, Quy hoạch 79, Mốc giới 3.
 - Sáu trường thuộc tính tối thiểu, cấu trúc mã hồ sơ, mã đối tượng,
   nguyên tắc đặt tên, định dạng tệp và tệp trình bày tổng hợp.
+- Giao diện sáng/tối: lần đầu theo hệ thống, sau đó nhớ lựa chọn của người dùng.
 - Các điểm mâu thuẫn hoặc chưa chốt được đánh dấu riêng, không tự sửa:
   154 lớp công bố so với 149 lớp đếm được; mã điều chỉnh tổng thể `0/1`;
   sheet `HoSo` ghi 19 cột nhưng liệt kê 20 tên cột; tiền tố mã hồ sơ trong
