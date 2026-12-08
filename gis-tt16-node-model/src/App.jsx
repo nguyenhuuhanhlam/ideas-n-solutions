@@ -3,6 +3,7 @@ import {
   Background,
   Controls,
   Handle,
+  MarkerType,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -95,10 +96,58 @@ function buildLayout(expanded) {
   return { positions, visible }
 }
 
+function buildFocusLayout(selectedId) {
+  const positions = new Map()
+  const visible = new Set()
+  const place = (id, x, y) => {
+    if (visible.has(id)) return
+    visible.add(id)
+    positions.set(id, { x, y })
+  }
+
+  const ancestors = ancestorsOf(selectedId)
+  ancestors.forEach((id, index) => {
+    place(id, (index - ancestors.length) * 340, 0)
+  })
+  place(selectedId, 0, 0)
+
+  const children = MODEL_CHILDREN.get(selectedId) || []
+  children.forEach((id, index) => {
+    place(id, 380, (index - (children.length - 1) / 2) * 92)
+  })
+
+  const incoming = []
+  const outgoing = []
+  for (const [source, target] of CROSS_LINKS) {
+    if (target === selectedId && !visible.has(source) && !incoming.includes(source)) {
+      incoming.push(source)
+    }
+    if (source === selectedId && !visible.has(target) && !outgoing.includes(target)) {
+      outgoing.push(target)
+    }
+  }
+
+  incoming.forEach((id, index) => {
+    const y = ancestors.length
+      ? 150 + index * 92
+      : (index - (incoming.length - 1) / 2) * 92
+    place(id, -380, y)
+  })
+  outgoing.forEach((id, index) => {
+    place(
+      id,
+      children.length ? 760 : 380,
+      (index - (outgoing.length - 1) / 2) * 92,
+    )
+  })
+
+  return { positions, visible }
+}
+
 function ModelNode({ data }) {
   const node = data.node
   return (
-    <div className={`model-node kind-${node.kind} ${data.selected ? 'selected' : ''}`}>
+    <div className={`model-node kind-${node.kind} ${data.selected ? 'selected' : ''} ${data.focusCenter ? 'focus-center' : ''}`}>
       <Handle type="target" position={Position.Left} />
       <div className="node-main">
         <div className="node-kicker">
@@ -180,6 +229,7 @@ function GisModel() {
   const [expanded, setExpanded] = useState(() => presetExpanded('overview'))
   const [selectedId, setSelectedId] = useState('root')
   const [activePreset, setActivePreset] = useState('overview')
+  const [focusMode, setFocusMode] = useState(false)
   const [query, setQuery] = useState('')
   const [pendingCenter, setPendingCenter] = useState({ id: 'electronic', zoom: 0.78 })
   const flow = useReactFlow()
@@ -191,12 +241,16 @@ function GisModel() {
     try { localStorage.setItem('gis-tt16-theme', theme) } catch {}
   }, [theme])
 
-  const layout = useMemo(() => buildLayout(expanded), [expanded])
+  const layout = useMemo(
+    () => (focusMode ? buildFocusLayout(selectedId) : buildLayout(expanded)),
+    [expanded, focusMode, selectedId],
+  )
   const selected = MODEL_BY_ID.get(selectedId) || MODEL_BY_ID.get('root')
   const selectedChildren = MODEL_CHILDREN.get(selected.id) || []
   const selectedPath = [...ancestorsOf(selected.id), selected.id]
 
   const toggle = (id) => {
+    if (focusMode) return
     setActivePreset('')
     setExpanded((previous) => {
       const next = new Set(previous)
@@ -213,10 +267,21 @@ function GisModel() {
       for (const ancestor of ancestorsOf(id)) next.add(ancestor)
       return next
     })
-    if (center) setPendingCenter({ id, zoom: 0.82 })
+    if (center && !focusMode) setPendingCenter({ id, zoom: 0.82 })
+  }
+
+  const toggleFocusMode = () => {
+    if (focusMode) {
+      setFocusMode(false)
+      setPendingCenter({ id: selectedId, zoom: 0.82 })
+    } else {
+      setFocusMode(true)
+      setPendingCenter(null)
+    }
   }
 
   const applyPreset = (name) => {
+    setFocusMode(false)
     setActivePreset(name)
     setExpanded(presetExpanded(name))
     setSelectedId(name === 'standards' ? 'standards' : name === 'dossier' ? 'electronic' : name === 'overview' ? 'root' : 'gis')
@@ -241,28 +306,41 @@ function GisModel() {
           data: {
             node,
             selected: id === selectedId,
+            focusCenter: focusMode && id === selectedId,
             expanded: expanded.has(id),
-            childCount: (MODEL_CHILDREN.get(id) || []).length,
+            childCount: focusMode ? 0 : (MODEL_CHILDREN.get(id) || []).length,
             onToggle: toggle,
           },
           draggable: false,
           selectable: true,
         }
       }),
-    [layout, selectedId, expanded],
+    [layout, selectedId, expanded, focusMode],
   )
 
   const flowEdges = useMemo(() => {
     const edges = []
+    const treeColor = theme === 'dark' ? '#7f9187' : '#8a978f'
+    const incidentColor = theme === 'dark' ? '#45c4ad' : '#167a6b'
+    const crossColor = theme === 'dark' ? '#e0a83e' : '#b7791f'
+    const arrow = (color) => ({
+      type: MarkerType.ArrowClosed,
+      width: 18,
+      height: 18,
+      color,
+    })
+
     for (const id of layout.visible) {
       const node = MODEL_BY_ID.get(id)
       if (node.parent && layout.visible.has(node.parent)) {
+        const incident = node.parent === selectedId || id === selectedId
         edges.push({
           id: `tree-${node.parent}-${id}`,
           source: node.parent,
           target: id,
           type: 'smoothstep',
-          className: 'tree-edge',
+          className: incident ? 'tree-edge incident' : 'tree-edge',
+          markerEnd: arrow(incident ? incidentColor : treeColor),
         })
       }
     }
@@ -276,10 +354,11 @@ function GisModel() {
         type: 'smoothstep',
         label: active ? label : undefined,
         className: active ? 'cross-edge active' : 'cross-edge',
+        markerEnd: arrow(crossColor),
       })
     }
     return edges
-  }, [layout, selectedId])
+  }, [layout, selectedId, theme, focusMode])
 
   const searchResults = useMemo(() => {
     const q = normalize(query.trim())
@@ -317,6 +396,24 @@ function GisModel() {
     }, 60)
     return () => window.clearTimeout(timer)
   }, [pendingCenter, layout, flow])
+
+  useEffect(() => {
+    if (!focusMode) return
+    let timer = window.setTimeout(() => {
+      flow.fitView({ padding: 0.16, duration: 420, maxZoom: 1 })
+    }, 80)
+    const refit = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        flow.fitView({ padding: 0.16, duration: 300, maxZoom: 1 })
+      }, 120)
+    }
+    window.addEventListener('resize', refit)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('resize', refit)
+    }
+  }, [focusMode, selectedId, layout, flow])
 
   const relations = CROSS_LINKS.filter(
     ([source, target]) => source === selected.id || target === selected.id,
@@ -417,6 +514,15 @@ function GisModel() {
 
       <main className="workspace">
         <section className="canvas-card" aria-label="Sơ đồ node">
+          {focusMode && (
+            <div className="focus-banner">
+              <div>
+                <strong>Đang tách riêng: {selected.title}</strong>
+                <span>{layout.visible.size} node gồm cấp trên, node con và liên kết trực tiếp</span>
+              </div>
+              <button type="button" onClick={toggleFocusMode}>Thoát xem riêng</button>
+            </div>
+          )}
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}
@@ -433,8 +539,14 @@ function GisModel() {
             <Background gap={24} size={1} color={theme === 'dark' ? '#33413b' : '#d8d2c4'} />
             <Controls showInteractive={false} />
           </ReactFlow>
-          <div className="canvas-hint">Bấm node để xem chi tiết · nút +N để mở nhánh · kéo nền để di chuyển · cuộn để phóng to</div>
-          <div className="legend" aria-label="Chú giải trạng thái">
+          <div className="canvas-hint">
+            {focusMode
+              ? 'Bấm node liên quan để tách riêng node đó · mũi tên chỉ hướng phụ thuộc/liên kết'
+              : 'Bấm node để xem chi tiết · nút +N để mở nhánh · mũi tên chỉ hướng phụ thuộc'}
+          </div>
+          <div className="legend" aria-label="Chú giải trạng thái và đường nối">
+            <span><i className="legend-arrow" />Phụ thuộc</span>
+            <span><i className="legend-arrow cross" />Liên kết chéo</span>
             <span><i className="status-standard" />Chuẩn</span>
             <span><i className="status-reference" />Tham khảo</span>
             <span><i className="status-illustration" />Minh họa</span>
@@ -461,6 +573,14 @@ function GisModel() {
           </div>
           <h2>{selected.title}</h2>
           <p className="detail-subtitle">{selected.subtitle}</p>
+          <button
+            type="button"
+            className={`focus-action ${focusMode ? 'active' : ''}`}
+            aria-pressed={focusMode}
+            onClick={toggleFocusMode}
+          >
+            {focusMode ? 'Thoát xem riêng' : 'Tách riêng node này'}
+          </button>
           <p className="detail-description">{selected.description}</p>
 
           {selected.facts.length > 0 && (
@@ -483,9 +603,11 @@ function GisModel() {
             <section className="detail-section">
               <div className="section-heading">
                 <h3>Node con ({selectedChildren.length})</h3>
-                <button type="button" onClick={() => toggle(selected.id)}>
-                  {expanded.has(selected.id) ? 'Thu gọn nhánh' : 'Mở nhánh'}
-                </button>
+                {!focusMode && (
+                  <button type="button" onClick={() => toggle(selected.id)}>
+                    {expanded.has(selected.id) ? 'Thu gọn nhánh' : 'Mở nhánh'}
+                  </button>
+                )}
               </div>
               <div className="child-list">
                 {selectedChildren.map((id) => {
