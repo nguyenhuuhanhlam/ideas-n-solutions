@@ -24,7 +24,9 @@ Mô hình node tương tác diễn tả cấu trúc hồ sơ và cơ sở dữ l
   (trên macOS dùng Cmd+click).
 - Nút **Toàn màn hình** ở góc trên phải mở riêng phần canvas toàn màn hình;
   bấm **Thu nhỏ** hoặc phím `Esc` để trở lại.
-- Các node **Lớp dữ liệu** có nền màu vàng mờ 50% ở cả giao diện sáng và tối.
+- Các node **Lớp dữ liệu** có nền màu vàng mờ 30% ở cả giao diện sáng và tối.
+- Dot trạng thái trên node tạm để màu đen; sau này khi đọc cấu trúc thật,
+  node đạt sẽ chuyển dot sang màu xanh.
 - Các điểm mâu thuẫn hoặc chưa chốt được đánh dấu riêng, không tự sửa:
   154 lớp công bố so với 149 lớp đếm được; mã điều chỉnh tổng thể `0/1`;
   sheet `HoSo` ghi 19 cột nhưng liệt kê 20 tên cột; tiền tố mã hồ sơ trong

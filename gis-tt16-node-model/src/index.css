@@ -40,7 +40,7 @@
   --database-bg: #e9f4f0;
   --dataset-bg: #edf4f8;
   --layer-accent: #d9a400;
-  --layer-bg: rgba(255, 230, 109, 0.5);
+  --layer-bg: rgba(255, 230, 109, 0.3);
   --layer-text: #2f2a12;
   --layer-muted: #6b5f22;
   --field-bg: #fff8e8;
@@ -101,7 +101,7 @@
   --database-bg: #17332d;
   --dataset-bg: #182b38;
   --layer-accent: #facc15;
-  --layer-bg: rgba(229, 184, 59, 0.5);
+  --layer-bg: rgba(229, 184, 59, 0.3);
   --layer-text: #fff7d6;
   --layer-muted: #f3df9a;
   --field-bg: #332a17;
@@ -403,8 +403,6 @@ h1 {
   border-bottom: 3px solid transparent;
   border-left: 6px solid var(--edge);
 }
-.legend i.legend-arrow.cross { border-top-style: dashed; border-top-color: var(--cross); }
-.legend i.legend-arrow.cross::after { border-left-color: var(--cross); }
 
 .detail-panel {
   height: calc(100vh - 190px);
@@ -534,17 +532,8 @@ footer {
   stroke-width: 2.2;
 }
 .react-flow__edge.placeholder-edge .react-flow__edge-path {
-  stroke-dasharray: 5 5;
   opacity: 0.72;
 }
-.react-flow__edge.cross-edge .react-flow__edge-path {
-  stroke: var(--cross);
-  stroke-dasharray: 5 5;
-  opacity: 0.38;
-}
-.react-flow__edge.cross-edge.active .react-flow__edge-path { opacity: 1; stroke-width: 2; }
-.react-flow__edge-text { fill: var(--cross-text); font-size: 11px; font-weight: 700; }
-.react-flow__edge-textbg { fill: var(--cross-bg); }
 .react-flow__handle { width: 8px; height: 8px; border: 2px solid var(--canvas); background: var(--handle); }
 .react-flow__handle.handle-vertical { opacity: 0; pointer-events: none; }
 .react-flow__controls { border: 1px solid var(--border); box-shadow: none; }
@@ -626,12 +615,25 @@ footer {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.legend i.status-standard,
+.legend i.status-reference,
+.legend i.status-illustration,
+.legend i.status-open,
+.legend i.status-practice { background: #000; }
 .status-standard { background: var(--accent); color: var(--status-standard-text); }
 .status-reference { background: var(--reference); color: var(--status-reference-text); }
 .status-illustration { background: var(--illustration); color: var(--status-illustration-text); }
 .status-open { background: var(--open); color: var(--status-open-text); }
 .status-practice { background: var(--practice); color: var(--status-practice-text); }
+.model-node .status-dot { background: #000; }
 .status-chip.status-standard, .status-chip.status-reference,
 .status-chip.status-illustration, .status-chip.status-open,
 .status-chip.status-practice { background: var(--surface); }
