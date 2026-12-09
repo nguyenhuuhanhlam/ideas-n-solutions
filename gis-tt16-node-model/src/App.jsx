@@ -554,13 +554,29 @@ function GisModel() {
     && selectedChildren.length > FOCUS_CHILDREN_LIMIT
     && !focusChildrenOpen
 
-  const handleNodeClick = (_, node) => {
+  const enterFocusNode = (id) => {
+    selectNode(id)
+    setFocusChildrenOpen(false)
+    setPendingCenter(null)
+    setFocusMode(true)
+  }
+
+  const handleNodeClick = (event, node) => {
+    const focusShortcut = event.ctrlKey || event.metaKey
     if (node.id === PARENT_PLACEHOLDER_ID) {
-      if (selected.parent) selectNode(selected.parent)
+      if (selected.parent) {
+        if (focusShortcut) enterFocusNode(selected.parent)
+        else selectNode(selected.parent)
+      }
       return
     }
     if (node.id === CHILDREN_PLACEHOLDER_ID) {
       setFocusChildrenOpen(true)
+      return
+    }
+    if (focusShortcut) {
+      event.preventDefault()
+      enterFocusNode(node.id)
       return
     }
     setSelectedId(node.id)
@@ -718,7 +734,7 @@ function GisModel() {
           <div className="canvas-hint">
             {focusMode
               ? 'Bấm node liên quan để tách riêng node đó · mũi tên chỉ hướng phụ thuộc/liên kết'
-              : 'Bấm node để xem chi tiết · nút +N để mở nhánh · mũi tên chỉ hướng phụ thuộc'}
+              : 'Ctrl+bấm node để xem riêng · bấm node để xem chi tiết · nút +N để mở nhánh'}
           </div>
           <div className="legend" aria-label="Chú giải trạng thái và đường nối">
             <span><i className="legend-arrow" />Phụ thuộc</span>

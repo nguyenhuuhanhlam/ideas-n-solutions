@@ -19,6 +19,8 @@ Mô hình node tương tác diễn tả cấu trúc hồ sơ và cơ sở dữ l
   có cấp trên; các node liên kết đến nằm phía dưới, không xếp như node cha.
   Nếu node đang chọn có hơn 5 node con, nhóm node con đóng mặc định thành một
   node đại diện và chỉ mở khi người dùng bấm vào.
+- **Ctrl+click trái** vào một node để vào ngay chế độ xem riêng node đó
+  (trên macOS dùng Cmd+click).
 - Nút **Toàn màn hình** ở góc trên phải mở riêng phần canvas toàn màn hình;
   bấm **Thu nhỏ** hoặc phím `Esc` để trở lại.
 - Các điểm mâu thuẫn hoặc chưa chốt được đánh dấu riêng, không tự sửa:
