@@ -132,32 +132,6 @@ function buildFocusLayout(selectedId, childrenOpen = false) {
     })
   }
 
-  const incoming = []
-  const outgoing = []
-  for (const [source, target] of CROSS_LINKS) {
-    if (target === selectedId && !visible.has(source) && !incoming.includes(source)) {
-      incoming.push(source)
-    }
-    if (source === selectedId && !visible.has(target) && !outgoing.includes(target)) {
-      outgoing.push(target)
-    }
-  }
-
-  const childrenBottom = displayedChildren.length
-    ? ((displayedChildren.length - 1) / 2) * 92 + NODE_H
-    : NODE_H
-  const incomingY = Math.max(250, childrenBottom + 130)
-  incoming.forEach((id, index) => {
-    place(id, (index - (incoming.length - 1) / 2) * 340, incomingY)
-  })
-  outgoing.forEach((id, index) => {
-    place(
-      id,
-      children.length ? 760 : 380, // placeholder cũng chiếm cột node con
-      (index - (outgoing.length - 1) / 2) * 92,
-    )
-  })
-
   return { positions, visible }
 }
 
@@ -418,7 +392,6 @@ function GisModel() {
     const edges = []
     const treeColor = theme === 'dark' ? '#7f9187' : '#8a978f'
     const incidentColor = theme === 'dark' ? '#45c4ad' : '#167a6b'
-    const crossColor = theme === 'dark' ? '#e0a83e' : '#b7791f'
     const arrow = (color) => ({
       type: MarkerType.ArrowClosed,
       width: 18,
@@ -466,25 +439,6 @@ function GisModel() {
           markerEnd: arrow(incident ? incidentColor : treeColor),
         })
       }
-    }
-    const selectedChildIds = new Set(MODEL_CHILDREN.get(selectedId) || [])
-    for (const [source, target, label] of CROSS_LINKS) {
-      if (!layout.visible.has(source) || !layout.visible.has(target)) continue
-      const active = source === selectedId || target === selectedId
-      const incomingToSelected = focusMode
-        && target === selectedId
-        && !selectedChildIds.has(source)
-      edges.push({
-        id: `cross-${source}-${target}`,
-        source,
-        target,
-        sourceHandle: incomingToSelected ? 'source-top' : 'source-right',
-        targetHandle: incomingToSelected ? 'target-bottom' : 'target-left',
-        type: 'smoothstep',
-        label: active ? label : undefined,
-        className: active ? 'cross-edge active' : 'cross-edge',
-        markerEnd: arrow(crossColor),
-      })
     }
     return edges
   }, [layout, selectedId, theme, focusMode])
@@ -733,12 +687,11 @@ function GisModel() {
           </ReactFlow>
           <div className="canvas-hint">
             {focusMode
-              ? 'Bấm node liên quan để tách riêng node đó · mũi tên chỉ hướng phụ thuộc/liên kết'
+              ? 'Bấm node để tách riêng node đó · mũi tên chỉ hướng phụ thuộc'
               : 'Ctrl+bấm node để xem riêng · bấm node để xem chi tiết · nút +N để mở nhánh'}
           </div>
           <div className="legend" aria-label="Chú giải trạng thái và đường nối">
             <span><i className="legend-arrow" />Phụ thuộc</span>
-            <span><i className="legend-arrow cross" />Liên kết chéo</span>
             <span><i className="status-standard" />Chuẩn</span>
             <span><i className="status-reference" />Tham khảo</span>
             <span><i className="status-illustration" />Minh họa</span>

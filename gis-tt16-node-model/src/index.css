@@ -40,7 +40,7 @@
   --database-bg: #e9f4f0;
   --dataset-bg: #edf4f8;
   --layer-accent: #d9a400;
-  --layer-bg: #ffe66d;
+  --layer-bg: rgba(255, 230, 109, 0.5);
   --layer-text: #2f2a12;
   --layer-muted: #6b5f22;
   --field-bg: #fff8e8;
@@ -101,9 +101,9 @@
   --database-bg: #17332d;
   --dataset-bg: #182b38;
   --layer-accent: #facc15;
-  --layer-bg: #e5b83b;
-  --layer-text: #241d05;
-  --layer-muted: #55450d;
+  --layer-bg: rgba(229, 184, 59, 0.5);
+  --layer-text: #fff7d6;
+  --layer-muted: #f3df9a;
   --field-bg: #332a17;
   --warning-bg: #3a211c;
   --reference: #65a8d8;

@@ -13,17 +13,18 @@ Mô hình node tương tác diễn tả cấu trúc hồ sơ và cơ sở dữ l
 - Sáu trường thuộc tính tối thiểu, cấu trúc mã hồ sơ, mã đối tượng,
   nguyên tắc đặt tên, định dạng tệp và tệp trình bày tổng hợp.
 - Giao diện sáng/tối: lần đầu theo hệ thống, sau đó nhớ lựa chọn của người dùng.
-- Đường phụ thuộc và liên kết chéo có mũi tên chỉ hướng; nút **Tách riêng
-  node này** chỉ giữ node đang chọn, node con và liên kết trực tiếp. Node cha
-  không hiện nội dung, chỉ còn một node rỗng đại diện ở phía trái để biết vẫn
-  có cấp trên; các node liên kết đến nằm phía dưới, không xếp như node cha.
-  Nếu node đang chọn có hơn 5 node con, nhóm node con đóng mặc định thành một
-  node đại diện và chỉ mở khi người dùng bấm vào.
+- Đường phụ thuộc có mũi tên chỉ hướng; canvas không vẽ node/mũi tên tham
+  chiếu chéo màu vàng để tránh gây khó hiểu, quan hệ liên kết vẫn xem được
+  trong panel chi tiết. Nút **Tách riêng node này** chỉ giữ node đang chọn và
+  node con. Node cha không hiện nội dung, chỉ còn một node rỗng đại diện ở
+  phía trái để biết vẫn có cấp trên. Nếu node đang chọn có hơn 5 node con,
+  nhóm node con đóng mặc định thành một node đại diện và chỉ mở khi người
+  dùng bấm vào.
 - **Ctrl+click trái** vào một node để vào ngay chế độ xem riêng node đó
   (trên macOS dùng Cmd+click).
 - Nút **Toàn màn hình** ở góc trên phải mở riêng phần canvas toàn màn hình;
   bấm **Thu nhỏ** hoặc phím `Esc` để trở lại.
-- Các node **Lớp dữ liệu** có nền màu vàng ở cả giao diện sáng và tối.
+- Các node **Lớp dữ liệu** có nền màu vàng mờ 50% ở cả giao diện sáng và tối.
 - Các điểm mâu thuẫn hoặc chưa chốt được đánh dấu riêng, không tự sửa:
   154 lớp công bố so với 149 lớp đếm được; mã điều chỉnh tổng thể `0/1`;
   sheet `HoSo` ghi 19 cột nhưng liệt kê 20 tên cột; tiền tố mã hồ sơ trong
