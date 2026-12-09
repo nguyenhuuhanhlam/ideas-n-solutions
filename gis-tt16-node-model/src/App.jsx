@@ -252,10 +252,13 @@ function GisModel() {
   const [activePreset, setActivePreset] = useState('overview')
   const [focusMode, setFocusMode] = useState(false)
   const [focusChildrenOpen, setFocusChildrenOpen] = useState(false)
+  const [canvasFullscreen, setCanvasFullscreen] = useState(false)
+  const [canvasExpanded, setCanvasExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const [pendingCenter, setPendingCenter] = useState({ id: 'electronic', zoom: 0.78 })
   const flow = useReactFlow()
   const searchRef = useRef(null)
+  const canvasRef = useRef(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -266,6 +269,23 @@ function GisModel() {
   useEffect(() => {
     setFocusChildrenOpen(false)
   }, [focusMode, selectedId])
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setCanvasFullscreen(document.fullscreenElement === canvasRef.current)
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
+
+  useEffect(() => {
+    if (!canvasExpanded) return undefined
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setCanvasExpanded(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [canvasExpanded])
 
   const layout = useMemo(
     () => (focusMode
@@ -310,6 +330,31 @@ function GisModel() {
     } else {
       setFocusMode(true)
       setPendingCenter(null)
+    }
+  }
+
+  const toggleCanvasFullscreen = async () => {
+    if (canvasExpanded) {
+      setCanvasExpanded(false)
+      return
+    }
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {})
+      return
+    }
+    const canvas = canvasRef.current
+    if (!canvas?.requestFullscreen) {
+      setCanvasExpanded(true)
+      return
+    }
+    try {
+      await canvas.requestFullscreen({ navigationUI: 'hide' })
+    } catch {
+      try {
+        await canvas.requestFullscreen()
+      } catch {
+        setCanvasExpanded(true)
+      }
     }
   }
 
@@ -623,7 +668,23 @@ function GisModel() {
       </section>
 
       <main className="workspace">
-        <section className="canvas-card" aria-label="Sơ đồ node">
+        <section
+          ref={canvasRef}
+          className={`canvas-card ${canvasExpanded ? 'canvas-expanded' : ''}`}
+          aria-label="Sơ đồ node"
+        >
+          <button
+            type="button"
+            className="canvas-fullscreen-button"
+            onClick={toggleCanvasFullscreen}
+            aria-pressed={canvasFullscreen || canvasExpanded}
+            title={canvasFullscreen || canvasExpanded
+              ? 'Thu nhỏ canvas (Esc)'
+              : 'Mở canvas toàn màn hình'}
+          >
+            <span aria-hidden="true">{canvasFullscreen || canvasExpanded ? '⤢' : '⛶'}</span>
+            {canvasFullscreen || canvasExpanded ? 'Thu nhỏ' : 'Toàn màn hình'}
+          </button>
           {focusMode && (
             <div className="focus-banner">
               <div>
