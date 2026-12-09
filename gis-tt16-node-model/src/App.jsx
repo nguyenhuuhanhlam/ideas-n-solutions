@@ -31,6 +31,7 @@ const PARENT_PLACEHOLDER_NODE = {
 }
 const CHILDREN_PLACEHOLDER_ID = '__children_placeholder__'
 const FOCUS_CHILDREN_LIMIT = 5
+const PRESET_CHILDREN_LIMIT = 3
 
 const KIND_LABEL = {
   root: 'Hệ thống',
@@ -182,34 +183,39 @@ const PRESETS = [
 ]
 
 function presetExpanded(name) {
+  let ids
   if (name === 'dossier') {
-    return new Set([
+    ids = new Set([
       'root', 'electronic', 'basic', 'scan', 'scan-xlsx',
       'sheet-hoso', 'sheet-banve', 'sheet-vanban',
     ])
-  }
-  if (name === 'gis') {
-    return new Set([
+  } else if (name === 'gis') {
+    ids = new Set([
       'root', 'electronic', 'gis',
       'db-NenDiaHinh', 'db-HienTrang', 'db-QuyHoach', 'db-MocGioi',
     ])
-  }
-  if (name === 'layers') {
-    const ids = new Set([
+  } else if (name === 'layers') {
+    ids = new Set([
       'root', 'electronic', 'gis',
       'db-NenDiaHinh', 'db-HienTrang', 'db-QuyHoach', 'db-MocGioi',
     ])
     for (const node of MODEL_NODES) {
       if (node.kind === 'dataset') ids.add(node.id)
     }
-    return ids
-  }
-  if (name === 'standards') {
-    return new Set([
+  } else if (name === 'standards') {
+    ids = new Set([
       'root', 'standards', 'naming', 'fields', 'extra-fields', 'code-hoso',
     ])
+  } else {
+    ids = new Set(['root', 'electronic', 'gis'])
   }
-  return new Set(['root', 'electronic', 'gis'])
+
+  // Tab trên header luôn để đóng các node cha có hơn 3 node con.
+  // Node gốc là ngoại lệ để còn đường vào mô hình.
+  return new Set([...ids].filter(
+    (id) => id === 'root'
+      || (MODEL_CHILDREN.get(id) || []).length <= PRESET_CHILDREN_LIMIT,
+  ))
 }
 
 function initialTheme() {
@@ -341,7 +347,7 @@ function GisModel() {
       overview: ['electronic', 0.78],
       dossier: ['scan-xlsx', 0.68],
       gis: ['gis', 0.78],
-      layers: ['dataset-HienTrang-ViTriRanhGioi', 0.68],
+      layers: ['gis', 0.78],
       standards: ['standards', 0.78],
     }[name]
     setPendingCenter({ id: focus[0], zoom: focus[1] })
