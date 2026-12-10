@@ -1,0 +1,28 @@
+[package]
+name = "hand-cursor"
+version = "0.1.0"
+edition = "2021"
+description = "Prototype: control the Windows cursor with a hand through the laptop camera (Rust + MediaPipe ONNX models)"
+license = "MIT"
+
+[dependencies]
+# Frame type + resize for the palm model input.
+image = "0.25"
+# ONNX Runtime, loaded at runtime from onnxruntime.dll next to the exe
+# (load-dynamic: nothing is downloaded or linked at build time; the
+# download-binaries CDN is unreachable from some networks).
+# Release candidates change API between versions, so pin exact.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31"] }
+
+[target.'cfg(windows)'.dependencies]
+# Camera capture (Media Foundation on Windows).
+nokhwa = { version = "0.10", features = ["input-native"] }
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = 3
