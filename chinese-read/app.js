@@ -73,6 +73,31 @@ function saveSettings() {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* đầy bộ nhớ: bỏ qua */ }
 }
 
+/* ---------------- Giao diện sáng/tối ----------------
+ * Mặc định là DARK (theo yêu cầu user), không theo prefers-color-scheme.
+ * Lựa chọn lưu riêng ở khóa "cr-theme", áp dụng bằng data-theme trên <html>. */
+const THEME_KEY = "cr-theme";
+const SUN_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  const btn = $("themeToggle");
+  if (btn) {
+    // Đang tối thì hiện mặt trời (bấm để sang sáng), đang sáng thì hiện mặt trăng.
+    btn.innerHTML = t === "dark" ? SUN_ICON : MOON_ICON;
+    btn.setAttribute("aria-label", t === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối");
+  }
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* không lưu được: bỏ qua */ }
+}
+
+function initTheme() {
+  let stored = null;
+  try { stored = localStorage.getItem(THEME_KEY); } catch (e) { /* không đọc được: dùng mặc định */ }
+  applyTheme(stored === "light" ? "light" : "dark");
+}
+
 /* ---------------- IndexedDB: WordList / DialogueList ----------------
  * Một store duy nhất "lists", mỗi record:
  * { id, type: "word"|"dialogue", name, items: [String],
@@ -973,6 +998,12 @@ function bindPauseSlider(sliderEl, labelEl, get, set) {
 }
 
 function init() {
+  // Giao diện sáng/tối: mặc định tối, lựa chọn đã lưu thắng.
+  initTheme();
+  $("themeToggle").addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+  });
+
   // Tabs
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 

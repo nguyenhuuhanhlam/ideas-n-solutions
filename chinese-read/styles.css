@@ -1,32 +1,77 @@
 /* ChineseRead (web) — theme Duolingo, khớp bản xem trước:
    nút Play tròn 84px, nút tròn phụ 56px, tab bar đáy có icon SVG.
-   Màu sắc chỉ nằm trong :root (dark mode sau này chỉ cần đổi token). */
+   Màu sắc chỉ nằm trong token: :root = DARK (mặc định),
+   [data-theme="light"] = sáng (giữ y hệt bản trước). */
 :root {
+  color-scheme: dark;
+  /* Màu nhấn — giữ nguyên ở cả 2 theme */
   --green: #58cc02;
   --green-dark: #46a302;
-  --green-tint: #eefade;
-  --green-soft: #d7ffb8;
   --blue: #1cb0f6;
   --blue-dark: #1899d6;
   --yellow: #ffc800;
   --yellow-dark: #e0a800;
   --red: #ff4b4b;
   --orange: #ff9600;
-  --border: #e5e5e5;
-  --border-strong: #d4d4d4;
-  --text: #3c3c3c;
-  --muted: #777777;
+  /* Token theo theme — DARK (mặc định) */
+  --page: #131f24;
+  --surface: #202f36;
+  --text: #ffffff;
+  --text-2: #e5e5e5;
+  --muted: #afafaf;
   --faint: #afafaf;
-  --card-2: #f7f7f7;
+  --border: #37464f;
+  --border-strong: #4b5a63;
+  --card-2: #202f36;
+  --hover: #2a3b44;
+  --green-tint: rgba(88, 204, 2, 0.18);
+  --green-soft: rgba(88, 204, 2, 0.22);
+  --green-text: #58cc02;
+  --tab-pill: rgba(88, 204, 2, 0.18);
+  --seg-bg: #37464f;
+  --seg-on-bg: #202f36;
+  --seg-on-text: #58cc02;
+  --slider-track: #37464f;
+  --round-bg: #202f36;
+  --round-border: #37464f;
+  --round-icon: #e5e5e5;
+  --round-shadow: #0e171b;
+  --btn-bg: #202f36;
   /* Bí danh cũ (giữ để các chỗ còn dùng không vỡ) */
-  --ink: #3c3c3c;
-  --line: #e5e5e5;
-  --snow: #f7f7f7;
+  --ink: var(--text);
+  --line: var(--border);
+  --snow: var(--surface);
   --accent: #58cc02;
-  --accent-soft: #eefade;
-  --accent-strong: #d7ffb8;
+  --accent-soft: var(--green-tint);
+  --accent-strong: var(--green-soft);
   --star: #ffc800;
   --danger: #ff4b4b;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --page: #ffffff;
+  --surface: #f7f7f7;
+  --text: #3c3c3c;
+  --text-2: #3c3c3c;
+  --muted: #777777;
+  --faint: #afafaf;
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --card-2: #f7f7f7;
+  --hover: #f7f7f7;
+  --green-tint: #eefade;
+  --green-soft: #d7ffb8;
+  --green-text: #46a302;
+  --tab-pill: #eefade;
+  --seg-bg: #e5e5e5;
+  --seg-on-bg: #ffffff;
+  --seg-on-text: #46a302;
+  --slider-track: #e5e5e5;
+  --round-bg: #ffffff;
+  --round-border: #e5e5e5;
+  --round-icon: #777777;
+  --round-shadow: #d4d4d4;
+  --btn-bg: #ffffff;
 }
 * { box-sizing: border-box; }
 body {
@@ -36,23 +81,34 @@ body {
   min-height: 100vh;
   font-family: "Nunito", "Noto Sans", "Noto Sans SC", system-ui, sans-serif;
   color: var(--text);
-  background: #fff;
+  background: var(--page);
   max-width: 720px;
   padding: 24px 16px 0;
   line-height: 1.6;
 }
 main { flex: 1; width: 100%; padding-bottom: 16px; }
-header { width: 100%; }
+header { width: 100%; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.header-text { flex: 1; min-width: 0; }
 h1 { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; margin: 0 0 4px; }
 h2 { font-size: 16px; font-weight: 800; margin: 0 0 12px; }
 p.sub { color: var(--muted); font-size: 14px; font-weight: 700; margin: 0 0 20px; }
+
+/* Nút chuyển giao diện sáng/tối (nằm cạnh tiêu đề, kiểu nút Duolingo) */
+.theme-toggle {
+  width: 48px; height: 48px; border-radius: 50%; flex: none; margin-top: 2px;
+  border: 2px solid var(--border); background: var(--btn-bg);
+  box-shadow: 0 3px 0 var(--border-strong); color: var(--text-2);
+  display: grid; place-items: center; padding: 0;
+}
+.theme-toggle:active { transform: translateY(3px); box-shadow: 0 0 0 var(--border-strong); }
+.theme-toggle:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* ---------- Thanh tab ở đáy ---------- */
 .tabbar {
   position: sticky;
   bottom: 0;
   margin-top: auto;
-  background: #ffffff;
+  background: var(--surface);
   border-top: 2px solid var(--border);
   display: flex;
   padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
@@ -77,7 +133,7 @@ p.sub { color: var(--muted); font-size: 14px; font-weight: 700; margin: 0 0 20px
 }
 .tab svg { width: 26px; height: 26px; flex: none; }
 .tab .count { font-size: 12px; }
-.tab.on, .tab.active { color: var(--green-dark); background: var(--green-tint); }
+.tab.on, .tab.active { color: var(--green-text); background: var(--tab-pill); }
 .panel { display: none; }
 .panel.active { display: block; }
 
@@ -86,9 +142,9 @@ p.sub { color: var(--muted); font-size: 14px; font-weight: 700; margin: 0 0 20px
 textarea {
   width: 100%; min-height: 110px; padding: 12px; font-size: 20px; line-height: 1.8;
   font-family: "Noto Sans SC", sans-serif; border: 2px solid var(--border);
-  border-radius: 16px; resize: vertical; background: var(--card-2);
+  border-radius: 16px; resize: vertical; background: var(--card-2); color: var(--text);
 }
-select, input[type="text"] { font-size: 15px; font-weight: 700; padding: 8px 10px; border: 2px solid var(--border); border-radius: 12px; background: #fff; max-width: 100%; color: var(--text); }
+select, input[type="text"] { font-size: 15px; font-weight: 700; padding: 8px 10px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface); max-width: 100%; color: var(--text-2); }
 label { font-size: 14px; color: var(--muted); font-weight: 800; display: block; margin: 10px 0; }
 label strong { color: var(--text); }
 fieldset.repeat { border: none; padding: 0; margin: 10px 0; }
@@ -98,7 +154,7 @@ fieldset.repeat legend { font-size: 14px; color: var(--muted); font-weight: 800;
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 12px; border-radius: 999px;
-  background: var(--border); outline: none; margin: 8px 0;
+  background: var(--slider-track); outline: none; margin: 8px 0;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
@@ -106,7 +162,7 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--green); border: 3px solid #fff;
   box-shadow: 0 2px 0 var(--green-dark); cursor: pointer;
 }
-input[type="range"]::-moz-range-track { height: 12px; border-radius: 999px; background: var(--border); }
+input[type="range"]::-moz-range-track { height: 12px; border-radius: 999px; background: var(--slider-track); }
 input[type="range"]::-moz-range-thumb {
   width: 20px; height: 20px; border-radius: 50%;
   background: var(--green); border: 3px solid #fff;
@@ -120,21 +176,21 @@ button:disabled { opacity: .45; cursor: default; }
 .btn, button.primary {
   min-height: 48px; border-radius: 14px; padding: 10px 18px;
   font-size: 14.5px; font-weight: 900; text-transform: uppercase; letter-spacing: .05em;
-  border: 2px solid var(--border); background: #fff; color: var(--text);
+  border: 2px solid var(--border); background: var(--btn-bg); color: var(--text);
 }
 .btn-green, button.primary {
   background: var(--green); border-color: var(--green); color: #fff;
   box-shadow: 0 4px 0 var(--green-dark);
 }
 .btn-ghost {
-  background: #fff; color: var(--blue); border: 2px solid var(--border);
+  background: var(--btn-bg); color: var(--blue); border: 2px solid var(--border);
   box-shadow: 0 4px 0 var(--border);
 }
 .btn:active, button.primary:active { transform: translateY(4px); box-shadow: 0 0 0 transparent; }
 
-/* Bộ chọn lặp: nền xám, nút chọn trắng + bóng */
+/* Bộ chọn lặp: nền xám, nút chọn + bóng */
 .segmented {
-  display: inline-flex; background: var(--border); border-radius: 14px;
+  display: inline-flex; background: var(--seg-bg); border-radius: 14px;
   padding: 3px; gap: 3px;
 }
 .segmented button {
@@ -143,7 +199,7 @@ button:disabled { opacity: .45; cursor: default; }
   font-size: 15px; font-weight: 900; color: var(--muted);
 }
 .segmented button.active {
-  background: #fff; color: var(--green-dark);
+  background: var(--seg-on-bg); color: var(--seg-on-text);
   box-shadow: 0 2px 0 rgba(0, 0, 0, .12);
 }
 .segmented.filter { margin-bottom: 8px; }
@@ -176,21 +232,21 @@ button:disabled { opacity: .45; cursor: default; }
 .play-btn:focus-visible, .round-btn:focus-visible, .tab:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .round-btn {
   width: 56px; height: 56px; border-radius: 50%;
-  border: 2px solid var(--border); background: #ffffff;
-  box-shadow: 0 3px 0 var(--border-strong); color: var(--muted);
+  border: 2px solid var(--round-border); background: var(--round-bg);
+  box-shadow: 0 3px 0 var(--round-shadow); color: var(--round-icon);
   display: grid; place-items: center; padding: 0; flex: none;
 }
-.round-btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--border-strong); }
+.round-btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--round-shadow); }
 
 /* ---------- Chips: bấm để nghe thử từng từ/câu ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
 .chip {
   font-family: "Noto Sans SC", sans-serif; font-size: 18px; font-weight: 700; padding: 6px 12px;
-  border: 2px solid var(--border); border-radius: 999px; background: #fff; color: var(--text);
+  border: 2px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text);
   min-height: 0; text-transform: none; letter-spacing: 0; box-shadow: none;
 }
 .chip:hover { background: var(--green-tint); }
-.chip.speaking { background: var(--green-soft); border-color: var(--green); color: var(--green-dark); }
+.chip.speaking { background: var(--green-soft); border-color: var(--green); color: var(--green-text); }
 
 /* ---------- Thư viện ---------- */
 .group { margin-bottom: 20px; }
@@ -205,7 +261,7 @@ button:disabled { opacity: .45; cursor: default; }
   display: flex; align-items: center; gap: 8px; padding: 10px 4px;
   border-bottom: 2px solid var(--border); cursor: pointer;
 }
-.lib-item:hover { background: var(--card-2); }
+.lib-item:hover { background: var(--hover); }
 .lib-item.dragging { opacity: .4; }
 .lib-item.drop-before { box-shadow: 0 -2px 0 var(--green); }
 .lib-item.drop-after { box-shadow: 0 2px 0 var(--green); }
@@ -222,7 +278,8 @@ button:disabled { opacity: .45; cursor: default; }
 .lib-item button.icon.danger { color: var(--red); border-color: var(--red); }
 
 /* ---------- Hộp thoại ---------- */
-dialog { border: 2px solid var(--border); border-radius: 16px; padding: 20px; max-width: 420px; width: calc(100vw - 48px); color: var(--text); }
+dialog { border: 2px solid var(--border); border-radius: 16px; padding: 20px; max-width: 420px; width: calc(100vw - 48px); color: var(--text); background: var(--surface); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 dialog label { display: block; margin: 12px 0; }
 dialog input[type="text"] { width: 100%; margin-top: 4px; }
 .dialog-actions { justify-content: flex-end; margin-bottom: 0; }
