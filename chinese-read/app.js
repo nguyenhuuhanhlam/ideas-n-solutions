@@ -545,6 +545,14 @@ const dialogueEngine = {
 function setPlayerStatus(msg) { $("playerStatus").textContent = msg || ""; }
 function setDialogueStatus(msg) { $("dialogueStatus").textContent = msg || ""; }
 
+/* Icon nút Phát/Tạm dừng (khớp bản xem trước theme Duolingo, SVG 36x36, không chữ). */
+const ICON_PLAY = '<svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>';
+function setPlayButton(btn, isPlaying, hasCurrent) {
+  btn.innerHTML = isPlaying ? ICON_PAUSE : ICON_PLAY;
+  btn.setAttribute("aria-label", isPlaying ? "Tạm dừng" : (hasCurrent ? "Tiếp tục" : "Phát"));
+}
+
 function updatePlayerUI() {
   const e = playerEngine;
   const textEl = $("playerCurrentText");
@@ -555,7 +563,7 @@ function updatePlayerUI() {
   $("playerCurrentMeta").textContent = e.currentWord
     ? `Từ ${done + 1} / ${total} · lần đọc ${Math.min(e.currentRepeat, settings.playerRepeat)} / ${settings.playerRepeat} · còn ${remaining} từ chưa đọc trong vòng này`
     : (total ? `Sẵn sàng: ${total} từ.` : "Chưa có từ nào.");
-  $("playerPlayBtn").textContent = e.isPlaying ? "⏸ Tạm dừng" : "▶ Phát";
+  setPlayButton($("playerPlayBtn"), e.isPlaying, !!e.currentWord);
   $("playerStopBtn").disabled = !e.isPlaying && !e.currentWord;
   $("playerNextBtn").disabled = !e.isPlaying;
   renderChips($("playerChips"), e.words, (word, chipEl) => {
@@ -574,7 +582,7 @@ function updateDialogueUI() {
   $("dialogueCurrentMeta").innerHTML = e.currentLine
     ? `${speaker}Câu ${e.currentIndex + 1} / ${e.lines.length} · vòng lặp ${Math.min(e.completedRepeats + 1, settings.dialogueRepeat)} / ${settings.dialogueRepeat}`
     : (e.lines.length ? `Sẵn sàng: ${e.lines.length} câu.` : "Chưa có câu nào.");
-  $("dialoguePlayBtn").textContent = e.isPlaying ? "⏸ Tạm dừng" : "▶ Phát";
+  setPlayButton($("dialoguePlayBtn"), e.isPlaying, !!e.currentLine);
   $("dialogueStopBtn").disabled = !e.isPlaying && !e.currentLine;
   $("dialogueNextBtn").disabled = !e.isPlaying;
   renderChips($("dialogueChips"), e.lines, (line, chipEl, index) => {
@@ -606,7 +614,10 @@ function switchTab(name) {
   document.querySelectorAll(".tab").forEach((b) => {
     const active = b.dataset.tab === name;
     b.classList.toggle("active", active);
+    b.classList.toggle("on", active);
     b.setAttribute("aria-selected", String(active));
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   });
   document.querySelectorAll(".panel").forEach((p) => {
     p.classList.toggle("active", p.id === `tab-${name}`);
