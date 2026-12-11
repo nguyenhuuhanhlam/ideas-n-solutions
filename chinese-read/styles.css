@@ -1,120 +1,140 @@
-/* ChineseRead (web) — giao diện nhẹ kiểu Hairline: đường kẻ 1px, không card đổ bóng. */
+/* ChineseRead (web) — theme Duolingo: nền trắng, xanh lá #58CC02 chủ đạo,
+   nút 3D có bóng đáy, bo tròn 16px, chữ tròn đậm Nunito + Noto Sans SC. */
 :root {
-  --ink: #1a1a1a;
-  --muted: #6b6b6b;
-  --line: #e3e3e3;
-  --accent: #1877f2;
-  --accent-soft: #eef4ff;
-  --accent-strong: #dbeafe;
-  --star: #e6a700;
-  --danger: #b3261e;
+  --ink: #3c3c3c;
+  --muted: #777777;
+  --line: #e5e5e5;
+  --snow: #f7f7f7;
+  --green: #58cc02;
+  --green-dark: #46a302;
+  --green-press: #3ea801;
+  --green-soft: #f0fbea;
+  --green-strong: #d9f2c4;
+  --bee: #ffc800;
+  --fox: #ff9600;
+  --cardinal: #ff4b4b;
+  --macaw: #1cb0f6;
+  --accent: #58cc02;
+  --accent-soft: #f0fbea;
+  --accent-strong: #d9f2c4;
+  --star: #ffc800;
+  --danger: #ff4b4b;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: "Noto Sans", "Noto Sans SC", system-ui, sans-serif;
+  font-family: "Nunito", "Noto Sans", "Noto Sans SC", system-ui, sans-serif;
   color: var(--ink);
+  background: #fff;
   max-width: 720px;
   margin: 0 auto;
   padding: 24px 16px 64px;
   line-height: 1.6;
 }
-h1 { font-size: 20px; margin: 0 0 4px; }
-h2 { font-size: 16px; margin: 0 0 12px; }
-p.sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+h1 { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; margin: 0 0 4px; }
+h2 { font-size: 16px; font-weight: 800; margin: 0 0 12px; }
+p.sub { color: var(--muted); font-size: 14px; font-weight: 700; margin: 0 0 20px; }
 
 /* Tabs */
-.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.tabs { display: flex; gap: 0; border-bottom: 2px solid var(--line); margin-bottom: 20px; }
 .tab {
-  flex: 1; border: none; background: none; padding: 10px 4px; font-size: 15px;
-  color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  flex: 1; border: none; background: none; padding: 10px 4px; font-size: 15px; font-weight: 800;
+  color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px;
 }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
+.tab.active { color: var(--green-dark); border-bottom-color: var(--green); }
 .tab .count { font-size: 12px; color: var(--muted); }
 .panel { display: none; }
 .panel.active { display: block; }
 
 /* Form */
-.field-label { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
+.field-label { font-size: 14px; font-weight: 800; display: block; margin-bottom: 6px; }
 textarea {
   width: 100%; min-height: 110px; padding: 12px; font-size: 20px; line-height: 1.8;
-  font-family: "Noto Sans SC", sans-serif; border: 1px solid var(--line);
-  border-radius: 8px; resize: vertical;
+  font-family: "Noto Sans SC", sans-serif; border: 2px solid var(--line);
+  border-radius: 16px; resize: vertical; background: var(--snow);
 }
-select, input[type="text"] { font-size: 15px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
-label { font-size: 14px; color: var(--muted); display: block; margin: 10px 0; }
+select, input[type="text"] { font-size: 15px; font-weight: 700; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; max-width: 100%; }
+label { font-size: 14px; color: var(--muted); font-weight: 800; display: block; margin: 10px 0; }
 label strong { color: var(--ink); }
-input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="range"] { width: 100%; accent-color: var(--green); }
 fieldset.repeat { border: none; padding: 0; margin: 10px 0; }
-fieldset.repeat legend { font-size: 14px; color: var(--muted); padding: 0; margin-bottom: 6px; }
+fieldset.repeat legend { font-size: 14px; color: var(--muted); font-weight: 800; padding: 0; margin-bottom: 6px; }
 
-/* Nút */
+/* Nút — kiểu Duolingo: bo 16px, viền đáy dày tạo hiệu ứng 3D, nhấn thì lún xuống */
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
 button {
-  border: 1px solid var(--line); background: #fff; border-radius: 8px;
-  padding: 9px 16px; font-size: 15px; cursor: pointer; color: var(--ink);
+  border: 2px solid var(--line); border-bottom: 4px solid var(--line); background: #fff;
+  border-radius: 16px; padding: 9px 16px; font-size: 15px; font-weight: 800;
+  cursor: pointer; color: var(--ink); font-family: inherit;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:active { border-bottom-width: 2px; transform: translateY(2px); }
+button.primary {
+  background: var(--green); border-color: var(--green); border-bottom-color: var(--green-dark);
+  color: #fff;
+}
 button:disabled { opacity: .45; cursor: default; }
-.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.segmented button { border: none; border-radius: 0; padding: 8px 14px; background: #fff; }
-.segmented button + button { border-left: 1px solid var(--line); }
-.segmented button.active { background: var(--accent); color: #fff; }
+.segmented { display: inline-flex; border: 2px solid var(--line); border-radius: 16px; overflow: hidden; }
+.segmented button { border: none; border-bottom: none; border-radius: 0; padding: 8px 14px; background: #fff; }
+.segmented button + button { border-left: 2px solid var(--line); }
+.segmented button.active { background: var(--green); color: #fff; }
 .segmented.filter { margin-bottom: 8px; }
 
 /* Vùng hiển thị từ/câu đang đọc */
-.current { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 0; margin: 16px 0; }
-.current-label { font-size: 13px; color: var(--muted); }
-.current-text { font-family: "Noto Sans SC", sans-serif; font-size: 32px; line-height: 2.1; min-height: 1.2em; }
-.current-text ruby rt { font-size: 12px; color: var(--accent); font-family: "Noto Sans", sans-serif; }
+.current {
+  background: var(--snow); border: 2px solid var(--line); border-radius: 16px;
+  padding: 20px 16px; margin: 16px 0; text-align: center;
+}
+.current-label { font-size: 13px; color: var(--muted); font-weight: 800; }
+.current-text { font-family: "Noto Sans SC", sans-serif; font-size: 40px; font-weight: 700; line-height: 2.1; min-height: 1.2em; }
+.current-text ruby rt { font-size: 13px; color: var(--macaw); font-family: "Nunito", "Noto Sans", sans-serif; font-weight: 800; }
 .current-text.hide-py ruby rt { display: none; }
 .current-text.hide-py { line-height: 1.5; }
-.current-meta { font-size: 14px; color: var(--muted); }
-.current-meta .speaker { font-weight: 700; color: var(--accent); }
+.current-meta { font-size: 14px; color: var(--muted); font-weight: 700; }
+.current-meta .speaker { font-weight: 900; color: var(--macaw); }
 
 /* Chips: bấm để nghe thử từng từ/câu */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
 .chip {
-  font-family: "Noto Sans SC", sans-serif; font-size: 18px; padding: 4px 10px;
-  border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer;
+  font-family: "Noto Sans SC", sans-serif; font-size: 18px; font-weight: 700; padding: 6px 12px;
+  border: 2px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer;
 }
-.chip:hover { background: var(--accent-soft); }
-.chip.speaking { background: var(--accent-strong); border-color: var(--accent); }
+.chip:hover { background: var(--green-soft); }
+.chip.speaking { background: var(--green-strong); border-color: var(--green); color: var(--green-dark); }
 
 /* Thư viện */
 .group { margin-bottom: 20px; }
 .group-header {
   display: flex; align-items: center; gap: 8px;
-  border-bottom: 1px solid var(--line); padding: 8px 0; cursor: pointer;
+  border-bottom: 2px solid var(--line); padding: 8px 0; cursor: pointer;
 }
 .group-header h2 { margin: 0; flex: 1; }
-.group-header .toggle { color: var(--muted); font-size: 13px; }
+.group-header .toggle { color: var(--muted); font-size: 13px; font-weight: 800; }
 .group-header button { padding: 4px 10px; font-size: 13px; }
 .lib-item {
   display: flex; align-items: center; gap: 8px; padding: 10px 4px;
-  border-bottom: 1px solid var(--line); cursor: pointer;
+  border-bottom: 2px solid var(--line); cursor: pointer;
 }
-.lib-item:hover { background: var(--accent-soft); }
+.lib-item:hover { background: var(--snow); }
 .lib-item.dragging { opacity: .4; }
-.lib-item.drop-before { box-shadow: 0 -2px 0 var(--accent); }
-.lib-item.drop-after { box-shadow: 0 2px 0 var(--accent); }
+.lib-item.drop-before { box-shadow: 0 -2px 0 var(--green); }
+.lib-item.drop-after { box-shadow: 0 2px 0 var(--green); }
 .lib-item .grip { color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
 .lib-item .body { flex: 1; min-width: 0; }
-.lib-item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-item .meta { font-size: 13px; color: var(--muted); }
+.lib-item .name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-item .meta { font-size: 13px; color: var(--muted); font-weight: 700; }
 .lib-item .badge {
-  font-size: 12px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 12px; font-weight: 800; border: 2px solid var(--line); border-radius: 999px;
   padding: 1px 8px; color: var(--muted); white-space: nowrap;
 }
 .lib-item button.icon { padding: 4px 9px; font-size: 15px; }
-.lib-item button.icon.fav { color: var(--star); border-color: var(--star); }
-.lib-item button.icon.danger { color: var(--danger); }
+.lib-item button.icon.fav { color: var(--bee); border-color: var(--bee); }
+.lib-item button.icon.danger { color: var(--danger); border-color: var(--danger); }
 
 /* Hộp thoại */
-dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; max-width: 420px; width: calc(100vw - 48px); }
+dialog { border: 2px solid var(--line); border-radius: 16px; padding: 20px; max-width: 420px; width: calc(100vw - 48px); }
 dialog label { display: block; margin: 12px 0; }
 dialog input[type="text"] { width: 100%; margin-top: 4px; }
 .dialog-actions { justify-content: flex-end; margin-bottom: 0; }
 
-.note { font-size: 13px; color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); font-weight: 700; }
 .note.warn { color: var(--danger); }
