@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đọc tiếng Hoa — ChineseRead (web)</title>
+<meta name="description" content="Học từ vựng và hội thoại tiếng Trung: đọc thành tiếng bằng giọng trên máy, lưu thư viện, chạy hoàn toàn trong trình duyệt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.18.2/dist/index.js" defer></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Đọc tiếng Hoa</h1>
+  <p class="sub">Từ vựng &amp; hội thoại tiếng Trung — đọc thành tiếng bằng giọng trên máy, chạy hoàn toàn trong trình duyệt, không cần server.</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Chức năng chính">
+  <button class="tab active" id="tabBtnPlayer" role="tab" aria-selected="true" data-tab="player">Từ vựng</button>
+  <button class="tab" id="tabBtnDialogue" role="tab" aria-selected="false" data-tab="dialogue">Hội thoại</button>
+  <button class="tab" id="tabBtnLibrary" role="tab" aria-selected="false" data-tab="library">Thư viện <span class="count" id="libraryCount"></span></button>
+</nav>
+
+<main>
+  <!-- ============ TAB TỪ VỰNG (PlayerView / SpeechManager) ============ -->
+  <section class="panel active" id="tab-player" role="tabpanel" aria-labelledby="tabBtnPlayer">
+    <label class="field-label" for="playerInput">Danh sách từ — mỗi dòng một từ</label>
+    <textarea id="playerInput" lang="zh-CN" rows="5">你好
+谢谢
+再见
+朋友
+老师</textarea>
+
+    <div class="chips" id="playerChips" aria-label="Bấm vào một từ để nghe thử"></div>
+
+    <div class="current" id="playerCurrent" aria-live="polite">
+      <div class="current-label">Từ đang đọc</div>
+      <div class="current-text" id="playerCurrentText">—</div>
+      <div class="current-meta" id="playerCurrentMeta">Chưa phát. Bấm “Phát” để bắt đầu.</div>
+    </div>
+
+    <div class="controls">
+      <label>Tốc độ: <strong id="playerRateVal">0.50</strong>
+        <input type="range" id="playerRate" min="0.3" max="0.6" step="0.01" value="0.5" aria-label="Tốc độ đọc (thang gốc của app iOS)">
+      </label>
+      <label>Nghỉ giữa từ: <strong id="playerPauseVal">3 giây</strong>
+        <input type="range" id="playerPause" min="2" max="15" step="1" value="3" aria-label="Thời gian nghỉ giữa các từ">
+      </label>
+      <fieldset class="repeat">
+        <legend>Lặp lại mỗi từ</legend>
+        <div class="segmented" id="playerRepeat">
+          <button type="button" data-value="1" class="active">1 lần</button>
+          <button type="button" data-value="3">3 lần</button>
+          <button type="button" data-value="5">5 lần</button>
+        </div>
+      </fieldset>
+      <label>Giọng đọc:
+        <select id="playerVoice" aria-label="Giọng đọc từ vựng"></select>
+      </label>
+    </div>
+    <p class="note" id="playerVoiceNote" hidden></p>
+
+    <div class="row">
+      <button class="primary" id="playerPlayBtn">▶ Phát</button>
+      <button id="playerStopBtn" disabled>■ Dừng</button>
+      <button id="playerNextBtn" disabled>Tiếp ⏭</button>
+      <button id="playerPinyinBtn" aria-pressed="true">Ẩn pinyin</button>
+    </div>
+    <div class="row">
+      <button id="playerImportBtn">Import file .txt</button>
+      <input type="file" id="playerFile" accept=".txt,text/plain" hidden>
+      <button id="playerSaveBtn">Lưu vào thư viện</button>
+    </div>
+    <p class="note" id="playerStatus" aria-live="polite"></p>
+  </section>
+
+  <!-- ============ TAB HỘI THOẠI (DialogueView / DialogueManager) ============ -->
+  <section class="panel" id="tab-dialogue" role="tabpanel" aria-labelledby="tabBtnDialogue">
+    <label class="field-label" for="dialogueInput">Hội thoại — mỗi dòng một câu, giữ đúng thứ tự</label>
+    <textarea id="dialogueInput" lang="zh-CN" rows="5">你好吗？
+我很好，谢谢。
+你呢？
+我也很好。</textarea>
+
+    <div class="chips" id="dialogueChips" aria-label="Bấm vào một câu để nghe thử"></div>
+
+    <div class="current" id="dialogueCurrent" aria-live="polite">
+      <div class="current-label">Câu đang đọc</div>
+      <div class="current-text" id="dialogueCurrentText">—</div>
+      <div class="current-meta" id="dialogueCurrentMeta">Chưa phát. Bấm “Phát” để bắt đầu.</div>
+    </div>
+
+    <div class="controls">
+      <label>Tốc độ: <strong id="dialogueRateVal">0.50</strong>
+        <input type="range" id="dialogueRate" min="0.3" max="0.6" step="0.01" value="0.5" aria-label="Tốc độ đọc (thang gốc của app iOS)">
+      </label>
+      <label>Nghỉ giữa câu: <strong id="dialoguePauseVal">3 giây</strong>
+        <input type="range" id="dialoguePause" min="2" max="15" step="1" value="3" aria-label="Thời gian nghỉ giữa các câu">
+      </label>
+      <fieldset class="repeat">
+        <legend>Lặp lại toàn bộ hội thoại</legend>
+        <div class="segmented" id="dialogueRepeat">
+          <button type="button" data-value="1" class="active">1 lần</button>
+          <button type="button" data-value="3">3 lần</button>
+          <button type="button" data-value="5">5 lần</button>
+        </div>
+      </fieldset>
+      <label>Giọng A — câu lẻ (1, 3, 5…):
+        <select id="dialogueVoiceA" aria-label="Giọng A, đọc câu lẻ"></select>
+      </label>
+      <label>Giọng B — câu chẵn (2, 4, 6…):
+        <select id="dialogueVoiceB" aria-label="Giọng B, đọc câu chẵn"></select>
+      </label>
+    </div>
+    <p class="note" id="dialogueVoiceNote" hidden></p>
+
+    <div class="row">
+      <button class="primary" id="dialoguePlayBtn">▶ Phát</button>
+      <button id="dialogueStopBtn" disabled>■ Dừng</button>
+      <button id="dialogueNextBtn" disabled>Tiếp ⏭</button>
+      <button id="dialoguePinyinBtn" aria-pressed="true">Ẩn pinyin</button>
+    </div>
+    <div class="row">
+      <button id="dialogueImportBtn">Import file .txt</button>
+      <input type="file" id="dialogueFile" accept=".txt,text/plain" hidden>
+      <button id="dialogueSaveBtn">Lưu vào thư viện</button>
+    </div>
+    <p class="note" id="dialogueStatus" aria-live="polite"></p>
+  </section>
+
+  <!-- ============ TAB THƯ VIỆN (LibraryView) ============ -->
+  <section class="panel" id="tab-library" role="tabpanel" aria-labelledby="tabBtnLibrary">
+    <div class="segmented filter" id="libraryFilter" role="group" aria-label="Lọc thư viện">
+      <button type="button" data-filter="all" class="active">Tất cả</button>
+      <button type="button" data-filter="word">Từ vựng</button>
+      <button type="button" data-filter="dialogue">Hội thoại</button>
+    </div>
+    <p class="note">Bấm vào một mục để mở sang đúng tab và nạp sẵn nội dung. Kéo thả mục để sắp xếp lại hoặc chuyển nhóm.</p>
+    <div id="libraryGroups"></div>
+    <p class="note" id="libraryEmpty" hidden>Thư viện đang trống. Soạn danh sách ở tab Từ vựng hoặc Hội thoại rồi bấm “Lưu vào thư viện”.</p>
+  </section>
+</main>
+
+<!-- Hộp thoại lưu / đổi tên: dùng chung cho cả 3 việc (lưu mới, đổi tên mục, đổi tên nhóm) -->
+<dialog id="nameDialog">
+  <form method="dialog">
+    <h2 id="nameDialogTitle">Lưu vào thư viện</h2>
+    <label>Tên <input type="text" id="nameDialogName" required maxlength="120" autocomplete="off"></label>
+    <label id="nameDialogGroupWrap">Nhóm <input type="text" id="nameDialogGroup" maxlength="80" placeholder="Chưa phân loại" autocomplete="off"></label>
+    <p class="note" id="nameDialogHint"></p>
+    <div class="row dialog-actions">
+      <button class="primary" id="nameDialogOk" value="ok">Lưu</button>
+      <button value="cancel" formnovalidate>Hủy</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js" defer></script>
+</body>
+</html>
