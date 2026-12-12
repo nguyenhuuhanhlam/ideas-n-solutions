@@ -89,6 +89,14 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   color: var(--pink-dark); background: rgba(255,255,255,.88); border: 1px solid var(--line);
   backdrop-filter: blur(6px);
 }
+.blink-layer {
+  position: absolute; bottom: 0; width: min(92%, 560px); aspect-ratio: 1 / 1;
+  max-height: 100%; object-fit: cover; object-position: center;
+  opacity: 0; pointer-events: none; z-index: 2;
+  animation: bob 4.5s ease-in-out infinite;
+  transition: opacity 70ms ease;
+}
+.blink-layer.is-blinking { opacity: 1; }
 .thought {
   position: absolute; z-index: 3; left: 10px; top: 14px; max-width: 240px;
   padding: 10px 14px; border-radius: 16px; font-size: 13px; line-height: 1.45;
@@ -171,7 +179,15 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   h1 { font-size: 36px; }
   .tagline { display: none; }
   .character-wrap { min-height: 0; height: 30dvh; flex: none; }
-  .thought {
+  .blink-layer {
+  position: absolute; bottom: 0; width: min(92%, 560px); aspect-ratio: 1 / 1;
+  max-height: 100%; object-fit: cover; object-position: center;
+  opacity: 0; pointer-events: none; z-index: 2;
+  animation: bob 4.5s ease-in-out infinite;
+  transition: opacity 70ms ease;
+}
+.blink-layer.is-blinking { opacity: 1; }
+.thought {
   position: absolute; z-index: 3; left: 10px; top: 14px; max-width: 240px;
   padding: 10px 14px; border-radius: 16px; font-size: 13px; line-height: 1.45;
   color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--line);

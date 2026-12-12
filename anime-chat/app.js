@@ -31,6 +31,8 @@ const sendBtn = document.getElementById("sendBtn");
 const emotionPill = document.getElementById("emotionPill");
 const chatStatus = document.getElementById("chatStatus");
 const thoughtEl = document.getElementById("thought");
+const blinkLayer = document.getElementById("blinkLayer");
+let currentEmotion = "neutral";
 
 let busy = false;
 let fallbackIndex = 0;
@@ -60,6 +62,8 @@ function poke(lookUp) {
 }
 
 function setEmotion(emotion) {
+  currentEmotion = emotion;
+  if (emotion !== "neutral") blinkLayer.classList.remove("is-blinking");
   document.querySelectorAll(".character").forEach((img) => {
     img.classList.toggle("is-active", img.dataset.emotion === emotion);
   });
@@ -222,6 +226,22 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 function greet() {
   addMessage("Chào bạn, mình là Miu. Đây là bản prototype — mình trả lời bằng câu mẫu và đổi biểu cảm theo nội dung bạn nhắn. Bạn cứ kể chuyện của mình, hoặc thử các biểu cảm ở bên kia.", "miu");
 }
+
+/* Chớp mắt mẫu cho biểu cảm neutral: lớp mắt nhắm căn khớp từ chính ảnh
+   neutral, chỉ hiện vùng mắt, chớp ngẫu nhiên 2,4-5,2 giây, thỉnh thoảng
+   chớp đôi. Các biểu cảm khác chưa gắn, chờ duyệt mẫu này. */
+function blinkOnce() {
+  if (currentEmotion !== "neutral" || document.hidden) return;
+  blinkLayer.classList.add("is-blinking");
+  setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
+}
+(function scheduleBlink() {
+  setTimeout(() => {
+    blinkOnce();
+    if (Math.random() < 0.15) setTimeout(blinkOnce, 320);
+    scheduleBlink();
+  }, 2400 + Math.random() * 2800);
+})();
 
 greet();
 scheduleIdle();

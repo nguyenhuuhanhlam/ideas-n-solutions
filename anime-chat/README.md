@@ -18,6 +18,13 @@ Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
   (`expression-sheet-1.webp`, `emotions-mature-sheet.webp`,
   `emotions-playful-sheet.webp`) — không deploy.
 
+## Chớp mắt (mẫu: neutral)
+
+Lớp `assets/miu-neutral-blink.webp` là vùng mắt nhắm cắt từ bản sửa của chính
+ảnh neutral (căn khớp scale/offset, chỉ giữ 2 vùng mắt, mép feather), phủ lên
+khi chớp: ngẫu nhiên mỗi 2,4–5,2 giây, khép 140ms, 15% chớp đôi. Hiện chỉ gắn
+cho `neutral` làm mẫu; các biểu cảm khác làm tương tự sau khi duyệt.
+
 ## Idle
 
 Không tương tác trong **15 giây**, Miu chuyển trạng thái trung gian điềm tĩnh
