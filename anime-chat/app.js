@@ -85,7 +85,18 @@ function poke(lookUp) {
   scheduleIdle();
 }
 
+/* Nạp ảnh theo giai đoạn: đầu trang chỉ neutral + blink (~64KB),
+   biểu cảm idle nạp sau 1,2s, còn lại sau 3,5s hoặc khi cần ngay. */
+function ensureImage(emotion) {
+  const img = document.querySelector(`.character[data-emotion="${emotion}"]`);
+  if (img && img.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; }
+}
+function preloadEmotions(list) { list.forEach(ensureImage); }
+setTimeout(() => preloadEmotions(["thinking", "reading", "skeptical", "waiting", "hair"]), 1200);
+setTimeout(() => preloadEmotions(["happy", "shy", "surprised", "sad", "pout", "love", "sleepy"]), 3500);
+
 function setEmotion(emotion) {
+  ensureImage(emotion);
   currentEmotion = emotion;
   document.querySelectorAll(".character[data-emotion]").forEach((img) => {
     img.classList.toggle("is-active", img.dataset.emotion === emotion);
@@ -264,6 +275,21 @@ function blinkOnce() {
   setTimeout(blinkOnce, 2400 + Math.random() * 2600);
 }
 setTimeout(blinkOnce, 1800);
+
+/* Parallax rất nhẹ theo chuột (6px), không chạy trên cảm ứng. */
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  const wrap = document.getElementById("characterWrap");
+  let raf = null;
+  document.querySelector(".stage").addEventListener("pointermove", (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = null;
+      const r = wrap.getBoundingClientRect();
+      wrap.style.setProperty("--px", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+      wrap.style.setProperty("--py", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+    });
+  });
+}
 
 greet();
 scheduleIdle();

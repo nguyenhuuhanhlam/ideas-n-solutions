@@ -14,10 +14,14 @@ Cắt từ các expression sheet để giữ cùng khuôn mặt/trang phục:
   `surprised` ngạc nhiên, `sad` buồn, `pout` dỗi, `love` thích, `sleepy` buồn ngủ
 - Trung gian (idle): `thinking` suy nghĩ, `reading` đọc sách,
   `skeptical` hoài nghi, `waiting` chờ đợi, `hair` vuốt tóc
-- Chuyển động: thở/đung đưa nhẹ liên tục (CSS), chớp mắt ngẫu nhiên
-  2,4–5 giây/lần qua lớp `miu-blink.webp` chỉ hiện dải quanh mắt
+- Chuyển động: thở/đung đưa nhẹ + parallax chuột 6px (1 lớp CSS animated
+  duy nhất), chớp mắt ngẫu nhiên 2,4–5 giây/lần qua lớp `miu-blink.webp`
+  chỉ hiện dải quanh mắt. Không Live2D, không video, không thư viện.
+- Tải trang: chỉ nạp neutral + blink trước (~64KB ảnh), biểu cảm idle nạp
+  sau 1,2s, còn lại sau 3,5s. Toàn bộ thư mục deploy ~0,5MB.
 
-Ảnh: `assets/miu-<emotion>.webp`.
+Ảnh: `assets/miu-<emotion>.webp` (640px, WebP). Expression sheet gốc ở
+`../anime-chat-source/` — không deploy, không làm nặng bản live.
 
 ## Idle
 

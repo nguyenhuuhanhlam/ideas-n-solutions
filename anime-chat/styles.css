@@ -65,6 +65,13 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
 .character-wrap {
   position: relative; z-index: 1; flex: 1; min-height: 380px;
   display: grid; place-items: end center; margin-top: 6px;
+  animation: breathe 5s ease-in-out infinite;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+@keyframes breathe {
+  0%, 100% { transform: translate(calc(var(--px, 0) * 6px), calc(var(--py, 0) * 3px)) rotate(-.35deg) scale(1); }
+  50% { transform: translate(calc(var(--px, 0) * 6px), calc(var(--py, 0) * 3px - 6px)) rotate(.35deg) scale(1.008); }
 }
 .halo {
   position: absolute; bottom: 4%; width: min(78%, 460px); aspect-ratio: 1;
@@ -81,12 +88,7 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   border-radius: 24px;
   box-shadow: 0 18px 44px rgba(146, 83, 70, .18);
 }
-.character { animation: breathe 5s ease-in-out infinite; transform-origin: 50% 100%; }
 .character.is-active { opacity: 1; }
-@keyframes breathe {
-  0%, 100% { transform: translateY(0) rotate(-.35deg) scale(1); }
-  50% { transform: translateY(-6px) rotate(.35deg) scale(1.008); }
-}
 /* Lớp chớp mắt: chỉ hiện dải quanh mắt, mờ dần hai mép để khớp mọi biểu cảm */
 .blink-layer {
   opacity: 0; transition: opacity .07s linear; box-shadow: none;
@@ -195,5 +197,5 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .character, .msg, .msg.typing i { animation: none; }
+  .character-wrap, .msg, .msg.typing i { animation: none; }
 }
