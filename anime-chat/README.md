@@ -6,29 +6,26 @@ Prototype giao diện app chat với nhân vật nữ anime **Miu** (22 tuổi, 
 
 Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 
-## Biểu cảm (13) + chuyển động idle
+## Mini-rig (không đổi ảnh, không nháy hình)
 
-Cắt từ các expression sheet để giữ cùng khuôn mặt/trang phục:
+Một nhân vật duy nhất tách part từ cùng một ảnh gốc, cảm xúc là parameter
+nội suy liên tục trên Canvas (`miu-rig.js`, không thư viện, không license):
 
-- Cảm xúc: `neutral` bình thường, `happy` vui, `shy` ngại ngùng,
-  `surprised` ngạc nhiên, `sad` buồn, `pout` dỗi, `love` thích, `sleepy` buồn ngủ
-- Trung gian (idle): `thinking` suy nghĩ, `reading` đọc sách,
-  `skeptical` hoài nghi, `waiting` chờ đợi, `hair` vuốt tóc
-- Chuyển động: thở/đung đưa nhẹ + parallax chuột 6px (1 lớp CSS animated
-  duy nhất), chớp mắt ngẫu nhiên 2,4–5 giây/lần qua lớp `miu-blink.webp`
-  chỉ hiện dải quanh mắt. Không Live2D, không video, không thư viện.
-- Tải trang: chỉ nạp neutral + blink trước (~64KB ảnh), biểu cảm idle nạp
-  sau 1,2s, còn lại sau 3,5s. Toàn bộ thư mục deploy ~0,5MB.
-
-Ảnh: `assets/miu-<emotion>.webp` (640px, WebP). Expression sheet gốc ở
-`../anime-chat-source/` — không deploy, không làm nặng bản live.
+- Part trong `assets/rig/`: thân, đầu (mặt trống), mắt (lòng trắng + tròng
+  riêng từng bên), mày, miệng, tóc mai hai bên — cùng hệ tọa độ 640×640,
+  sinh bằng `../anime-chat-source/build-rig-parts.py`.
+- Parameter: `eyeOpen, gazeX/Y, browY, browAngle, mouthForm, mouthOpen,
+  cheek, headTilt, headY, hairPose, bookPose`. 13 preset cảm xúc nội suy
+  mượt về đích; chớp mắt là mi thật khép (scaleY), tròng mắt nhìn theo
+  chuột, tóc mai đung đưa bằng lò xo theo nghiêng đầu, thở liên tục.
+- Toàn bộ thư mục deploy ~0,19MB.
 
 ## Idle
 
 Không có tương tác trong **15 giây**, Miu tự chuyển qua các biểu cảm trung gian
-(suy nghĩ → đọc sách → hoài nghi → chờ đợi → đọc sách → buồn ngủ...), mỗi trạng
-thái 9 giây, kèm bong bóng suy nghĩ. Người dùng gõ phím/gửi tin/bấm biểu cảm
-thì thoát idle ngay. Demo nhanh: thêm `?idle=3` vào URL.
+(suy nghĩ → đọc sách → hoài nghi → chờ đợi → vuốt tóc → đọc sách → buồn ngủ...),
+mỗi trạng thái 9 giây, kèm bong bóng suy nghĩ. Người dùng gõ phím/gửi tin/bấm
+biểu cảm thì thoát idle ngay. Demo nhanh: thêm `?idle=3` vào URL.
 
 ## Chạy thử
 
@@ -42,5 +39,5 @@ python3 -m http.server 8000
 ## Bước tiếp theo (nối API thật)
 
 Thay `mockReply()` bằng lời gọi backend (giữ API key phía server, không để ở
-frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 13 trạng thái
-trên; giao diện và cơ chế idle không cần sửa.
+frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 13 trạng thái;
+giao diện, rig và cơ chế idle không cần sửa.

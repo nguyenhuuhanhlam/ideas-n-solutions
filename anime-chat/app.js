@@ -85,22 +85,12 @@ function poke(lookUp) {
   scheduleIdle();
 }
 
-/* Nạp ảnh theo giai đoạn: đầu trang chỉ neutral + blink (~64KB),
-   biểu cảm idle nạp sau 1,2s, còn lại sau 3,5s hoặc khi cần ngay. */
-function ensureImage(emotion) {
-  const img = document.querySelector(`.character[data-emotion="${emotion}"]`);
-  if (img && img.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; }
-}
-function preloadEmotions(list) { list.forEach(ensureImage); }
-setTimeout(() => preloadEmotions(["thinking", "reading", "skeptical", "waiting", "hair"]), 1200);
-setTimeout(() => preloadEmotions(["happy", "shy", "surprised", "sad", "pout", "love", "sleepy"]), 3500);
+/* Mini-rig: một nhân vật tách part, cảm xúc là parameter nội suy. */
+MiuRig.mount(document.getElementById("rigStage"), "assets/rig/");
 
 function setEmotion(emotion) {
-  ensureImage(emotion);
   currentEmotion = emotion;
-  document.querySelectorAll(".character[data-emotion]").forEach((img) => {
-    img.classList.toggle("is-active", img.dataset.emotion === emotion);
-  });
+  MiuRig.setEmotion(emotion);
   document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.setEmotion === emotion);
   });
@@ -254,41 +244,18 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 function greet() {
-  addMessage("Chào bạn, mình là Miu nè! Mình có 13 biểu cảm, biết chớp mắt, và sẽ đổi theo nội dung bạn nhắn. Nếu bạn để mình chờ lâu, mình sẽ tự suy nghĩ, mở sách đọc, vuốt tóc rồi chờ đợi đó — thử để yên khoảng 15 giây xem sao nhé.", "miu");
+  addMessage("Chào bạn, mình là Miu nè! Mình có 13 biểu cảm, biết chớp mắt, nhìn theo chuột, và sẽ đổi theo nội dung bạn nhắn. Nếu bạn để mình chờ lâu, mình sẽ tự suy nghĩ, mở sách đọc, vuốt tóc rồi chờ đợi đó — thử để yên khoảng 15 giây xem sao nhé.", "miu");
 }
 
-/* Chớp mắt ngẫu nhiên 2,4–5 giây/lần, thỉnh thoảng chớp đôi.
-   Bỏ qua khi mắt đã nhắm sẵn (vui, buồn ngủ). */
-const blinkLayer = document.getElementById("blinkLayer");
-const NO_BLINK = new Set(["happy", "sleepy"]);
-function blinkOnce() {
-  if (!NO_BLINK.has(currentEmotion)) {
-    blinkLayer.classList.add("is-blinking");
-    setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
-    if (Math.random() < 0.18) {
-      setTimeout(() => {
-        blinkLayer.classList.add("is-blinking");
-        setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
-      }, 280);
-    }
-  }
-  setTimeout(blinkOnce, 2400 + Math.random() * 2600);
-}
-setTimeout(blinkOnce, 1800);
-
-/* Parallax rất nhẹ theo chuột (6px), không chạy trên cảm ứng. */
+/* Mắt Miu nhìn theo chuột; rời sân khấu thì nhìn thẳng lại. */
 if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  const wrap = document.getElementById("characterWrap");
-  let raf = null;
-  document.querySelector(".stage").addEventListener("pointermove", (e) => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = null;
-      const r = wrap.getBoundingClientRect();
-      wrap.style.setProperty("--px", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
-      wrap.style.setProperty("--py", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
-    });
+  const stage = document.querySelector(".stage");
+  stage.addEventListener("pointermove", (e) => {
+    const r = stage.getBoundingClientRect();
+    MiuRig.setGaze(((e.clientX - r.left) / r.width) * 2 - 1,
+                   ((e.clientY - r.top) / r.height) * 2 - 1);
   });
+  stage.addEventListener("pointerleave", () => MiuRig.setGaze(null));
 }
 
 greet();
