@@ -9,6 +9,7 @@ const EMOTION_LABELS = {
   thinking: "Suy nghĩ", reading: "Đọc sách", skeptical: "Hoài nghi",
   waiting: "Chờ đợi", sad: "Buồn", pout: "Không hài lòng",
   love: "Ấm áp", sleepy: "Mệt", hair: "Vuốt tóc",
+  tongue: "Thè lưỡi trêu", wink: "Nháy mắt", smirk: "Cười mỉm", laugh: "Cười tươi",
 };
 
 /* Idle: lâu không tương tác, Miu chuyển trạng thái trung gian điềm tĩnh.
@@ -93,12 +94,20 @@ function mockReply(raw) {
     return { emotion: "pout", text: "Nghe vậy mình cũng hơi chạnh lòng. Nếu mình làm gì chưa phải, bạn cứ nói thẳng để mình sửa." };
   if (has("xinh", "de thuong", "dang yeu", "cute", "thich miu"))
     return { emotion: "shy", text: "Cảm ơn bạn. Được khen như vậy, mình cũng thấy vui cả buổi." };
-  if (has("tin vui", "vui", "haha", "cuoi", "thanh cong", "duoc roi", "tuyet"))
+  if (has("tin vui", "vui", "cuoi", "thanh cong", "duoc roi", "tuyet"))
     return { emotion: "happy", text: "Nghe bạn vui là mình yên tâm rồi. Kể mình nghe thêm đi, chuyện gì khiến bạn phấn khởi vậy?" };
   if (has("that sao", "ngac nhien", "wow", "khong the tin", "bat ngo", "sao co the"))
     return { emotion: "surprised", text: "Thật sao? Mình không ngờ tới luôn. Rồi sau đó thế nào?" };
   if (has("yeu miu", "thuong miu", "me miu", "om miu"))
     return { emotion: "love", text: "Bạn nói vậy làm mình ấm lòng. Mình cũng quý những lúc được trò chuyện với bạn như thế này." };
+  if (has("the luoi", "treu miu", "treu nhau"))
+    return { emotion: "tongue", text: "Thôi, mình trêu lại bạn một chút cho huề nhé." };
+  if (has("nhay mat", "wink"))
+    return { emotion: "wink", text: "Chuyện này chỉ hai đứa mình biết thôi đấy." };
+  if (has("bi mat", "bat mi", "tiet lo"))
+    return { emotion: "smirk", text: "Mình biết một điều thú vị, nhưng chưa nói đâu. Bạn đoán thử xem?" };
+  if (has("haha", "buon cuoi", "hai huoc", "cay cuoi"))
+    return { emotion: "laugh", text: "Bạn làm mình cười thật rồi đấy. Kể tiếp đi, mình đang nghe." };
   if (has("gian", "treu", "doi miu"))
     return { emotion: "pout", text: "Bạn lại trêu mình rồi. Thôi được, lần này mình bỏ qua." };
   if (has("buon ngu", "met qua", "oai", "thuc khuya"))

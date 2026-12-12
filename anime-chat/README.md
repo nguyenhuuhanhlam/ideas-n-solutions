@@ -6,14 +6,17 @@ Prototype giao diện app chat với nhân vật nữ anime **Miu** (22 tuổi, 
 
 Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 
-## Biểu cảm (13, phong cách trưởng thành, tiết chế)
+## Biểu cảm (17, trưởng thành, thêm chút tinh nghịch)
 
 - Gốc: `neutral` bình thường, `happy` vui, `shy` ngại ngùng, `surprised` ngạc nhiên
 - Thêm: `thinking` suy nghĩ, `reading` đọc sách, `skeptical` hoài nghi,
   `waiting` chờ đợi, `sad` buồn, `pout` không hài lòng, `love` ấm áp,
   `sleepy` mệt, `hair` vuốt tóc
+- Tinh nghịch: `tongue` thè lưỡi trêu, `wink` nháy mắt, `smirk` cười mỉm,
+  `laugh` cười tươi
 - Ảnh `assets/miu-<emotion>.webp` (640px). Sheet gốc ở `../anime-chat-source/`
-  (`expression-sheet-1.webp`, `emotions-mature-sheet.webp`) — không deploy.
+  (`expression-sheet-1.webp`, `emotions-mature-sheet.webp`,
+  `emotions-playful-sheet.webp`) — không deploy.
 
 ## Idle
 
@@ -34,5 +37,5 @@ python3 -m http.server 8000
 ## Bước tiếp theo (nối API thật)
 
 Thay `mockReply()` bằng lời gọi backend (giữ API key phía server, không để ở
-frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 13 trạng thái
+frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 17 trạng thái
 trên; giao diện không cần sửa.
