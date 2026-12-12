@@ -9,31 +9,7 @@ const EMOTION_LABELS = {
   happy: "Vui",
   shy: "Ngại ngùng",
   surprised: "Ngạc nhiên",
-  thinking: "Suy nghĩ",
-  reading: "Đọc sách",
-  skeptical: "Hoài nghi",
-  waiting: "Chờ đợi",
-  sad: "Buồn",
-  pout: "Dỗi",
-  love: "Thích",
-  sleepy: "Buồn ngủ",
-  hair: "Vuốt tóc",
 };
-
-/* Idle: lâu không có tương tác, Miu tự chuyển biểu cảm trung gian.
-   Chỉnh nhanh khi demo bằng ?idle=3 (giây) trên URL. */
-const IDLE_DELAY = Math.max(2, Number(new URLSearchParams(location.search).get("idle")) || 15) * 1000;
-const IDLE_STEP = 9000;
-const IDLE_SEQUENCE = [
-  { emotion: "thinking", thought: "Hmm, bạn đang nghĩ gì vậy ta..." },
-  { emotion: "reading", thought: "Trong lúc chờ, mình đọc sách một chút nha." },
-  { emotion: "skeptical", thought: "Ủa, bạn đâu mất rồi? Hay đang trêu mình..." },
-  { emotion: "waiting", thought: "Mình vẫn chờ nè, không vội đâu." },
-  { emotion: "hair", thought: "Vuốt tóc gọn lại một chút..." },
-  { emotion: "reading", thought: "Chương này hay ghê, đọc tiếp thôi." },
-  { emotion: "sleepy", thought: "Hơi buồn ngủ rồi... bạn quay lại sớm nha." },
-  { emotion: "thinking", thought: "Chắc bạn đang bận. Mình ngồi đây đợi vậy." },
-];
 
 const messagesEl = document.getElementById("messages");
 const form = document.getElementById("composer");
@@ -41,56 +17,14 @@ const input = document.getElementById("input");
 const sendBtn = document.getElementById("sendBtn");
 const emotionPill = document.getElementById("emotionPill");
 const chatStatus = document.getElementById("chatStatus");
-const thoughtEl = document.getElementById("thought");
 
 let busy = false;
 let fallbackIndex = 0;
-let idleTimer = null;
-let idleInterval = null;
-let idleIndex = 0;
-let idleActive = false;
-let currentEmotion = "neutral";
-
-function idleStep() {
-  const step = IDLE_SEQUENCE[idleIndex++ % IDLE_SEQUENCE.length];
-  setEmotion(step.emotion);
-  thoughtEl.textContent = step.thought;
-  thoughtEl.hidden = false;
-  chatStatus.textContent = "Miu đang chờ bạn...";
-}
-
-function startIdle() {
-  if (busy) { scheduleIdle(); return; }
-  idleActive = true;
-  idleStep();
-  idleInterval = setInterval(idleStep, IDLE_STEP);
-}
-
-function scheduleIdle() {
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(startIdle, IDLE_DELAY);
-}
-
-/* Có tương tác mới: thoát idle, hẹn lại từ đầu. */
-function poke(lookUp) {
-  clearTimeout(idleTimer);
-  clearInterval(idleInterval);
-  if (idleActive) {
-    idleActive = false;
-    idleIndex = 0;
-    thoughtEl.hidden = true;
-    if (lookUp) setEmotion("neutral");
-    chatStatus.textContent = "Prototype · câu trả lời mẫu, chưa nối API";
-  }
-  scheduleIdle();
-}
-
-/* Mini-rig: một nhân vật tách part, cảm xúc là parameter nội suy. */
-MiuRig.mount(document.getElementById("rigStage"), "assets/rig/");
 
 function setEmotion(emotion) {
-  currentEmotion = emotion;
-  MiuRig.setEmotion(emotion);
+  document.querySelectorAll(".character").forEach((img) => {
+    img.classList.toggle("is-active", img.dataset.emotion === emotion);
+  });
   document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.setEmotion === emotion);
   });
@@ -98,7 +32,7 @@ function setEmotion(emotion) {
 }
 
 document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
-  btn.addEventListener("click", () => { poke(false); setEmotion(btn.dataset.setEmotion); });
+  btn.addEventListener("click", () => setEmotion(btn.dataset.setEmotion));
 });
 
 function addMessage(text, who) {
@@ -118,32 +52,14 @@ function mockReply(raw) {
   const t = normalize(raw);
   const has = (...words) => words.some((w) => t.includes(w));
 
-  if (has("khong thich miu", "ghet miu"))
-    return { emotion: "pout", text: "Ơ... bạn nói vậy mình dỗi thật đó. Hứ, mình quay đi đây, trừ khi bạn xin lỗi mình." };
   if (has("xinh", "de thuong", "dang yeu", "cute", "yeu qua", "thich miu"))
     return { emotion: "shy", text: "Ơ... bạn nói vậy làm mình ngại đó. Nhưng mà... cảm ơn bạn nhiều nha, mình vui lắm." };
   if (has("tin vui", "vui", "haha", "cuoi", "thanh cong", "duoc roi", "tuyet"))
     return { emotion: "happy", text: "Thật hả? Nghe bạn vui là mình cũng vui lây luôn! Kể mình nghe kỹ hơn đi, mình đang hóng nè." };
   if (has("that sao", "ngac nhien", "wow", "khong the tin", "bat ngo", "sao co the"))
     return { emotion: "surprised", text: "Ơ thật sao?! Mình không ngờ luôn đó. Rồi sao nữa, bạn kể tiếp đi!" };
-  if (has("yeu miu", "thuong miu", "me miu", "om miu"))
-    return { emotion: "love", text: "Thật không đó... bạn nói vậy tim mình đập nhanh luôn rồi nè. Mình cũng thương bạn nhiều lắm." };
-  if (has("gian", "doi", "treu", "ghet miu", "khong thich miu"))
-    return { emotion: "pout", text: "Hứ, bạn trêu mình hoài. Mình dỗi đó nha... trừ khi bạn kể mình nghe chuyện vui thì mình hết dỗi." };
-  if (has("buon ngu", "ngu", "met qua", "oai"))
-    return { emotion: "sleepy", text: "Ngáp... nghe bạn mệt là mình cũng buồn ngủ theo. Hay mình nghỉ một chút rồi nói tiếp nha?" };
-  if (has("toc", "vuot toc", "no toc"))
-    return { emotion: "hair", text: "Tóc mình hôm nay có gọn không? Mình vừa vuốt lại một chút đó, bạn thấy sao?" };
-  if (has("sach", "doc truyen", "doc sach"))
-    return { emotion: "reading", text: "Mình đang đọc dở một cuốn hay lắm. Bạn có cuốn nào tâm đắc không, giới thiệu mình với?" };
-  if (has("nghi ngo", "khong tin", "that khong", "lua miu"))
-    return { emotion: "skeptical", text: "Hmm... mình hơi hoài nghi đó nha. Bạn nói thật không, hay lại đang trêu mình vậy?" };
-  if (has("suy nghi", "dang nghi", "nghi xem"))
-    return { emotion: "thinking", text: "Để mình nghĩ cùng bạn nè. Chuyện này nhìn từ góc khác một chút, biết đâu lại rõ ra đó." };
-  if (has("cho miu", "doi miu", "cho chut", "doi chut"))
-    return { emotion: "waiting", text: "Ừm, mình chờ được mà. Bạn cứ từ từ, mình ngồi đây đợi bạn nè." };
-  if (has("buon", "chan", "stress", "ap luc", "khoc", "met"))
-    return { emotion: "sad", text: "Mình nghe nè. Hôm nay chắc bạn mệt nhiều rồi... cứ kể từ từ thôi, mình ở đây nghe hết, không vội đâu." };
+  if (has("buon", "met", "chan", "stress", "ap luc", "khoc"))
+    return { emotion: "neutral", text: "Mình nghe nè. Hôm nay chắc bạn mệt nhiều rồi... cứ kể từ từ thôi, mình ở đây nghe hết, không vội đâu." };
   if (has("chao", "hello", "hi miu", "alo"))
     return { emotion: "happy", text: "Chào bạn! Mình là Miu nè. Hôm nay của bạn thế nào, có chuyện gì muốn kể mình nghe không?" };
   if (has("ten", "la ai", "gioi thieu"))
@@ -171,12 +87,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function miuReply(userText) {
   busy = true;
   sendBtn.disabled = true;
-  clearTimeout(idleTimer);
-  clearInterval(idleInterval);
-  idleActive = false;
-  idleIndex = 0;
-  thoughtEl.hidden = true;
-  setEmotion("thinking");
   chatStatus.textContent = "Miu đang nghĩ...";
 
   const typing = document.createElement("div");
@@ -202,7 +112,6 @@ async function miuReply(userText) {
   busy = false;
   sendBtn.disabled = false;
   input.focus();
-  scheduleIdle();
 }
 
 function send(text) {
@@ -227,7 +136,6 @@ input.addEventListener("keydown", (e) => {
 });
 
 input.addEventListener("input", () => {
-  poke(true);
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 120) + "px";
 });
@@ -244,19 +152,7 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 function greet() {
-  addMessage("Chào bạn, mình là Miu nè! Mình có 13 biểu cảm, biết chớp mắt, nhìn theo chuột, và sẽ đổi theo nội dung bạn nhắn. Nếu bạn để mình chờ lâu, mình sẽ tự suy nghĩ, mở sách đọc, vuốt tóc rồi chờ đợi đó — thử để yên khoảng 15 giây xem sao nhé.", "miu");
-}
-
-/* Mắt Miu nhìn theo chuột; rời sân khấu thì nhìn thẳng lại. */
-if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  const stage = document.querySelector(".stage");
-  stage.addEventListener("pointermove", (e) => {
-    const r = stage.getBoundingClientRect();
-    MiuRig.setGaze(((e.clientX - r.left) / r.width) * 2 - 1,
-                   ((e.clientY - r.top) / r.height) * 2 - 1);
-  });
-  stage.addEventListener("pointerleave", () => MiuRig.setGaze(null));
+  addMessage("Chào bạn, mình là Miu nè! Đây là bản prototype giao diện — mình đang trả lời bằng câu mẫu và đổi biểu cảm theo nội dung bạn nhắn. Bạn thử khen mình, kể tin vui, hoặc bấm các nút biểu cảm ở bên kia xem sao nhé.", "miu");
 }
 
 greet();
-scheduleIdle();

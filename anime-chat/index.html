@@ -7,7 +7,7 @@
   <title>Miu — Anime Chat Prototype</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -24,8 +24,10 @@
 
       <div class="character-wrap" id="characterWrap">
         <div class="halo"></div>
-        <div id="rigStage" class="rig-stage"></div>
-        <div class="thought" id="thought" hidden></div>
+        <img class="character is-active" data-emotion="neutral" src="assets/miu-neutral.webp" alt="Miu mỉm cười nhẹ">
+        <img class="character" data-emotion="happy" src="assets/miu-happy.webp" alt="Miu cười vui">
+        <img class="character" data-emotion="shy" src="assets/miu-shy.webp" alt="Miu ngại ngùng, đỏ mặt">
+        <img class="character" data-emotion="surprised" src="assets/miu-surprised.webp" alt="Miu ngạc nhiên">
         <div class="emotion-pill" id="emotionPill">Bình thường</div>
       </div>
 
@@ -35,15 +37,6 @@
         <button type="button" data-set-emotion="happy">Vui</button>
         <button type="button" data-set-emotion="shy">Ngại</button>
         <button type="button" data-set-emotion="surprised">Ngạc nhiên</button>
-        <button type="button" data-set-emotion="thinking">Suy nghĩ</button>
-        <button type="button" data-set-emotion="reading">Đọc sách</button>
-        <button type="button" data-set-emotion="skeptical">Hoài nghi</button>
-        <button type="button" data-set-emotion="waiting">Chờ đợi</button>
-        <button type="button" data-set-emotion="sad">Buồn</button>
-        <button type="button" data-set-emotion="pout">Dỗi</button>
-        <button type="button" data-set-emotion="love">Thích</button>
-        <button type="button" data-set-emotion="sleepy">Buồn ngủ</button>
-        <button type="button" data-set-emotion="hair">Vuốt tóc</button>
       </div>
     </section>
 
@@ -76,7 +69,6 @@
       <p class="hint">Enter để gửi · Shift + Enter xuống dòng</p>
     </section>
   </main>
-  <script src="miu-rig.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
