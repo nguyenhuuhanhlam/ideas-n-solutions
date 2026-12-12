@@ -19,6 +19,7 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 | GIS TT16 Node Model — mô hình node cấu trúc hồ sơ và CSDL GIS quy hoạch theo Phụ lục II, TT 16/2025/TT-BXD, đủ 29 nhóm và 149 lớp thực tế | `gis-tt16-node-model/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/gis-tt16-node-model/ |
 | Mientay Website — demo tái thiết kế mientay.com.vn theo bố cục kienviet.net, đủ 34 dự án thật | `mientay-demo/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/mientay-demo/ |
 | Hairline UI — kit giao diện hairline grid dùng lại: chỉ line 1px, không card/shadow/bo góc | `hairline-ui/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/hairline-ui/demo.html |
+| Miu — Anime Chat — prototype chat với nhân vật nữ anime, 4 biểu cảm đổi theo nội dung, trả lời mẫu chưa nối API | `anime-chat/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/ |
 
 ## App desktop (không deploy lên Pages)
 

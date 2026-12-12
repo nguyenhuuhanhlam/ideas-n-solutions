@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff3ec">
+  <title>Miu — Anime Chat Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <section class="stage" aria-label="Nhân vật Miu">
+      <div class="stage-top">
+        <div>
+          <p class="eyebrow">ANIME CHAT · PROTOTYPE</p>
+          <h1>Miu</h1>
+          <p class="tagline">Ấm áp, tinh nghịch, thích nghe bạn kể chuyện.</p>
+        </div>
+        <span class="status"><span class="dot"></span> Đang ở đây</span>
+      </div>
+
+      <div class="character-wrap" id="characterWrap">
+        <div class="halo"></div>
+        <img class="character is-active" data-emotion="neutral" src="assets/miu-neutral.webp" alt="Miu mỉm cười nhẹ">
+        <img class="character" data-emotion="happy" src="assets/miu-happy.webp" alt="Miu cười vui">
+        <img class="character" data-emotion="shy" src="assets/miu-shy.webp" alt="Miu ngại ngùng, đỏ mặt">
+        <img class="character" data-emotion="surprised" src="assets/miu-surprised.webp" alt="Miu ngạc nhiên">
+        <div class="emotion-pill" id="emotionPill">Bình thường</div>
+      </div>
+
+      <div class="expression-bar" aria-label="Thử biểu cảm">
+        <span>Thử biểu cảm</span>
+        <button type="button" data-set-emotion="neutral" class="is-active">Bình thường</button>
+        <button type="button" data-set-emotion="happy">Vui</button>
+        <button type="button" data-set-emotion="shy">Ngại</button>
+        <button type="button" data-set-emotion="surprised">Ngạc nhiên</button>
+      </div>
+    </section>
+
+    <section class="chat" aria-label="Trò chuyện với Miu">
+      <header class="chat-head">
+        <img src="assets/miu-neutral.webp" alt="" class="avatar">
+        <div>
+          <strong>Miu</strong>
+          <span id="chatStatus">Prototype · câu trả lời mẫu, chưa nối API</span>
+        </div>
+        <button type="button" id="clearBtn" class="ghost-btn">Xóa chat</button>
+      </header>
+
+      <div class="messages" id="messages" aria-live="polite"></div>
+
+      <div class="chips" id="chips">
+        <button type="button">Chào Miu!</button>
+        <button type="button">Hôm nay mình có tin vui nè</button>
+        <button type="button">Miu xinh quá</button>
+        <button type="button">Thật sao? Kể mình nghe đi</button>
+      </div>
+
+      <form class="composer" id="composer">
+        <label class="sr-only" for="input">Nhắn cho Miu</label>
+        <textarea id="input" rows="1" maxlength="500" placeholder="Nhắn cho Miu..." autocomplete="off"></textarea>
+        <button type="submit" id="sendBtn" aria-label="Gửi tin nhắn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.4 19.6 21 12 4.4 4.4l-.01 6.1L15 12 4.39 13.5z"/></svg>
+        </button>
+      </form>
+      <p class="hint">Enter để gửi · Shift + Enter xuống dòng</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
