@@ -8,10 +8,9 @@
 /* bbox [x, y] của từng part trong hệ tọa độ ảnh gốc 640x640 */
 const MIU_PARTS = {
   bodyBase: [38, 347], headBase: [75, 36],
-  eyeWhiteL: [209, 222], eyeWhiteR: [322, 222],
-  irisL: [229, 226], irisR: [342, 226],
-  browL: [225, 201], browR: [329, 201],
-  mouth: [283, 318], lockL: [150, 285], lockR: [406, 285],
+  eyeWhiteL: [213, 232], eyeWhiteR: [326, 232],
+  irisL: [231, 228], irisR: [344, 228],
+  lockL: [150, 285], lockR: [406, 285],
 };
 const EYE_L = [254, 252], EYE_R = [367, 252], MOUTH_C = [313, 330];
 
@@ -119,19 +118,32 @@ const MiuRig = (() => {
       part(iris, cx, cy, gx, gy, 0, 1, 1);
       ctx.restore();
     }
-    part("browL", 252, 218, 0, cur.browY, -cur.browAngle, 1, 1);
-    part("browR", 366, 218, 0, cur.browY, cur.browAngle, 1, 1);
-
-    /* miệng: part gốc cong/xoay theo mouthForm + khoang miệng khi mở */
-    if (cur.mouthOpen > .03) {
+    /* mày + mũi + miệng vẽ nét trực tiếp: sạch, biến dạng theo parameter */
+    ctx.save();
+    ctx.strokeStyle = "#4a3428"; ctx.lineWidth = 4.6; ctx.lineCap = "round";
+    for (const [cx, dir] of [[254, -1], [367, 1]]) {
       ctx.save();
+      ctx.translate(cx, 219 + cur.browY);
+      ctx.rotate(dir * cur.browAngle * Math.PI / 180);
+      ctx.beginPath();
+      ctx.moveTo(-27, 3); ctx.quadraticCurveTo(0, -7, 27, 1);
+      ctx.stroke(); ctx.restore();
+    }
+    ctx.strokeStyle = "rgba(205,140,105,.85)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(312, 292); ctx.quadraticCurveTo(317, 304, 311, 309); ctx.stroke();
+    const f = cur.mouthForm, mw = 19 + Math.abs(f) * 7, my = 331 + cur.mouthOpen * 4;
+    if (cur.mouthOpen > .03) {
       ctx.fillStyle = "#8c3b34";
       ctx.beginPath();
-      ctx.ellipse(MOUTH_C[0], MOUTH_C[1] + 3, 9, cur.mouthOpen * 12, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.restore();
+      ctx.ellipse(MOUTH_C[0], my + 3, 8.5, cur.mouthOpen * 11, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
-    part("mouth", MOUTH_C[0], MOUTH_C[1], 0, cur.mouthOpen * 5,
-      (cur.mouthForm - .35) * -4, 1 + cur.mouthForm * .12, 1 - cur.mouthOpen * .4);
+    ctx.strokeStyle = "#b45a4a"; ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(MOUTH_C[0] - mw, my - f * 4);
+    ctx.quadraticCurveTo(MOUTH_C[0], my + f * 19, MOUTH_C[0] + mw, my - f * 4);
+    ctx.stroke();
+    ctx.restore();
     ctx.restore();
 
     /* tóc mai: lò xo theo nghiêng đầu */

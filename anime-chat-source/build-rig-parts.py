@@ -19,33 +19,37 @@ def save_part(name, mask, rgb=None, clip_char=False):
     print(name,bbox)
     return bbox
 
-# --- base: xóa ngũ quan bằng da mịn (nội suy màu da quanh vùng) ---
-mask=np.zeros((H,W),np.uint8)
-mm=Image.new('L',(W,H),0); d=ImageDraw.Draw(mm)
-for box in [(238,206,294,234),(336,206,394,234),      # mày
-            (228,238,294,286),(336,238,404,286),      # mắt
-            (284,318,348,346)]:                       # miệng
-    d.rounded_rectangle(box,radius=16,fill=255)
-mask=np.asarray(mm.filter(ImageFilter.GaussianBlur(2)))>40
-base=arr.copy()
-# da mặt mịn: gradient dọc lấy mẫu cột giữa trán/cằm
-stops=[(150,np.array([254,228,208],np.float32)),(230,np.array([254,224,203],np.float32)),(300,np.array([253,219,197],np.float32)),(360,np.array([252,216,193],np.float32)),(395,np.array([250,214,194],np.float32))]
-ys,xs=np.where(mask)
-for y,x in zip(ys,xs):
-    for (y0,c0),(y1,c1) in zip(stops,stops[1:]):
-        if y0<=y<=y1:
-            t=(y-y0)/(y1-y0); col=c0*(1-t)+c1*t; break
-    else: col=stops[-1][1]
-    shade=1-abs(x-320)/900
-    base[y,x]=col*shade
-blurred=np.asarray(im.filter(ImageFilter.GaussianBlur(26))).astype(np.float32)
-base=base
-base_img=Image.fromarray(base.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
-# chỉ lấy vùng mask đã feather, ngoài giữ gốc
-msoft=np.clip(np.asarray(mm.filter(ImageFilter.GaussianBlur(8))).astype(np.float32)/255*1.7,0,1)
-blended=(np.asarray(base_img).astype(np.float32)*msoft[...,None]+arr*(1-msoft[...,None]))
-base_final=Image.fromarray(blended.astype(np.uint8))
-base_final.save('/tmp/rig-base-check.png')
+# --- base: mặt trống lấy da từ blank-face.webp (AI xóa ngũ quan),
+#     ghép vào toàn bộ vùng mặt trong để không còn mắt/mày/miệng cũ ---
+blank=Image.open(pathlib.Path.home()/'workspace/ideas-n-solutions/anime-chat-source/blank-face.webp').convert('RGB')
+skin=blank.crop((600,360,1020,920)).resize((230,270),Image.LANCZOS)
+skin=np.asarray(skin.filter(ImageFilter.GaussianBlur(2))).astype(np.float32)
+face_poly=[(258,166),(382,166),(410,234),(400,318),(352,376),(314,390),(276,374),(236,314),(226,234)]
+mm=Image.new('L',(W,H),0); d=ImageDraw.Draw(mm); d.polygon(face_poly,fill=255)
+msoft=np.clip(np.asarray(mm.filter(ImageFilter.GaussianBlur(7))).astype(np.float32)/255*1.5,0,1)
+canvas=np.zeros((H,W,3),np.float32); canvas[138:408,205:435]=skin
+blended=canvas*msoft[...,None]+arr*(1-msoft[...,None])
+
+# xóa tóc mai khỏi base (part lock là bản duy nhất, tránh chồng khi đung đưa)
+def inpaint(img_arr, mask_img):
+    m=np.asarray(mask_img)>40
+    out=img_arr.copy()
+    small=Image.fromarray(out.astype(np.uint8)).resize((160,160),Image.BILINEAR)
+    small=np.asarray(small).astype(np.float32)
+    msmall=np.asarray(Image.fromarray((m*255).astype(np.uint8)).resize((160,160),Image.BILINEAR))>40
+    for _ in range(400):
+        avg=(np.roll(small,1,0)+np.roll(small,-1,0)+np.roll(small,1,1)+np.roll(small,-1,1))/4
+        small[msmall]=avg[msmall]
+    filled=np.asarray(Image.fromarray(small.astype(np.uint8)).resize((W,H),Image.BILINEAR)).astype(np.float32)
+    soft=np.clip(np.asarray(mask_img.filter(ImageFilter.GaussianBlur(5))).astype(np.float32)/255*1.6,0,1)
+    return filled*soft[...,None]+out*(1-soft[...,None])
+
+lockL_poly=[(168,300),(222,292),(226,430),(210,560),(188,620),(158,596),(176,500),(158,410)]
+lockR_poly=[(472,300),(418,292),(414,430),(430,560),(452,620),(482,596),(464,500),(482,410)]
+for poly in (lockL_poly,lockR_poly):
+    lm=Image.new('L',(W,H),0); ImageDraw.Draw(lm).polygon(poly,fill=255)
+    blended=inpaint(blended,lm)
+Image.fromarray(blended.astype(np.uint8)).save('/tmp/rig-base-check.png')
 
 # alpha nhân vật: flood fill nền từ biên
 from collections import deque
@@ -77,33 +81,19 @@ for name,(y0,y1) in {'headBase':(0,438),'bodyBase':(372,640)}.items():
 eyes={'L':(254,252),'R':(367,252)}
 for side,(cx,cy) in eyes.items():
     # eye white part
-    white=arr.copy()
-    mm=Image.new('L',(W,H),0); d=ImageDraw.Draw(mm)
-    d.ellipse([cx-20,cy-21,cx+20,cy+21],fill=255)
-    m=np.asarray(mm)>40
-    white[m]=[252,244,238]
-    almond=feather_mask(lambda d,cx=cx,cy=cy: d.ellipse([cx-40,cy-25,cx+40,cy+25],fill=255),2)
+    white=np.full_like(arr,[255,243,232])
+    darkm=np.clip(((255-arr.mean(2))-80)*3,0,255)/255
+    darkm[:cy-13,:]=0
+    white=arr*darkm[...,None]+white*(1-darkm[...,None])
+    almond=feather_mask(lambda d,cx=cx,cy=cy: d.polygon([(cx-36,cy+3),(cx-19,cy-14),(cx+17,cy-15),(cx+36,cy-3),(cx+19,cy+14),(cx-17,cy+15)],fill=255),2.5)
     rgba=np.dstack([white,np.asarray(almond)]).astype(np.uint8)
     img=Image.fromarray(rgba,'RGBA'); bbox=img.getchannel('A').getbbox()
     img.crop(bbox).save(out/f'eyeWhite{side}.webp',quality=95,method=6); print('eyeWhite'+side,bbox)
-    iris_mask=feather_mask(lambda d,cx=cx,cy=cy: d.ellipse([cx-21,cy-22,cx+21,cy+22],fill=255),1.5)
+    iris_mask=feather_mask(lambda d,cx=cx,cy=cy: d.ellipse([cx-19,cy-20,cx+19,cy+20],fill=255),1.5)
     save_part(f'iris{side}',iris_mask)
 
-# --- mày + miệng: alpha theo độ đậm ---
-dark=(255-arr.mean(2))
-for side,box in {'L':(228,204,294,234),'R':(332,204,400,234)}.items():
-    a=np.zeros((H,W),np.float32)
-    x0,y0,x1,y1=box
-    a[y0:y1,x0:x1]=np.clip((dark[y0:y1,x0:x1]-95)*3.4,0,255)
-    save_part(f'brow{side}',Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)),rgb=np.full_like(arr,[74,52,40]))
-a=np.zeros((H,W),np.float32)
-sub=arr[318:344,282:346]
-redness=sub[:,:,0]-sub[:,:,2]
-a[318:344,282:346]=np.clip((redness-36)*5,0,255)
-save_part('mouth',Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)))
-
 # --- tóc mai: polygon hai lọn trước vai ---
-lockL=[(168,300),(222,292),(226,430),(210,560),(188,620),(158,596),(176,500),(158,410)]
-lockR=[(472,300),(418,292),(414,430),(430,560),(452,620),(482,596),(464,500),(482,410)]
+lockL=lockL_poly
+lockR=lockR_poly
 save_part('lockL',feather_mask(lambda d: d.polygon(lockL,fill=255),3),clip_char=True)
 save_part('lockR',feather_mask(lambda d: d.polygon(lockR,fill=255),3),clip_char=True)

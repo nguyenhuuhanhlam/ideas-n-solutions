@@ -11,9 +11,12 @@ Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 Một nhân vật duy nhất tách part từ cùng một ảnh gốc, cảm xúc là parameter
 nội suy liên tục trên Canvas (`miu-rig.js`, không thư viện, không license):
 
-- Part trong `assets/rig/`: thân, đầu (mặt trống), mắt (lòng trắng + tròng
-  riêng từng bên), mày, miệng, tóc mai hai bên — cùng hệ tọa độ 640×640,
-  sinh bằng `../anime-chat-source/build-rig-parts.py`.
+- Part trong `assets/rig/`: thân, đầu (mặt trống lấy da từ
+  `../anime-chat-source/blank-face.webp`, tóc mai đã xóa khỏi base để không
+  chồng hình), mắt (lòng trắng sạch + tròng riêng từng bên), tóc mai hai
+  bên — cùng hệ tọa độ 640×640, sinh bằng
+  `../anime-chat-source/build-rig-parts.py`. Mày/mũi/miệng vẽ nét trực tiếp
+  trên Canvas theo parameter.
 - Parameter: `eyeOpen, gazeX/Y, browY, browAngle, mouthForm, mouthOpen,
   cheek, headTilt, headY, hairPose, bookPose`. 13 preset cảm xúc nội suy
   mượt về đích; chớp mắt là mi thật khép (scaleY), tròng mắt nhìn theo
