@@ -89,6 +89,12 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   color: var(--pink-dark); background: rgba(255,255,255,.88); border: 1px solid var(--line);
   backdrop-filter: blur(6px);
 }
+.thought {
+  position: absolute; z-index: 3; left: 10px; top: 14px; max-width: 240px;
+  padding: 10px 14px; border-radius: 16px; font-size: 13px; line-height: 1.45;
+  color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--line);
+  box-shadow: 0 10px 26px rgba(146,83,70,.14);
+}
 .expression-bar {
   position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted);
@@ -165,7 +171,13 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   h1 { font-size: 36px; }
   .tagline { display: none; }
   .character-wrap { min-height: 0; height: 30dvh; flex: none; }
-  .expression-bar { padding-top: 10px; }
+  .thought {
+  position: absolute; z-index: 3; left: 10px; top: 14px; max-width: 240px;
+  padding: 10px 14px; border-radius: 16px; font-size: 13px; line-height: 1.45;
+  color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--line);
+  box-shadow: 0 10px 26px rgba(146,83,70,.14);
+}
+.expression-bar { padding-top: 10px; }
   .expression-bar span { display: none; }
   .chat { border: 0; border-radius: 24px 24px 0 0; box-shadow: 0 -12px 34px rgba(146,83,70,.14); min-height: 0; }
   .messages { min-height: 0; }

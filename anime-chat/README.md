@@ -4,14 +4,23 @@ Prototype giao diện app chat với nhân vật nữ anime **Miu** (22 tuổi, 
 áo len kem, nơ trắng). Chưa nối API: câu trả lời là mẫu theo từ khóa trong
 `app.js` (`mockReply`), kèm đổi biểu cảm nhân vật.
 
-## Biểu cảm
+Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 
-4 trạng thái, cắt từ 1 expression sheet để giữ cùng khuôn mặt/trang phục:
+## Biểu cảm (13, phong cách trưởng thành, tiết chế)
 
-- `assets/miu-neutral.webp` — bình thường
-- `assets/miu-happy.webp` — vui
-- `assets/miu-shy.webp` — ngại ngùng
-- `assets/miu-surprised.webp` — ngạc nhiên
+- Gốc: `neutral` bình thường, `happy` vui, `shy` ngại ngùng, `surprised` ngạc nhiên
+- Thêm: `thinking` suy nghĩ, `reading` đọc sách, `skeptical` hoài nghi,
+  `waiting` chờ đợi, `sad` buồn, `pout` không hài lòng, `love` ấm áp,
+  `sleepy` mệt, `hair` vuốt tóc
+- Ảnh `assets/miu-<emotion>.webp` (640px). Sheet gốc ở `../anime-chat-source/`
+  (`expression-sheet-1.webp`, `emotions-mature-sheet.webp`) — không deploy.
+
+## Idle
+
+Không tương tác trong **15 giây**, Miu chuyển trạng thái trung gian điềm tĩnh
+(suy nghĩ → đọc sách → chờ đợi → vuốt tóc → đọc sách → mệt), mỗi trạng thái
+9 giây, kèm bong bóng suy nghĩ. Gõ phím/gửi tin/bấm biểu cảm thì thoát idle.
+Demo nhanh: thêm `?idle=3` vào URL.
 
 ## Chạy thử
 
@@ -25,5 +34,5 @@ python3 -m http.server 8000
 ## Bước tiếp theo (nối API thật)
 
 Thay `mockReply()` bằng lời gọi backend (giữ API key phía server, không để ở
-frontend). Backend trả `{ text, emotion }` với `emotion` thuộc
-`neutral | happy | shy | surprised`; giao diện không cần sửa.
+frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 13 trạng thái
+trên; giao diện không cần sửa.
