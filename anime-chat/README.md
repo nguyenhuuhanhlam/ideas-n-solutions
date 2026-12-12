@@ -6,14 +6,16 @@ Prototype giao diện app chat với nhân vật nữ anime **Miu** (22 tuổi, 
 
 Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 
-## Biểu cảm (12)
+## Biểu cảm (13) + chuyển động idle
 
 Cắt từ các expression sheet để giữ cùng khuôn mặt/trang phục:
 
 - Cảm xúc: `neutral` bình thường, `happy` vui, `shy` ngại ngùng,
   `surprised` ngạc nhiên, `sad` buồn, `pout` dỗi, `love` thích, `sleepy` buồn ngủ
 - Trung gian (idle): `thinking` suy nghĩ, `reading` đọc sách,
-  `skeptical` hoài nghi, `waiting` chờ đợi
+  `skeptical` hoài nghi, `waiting` chờ đợi, `hair` vuốt tóc
+- Chuyển động: thở/đung đưa nhẹ liên tục (CSS), chớp mắt ngẫu nhiên
+  2,4–5 giây/lần qua lớp `miu-blink.webp` chỉ hiện dải quanh mắt
 
 Ảnh: `assets/miu-<emotion>.webp`.
 
@@ -36,5 +38,5 @@ python3 -m http.server 8000
 ## Bước tiếp theo (nối API thật)
 
 Thay `mockReply()` bằng lời gọi backend (giữ API key phía server, không để ở
-frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 12 trạng thái
+frontend). Backend trả `{ text, emotion }` với `emotion` thuộc 13 trạng thái
 trên; giao diện và cơ chế idle không cần sửa.

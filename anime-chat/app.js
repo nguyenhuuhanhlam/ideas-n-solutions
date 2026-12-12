@@ -17,6 +17,7 @@ const EMOTION_LABELS = {
   pout: "Dỗi",
   love: "Thích",
   sleepy: "Buồn ngủ",
+  hair: "Vuốt tóc",
 };
 
 /* Idle: lâu không có tương tác, Miu tự chuyển biểu cảm trung gian.
@@ -28,6 +29,7 @@ const IDLE_SEQUENCE = [
   { emotion: "reading", thought: "Trong lúc chờ, mình đọc sách một chút nha." },
   { emotion: "skeptical", thought: "Ủa, bạn đâu mất rồi? Hay đang trêu mình..." },
   { emotion: "waiting", thought: "Mình vẫn chờ nè, không vội đâu." },
+  { emotion: "hair", thought: "Vuốt tóc gọn lại một chút..." },
   { emotion: "reading", thought: "Chương này hay ghê, đọc tiếp thôi." },
   { emotion: "sleepy", thought: "Hơi buồn ngủ rồi... bạn quay lại sớm nha." },
   { emotion: "thinking", thought: "Chắc bạn đang bận. Mình ngồi đây đợi vậy." },
@@ -47,6 +49,7 @@ let idleTimer = null;
 let idleInterval = null;
 let idleIndex = 0;
 let idleActive = false;
+let currentEmotion = "neutral";
 
 function idleStep() {
   const step = IDLE_SEQUENCE[idleIndex++ % IDLE_SEQUENCE.length];
@@ -83,7 +86,8 @@ function poke(lookUp) {
 }
 
 function setEmotion(emotion) {
-  document.querySelectorAll(".character").forEach((img) => {
+  currentEmotion = emotion;
+  document.querySelectorAll(".character[data-emotion]").forEach((img) => {
     img.classList.toggle("is-active", img.dataset.emotion === emotion);
   });
   document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
@@ -127,6 +131,8 @@ function mockReply(raw) {
     return { emotion: "pout", text: "Hứ, bạn trêu mình hoài. Mình dỗi đó nha... trừ khi bạn kể mình nghe chuyện vui thì mình hết dỗi." };
   if (has("buon ngu", "ngu", "met qua", "oai"))
     return { emotion: "sleepy", text: "Ngáp... nghe bạn mệt là mình cũng buồn ngủ theo. Hay mình nghỉ một chút rồi nói tiếp nha?" };
+  if (has("toc", "vuot toc", "no toc"))
+    return { emotion: "hair", text: "Tóc mình hôm nay có gọn không? Mình vừa vuốt lại một chút đó, bạn thấy sao?" };
   if (has("sach", "doc truyen", "doc sach"))
     return { emotion: "reading", text: "Mình đang đọc dở một cuốn hay lắm. Bạn có cuốn nào tâm đắc không, giới thiệu mình với?" };
   if (has("nghi ngo", "khong tin", "that khong", "lua miu"))
@@ -237,8 +243,27 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 function greet() {
-  addMessage("Chào bạn, mình là Miu nè! Mình có 12 biểu cảm và sẽ đổi theo nội dung bạn nhắn. Nếu bạn để mình chờ lâu, mình sẽ tự suy nghĩ, mở sách đọc, hoài nghi rồi chờ đợi đó — thử để yên khoảng 15 giây xem sao nhé.", "miu");
+  addMessage("Chào bạn, mình là Miu nè! Mình có 13 biểu cảm, biết chớp mắt, và sẽ đổi theo nội dung bạn nhắn. Nếu bạn để mình chờ lâu, mình sẽ tự suy nghĩ, mở sách đọc, vuốt tóc rồi chờ đợi đó — thử để yên khoảng 15 giây xem sao nhé.", "miu");
 }
+
+/* Chớp mắt ngẫu nhiên 2,4–5 giây/lần, thỉnh thoảng chớp đôi.
+   Bỏ qua khi mắt đã nhắm sẵn (vui, buồn ngủ). */
+const blinkLayer = document.getElementById("blinkLayer");
+const NO_BLINK = new Set(["happy", "sleepy"]);
+function blinkOnce() {
+  if (!NO_BLINK.has(currentEmotion)) {
+    blinkLayer.classList.add("is-blinking");
+    setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
+    if (Math.random() < 0.18) {
+      setTimeout(() => {
+        blinkLayer.classList.add("is-blinking");
+        setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
+      }, 280);
+    }
+  }
+  setTimeout(blinkOnce, 2400 + Math.random() * 2600);
+}
+setTimeout(blinkOnce, 1800);
 
 greet();
 scheduleIdle();

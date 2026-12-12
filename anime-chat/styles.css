@@ -81,8 +81,19 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   border-radius: 24px;
   box-shadow: 0 18px 44px rgba(146, 83, 70, .18);
 }
-.character.is-active { opacity: 1; transform: translateY(0) scale(1); animation: bob 4.5s ease-in-out infinite; }
-@keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+.character { animation: breathe 5s ease-in-out infinite; transform-origin: 50% 100%; }
+.character.is-active { opacity: 1; }
+@keyframes breathe {
+  0%, 100% { transform: translateY(0) rotate(-.35deg) scale(1); }
+  50% { transform: translateY(-6px) rotate(.35deg) scale(1.008); }
+}
+/* Lớp chớp mắt: chỉ hiện dải quanh mắt, mờ dần hai mép để khớp mọi biểu cảm */
+.blink-layer {
+  opacity: 0; transition: opacity .07s linear; box-shadow: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 27%, #000 33%, #000 44%, transparent 49%);
+          mask-image: linear-gradient(180deg, transparent 27%, #000 33%, #000 44%, transparent 49%);
+}
+.blink-layer.is-blinking { opacity: 1; }
 .emotion-pill {
   position: absolute; z-index: 3; right: 6px; bottom: 18px;
   padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
@@ -184,5 +195,5 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
   .composer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .character.is-active, .msg, .msg.typing i { animation: none; }
+  .character, .msg, .msg.typing i { animation: none; }
 }
