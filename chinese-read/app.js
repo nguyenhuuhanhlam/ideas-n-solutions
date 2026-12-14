@@ -2,7 +2,9 @@
 /* ==========================================================================
    ChineseRead (web) — bản chuyển đổi Phase 1 từ app iOS Swift
    (ChineseReadDraft: SwiftUI + AVSpeechSynthesizer + SwiftData).
-   Chỉ dùng Web Speech API với giọng trên máy. Không server, không Edge-TTS.
+   Hai nguồn giọng: Web Speech API (giọng trên máy, mặc định) hoặc
+   Edge-TTS qua relay (sinh MP3, phát bằng thẻ <audio> nên khóa màn
+   hình vẫn đọc tiếp trên iOS — xem relay/README.md).
    Ánh xạ Swift -> web (chi tiết xem README.md):
    - SpeechManager   -> PlayerEngine   (từ vựng: xáo trộn, lặp 1/3/5 lần/từ)
    - DialogueManager -> DialogueEngine (hội thoại: thứ tự, 2 giọng lẻ/chẵn)
@@ -15,8 +17,9 @@ const AV_TO_WEB_RATE = 1.6; // Tốc độ: thang AV 0.3-0.6 -> thang web = AV *
 const DEFAULT_GROUP = "Chưa phân loại";
 const SETTINGS_KEY = "chinese-read.settings.v1";
 const DB_NAME = "chinese-read";
-const DB_VERSION = 1;
+const DB_VERSION = 2; // v2 thêm store "audio" (cache MP3 Edge-TTS)
 const STORE = "lists";
+const AUDIO_STORE = "audio";
 
 /* ---------------- Tiện ích chung ---------------- */
 
@@ -59,6 +62,12 @@ const defaultSettings = {
   voice: null, // { name, lang } — identifier của giọng KHÔNG mang được sang máy khác
   voiceA: null,
   voiceB: null,
+  engine: "device", // "device" = Web Speech | "edge" = Edge-TTS qua relay
+  edgeVoice: "zh-CN-XiaoxiaoNeural",
+  edgeVoiceA: "zh-CN-XiaoxiaoNeural",
+  edgeVoiceB: "zh-CN-YunxiNeural",
+  edgeRelayUrl: "",
+  edgeRelayToken: "",
   tab: "player",
   collapsedGroups: [],
 };
@@ -117,16 +126,19 @@ function openDB() {
         store.createIndex("type", "type", { unique: false });
         store.createIndex("groupName", "groupName", { unique: false });
       }
+      if (!db.objectStoreNames.contains(AUDIO_STORE)) {
+        db.createObjectStore(AUDIO_STORE, { keyPath: "key" });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function dbTx(mode, run) {
+function dbTx(mode, run, storeName = STORE) {
   return openDB().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const store = tx.objectStore(STORE);
+    const tx = db.transaction(storeName, mode);
+    const store = tx.objectStore(storeName);
     let result;
     try { result = run(store); } catch (e) { db.close(); reject(e); return; }
     // Đóng kết nối khi xong: không giữ connection mở (nếu không, một tab
@@ -176,6 +188,30 @@ function findVoice(saved) {
   return zhVoices[0];
 }
 
+/* Giọng Edge-TTS tiếng Trung (zh-CN) — tên kỹ thuật gửi cho relay. */
+const EDGE_VOICES = [
+  ["zh-CN-XiaoxiaoNeural", "Xiaoxiao — nữ, ấm"],
+  ["zh-CN-XiaoyiNeural", "Xiaoyi — nữ, trẻ"],
+  ["zh-CN-XiaohanNeural", "Xiaohan — nữ, dịu"],
+  ["zh-CN-XiaomengNeural", "Xiaomeng — nữ"],
+  ["zh-CN-YunxiNeural", "Yunxi — nam, trẻ"],
+  ["zh-CN-YunjianNeural", "Yunjian — nam, trầm"],
+  ["zh-CN-YunyangNeural", "Yunyang — nam, phát thanh"],
+  ["zh-CN-YunxiaNeural", "Yunxia — nam, thiếu niên"],
+];
+
+function fillEdgeVoiceSelect(selectEl, savedName) {
+  selectEl.innerHTML = "";
+  selectEl.disabled = false;
+  for (const [name, label] of EDGE_VOICES) {
+    const o = document.createElement("option");
+    o.value = name;
+    o.textContent = label;
+    selectEl.appendChild(o);
+  }
+  selectEl.value = EDGE_VOICES.some(([n]) => n === savedName) ? savedName : EDGE_VOICES[0][0];
+}
+
 function fillVoiceSelect(selectEl, saved) {
   selectEl.innerHTML = "";
   if (!zhVoices.length) {
@@ -204,6 +240,13 @@ function voiceFromSelect(selectEl) {
 function loadVoices() {
   const all = speechSynthesis.getVoices();
   zhVoices = all.filter((v) => v.lang && v.lang.toLowerCase().startsWith("zh"));
+  if (settings.engine === "edge") {
+    fillEdgeVoiceSelect($("playerVoice"), settings.edgeVoice);
+    fillEdgeVoiceSelect($("dialogueVoiceA"), settings.edgeVoiceA);
+    fillEdgeVoiceSelect($("dialogueVoiceB"), settings.edgeVoiceB);
+    for (const id of ["playerVoiceNote", "dialogueVoiceNote"]) $(id).hidden = true;
+    return;
+  }
   fillVoiceSelect($("playerVoice"), settings.voice);
   fillVoiceSelect($("dialogueVoiceA"), settings.voiceA);
   fillVoiceSelect($("dialogueVoiceB"), settings.voiceB);
@@ -265,6 +308,8 @@ function applyPinyinVisibility() {
 
 let wakeLock = null;
 async function acquireWakeLock() {
+  // Edge-TTS đọc tiếp khi tắt màn hình nên không cần giữ màn hình sáng.
+  if (settings.engine === "edge") return;
   if (!("wakeLock" in navigator)) return;
   try {
     wakeLock = await navigator.wakeLock.request("screen");
@@ -291,6 +336,19 @@ function clearMediaSession() {
   try { navigator.mediaSession.metadata = null; } catch (e) { /* bỏ qua */ }
 }
 
+/** Nút trên màn hình khóa / tai nghe điều khiển engine đang hoạt động gần nhất. */
+let lastActiveEngine = null;
+function initMediaSessionHandlers() {
+  if (!("mediaSession" in navigator)) return;
+  const engine = () => lastActiveEngine || playerEngine;
+  const set = (action, fn) => {
+    try { navigator.mediaSession.setActionHandler(action, fn); } catch (e) { /* không hỗ trợ: bỏ qua */ }
+  };
+  set("play", () => { if (!engine().isPlaying) engine().start(); });
+  set("pause", () => { if (engine().isPlaying) engine().pause(); });
+  set("nexttrack", () => engine().next());
+}
+
 /* ---------------- Phát một câu (one-shot, dùng cho bấm nghe thử) ---------------- */
 
 function speakOnce(text, voice, avRate, onend) {
@@ -302,6 +360,133 @@ function speakOnce(text, voice, avRate, onend) {
   u.rate = (avRate ?? 0.5) * AV_TO_WEB_RATE;
   if (onend) u.onend = onend;
   speechSynthesis.speak(u);
+}
+
+/* ---------------- Edge-TTS: sinh MP3 qua relay, phát bằng thẻ <audio> ----------------
+ * Một thẻ audio duy nhất dùng lại cho mọi câu: đây là đường iOS cho chạy
+ * tiếp khi khóa màn hình, kèm điều khiển Media Session. Trong khoảng nghỉ
+ * giữa hai câu, thẻ này phát vòng lặp im lặng (keep-alive) để iOS không
+ * treo trang và bộ hẹn giờ nghỉ vẫn chạy. MP3 đã sinh được cache trong
+ * IndexedDB theo giọng + nội dung, đọc lại không cần mạng. */
+
+const edgeAudio = new Audio();
+edgeAudio.preload = "auto";
+edgeAudio.setAttribute("playsinline", "");
+let edgeToken = 0; // tăng mỗi lần dừng/chuyển câu để hủy kết quả tải dở
+let edgeObjectUrl = null;
+let silentLoopUrl = null;
+
+function getSilentLoopUrl() {
+  if (silentLoopUrl) return silentLoopUrl;
+  // WAV im lặng 1 giây, 8kHz, 16-bit mono.
+  const sampleRate = 8000;
+  const buffer = new ArrayBuffer(44 + sampleRate * 2);
+  const dv = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF"); dv.setUint32(4, 36 + sampleRate * 2, true); writeStr(8, "WAVE");
+  writeStr(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true); dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, sampleRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  writeStr(36, "data"); dv.setUint32(40, sampleRate * 2, true);
+  silentLoopUrl = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  return silentLoopUrl;
+}
+
+function startKeepAlive() {
+  if (settings.engine !== "edge") return;
+  edgeAudio.loop = true;
+  edgeAudio.src = getSilentLoopUrl();
+  edgeAudio.playbackRate = 1;
+  edgeAudio.play().catch(() => { /* bị chặn thì thôi, hẹn giờ vẫn cố chạy */ });
+}
+
+function stopEdgeAudio() {
+  edgeToken += 1;
+  edgeAudio.loop = false;
+  edgeAudio.pause();
+  edgeAudio.removeAttribute("src");
+  edgeAudio.load();
+  if (edgeObjectUrl) { URL.revokeObjectURL(edgeObjectUrl); edgeObjectUrl = null; }
+}
+
+const audioCacheKey = (voice, text) => `${voice}|${text}`;
+const inflightAudio = new Map(); // key -> Promise<Blob>, tránh tải trùng khi prefetch
+
+function fetchEdgeAudio(text, voice) {
+  const key = audioCacheKey(voice, text);
+  if (inflightAudio.has(key)) return inflightAudio.get(key);
+  const promise = (async () => {
+    const cached = await dbTx("readonly", (s) => s.get(key), AUDIO_STORE).catch(() => null);
+    if (cached && cached.blob) return cached.blob;
+    const base = (settings.edgeRelayUrl || "").trim().replace(/\/+$/, "");
+    if (!base) throw new Error("chưa nhập địa chỉ relay");
+    const resp = await fetch(base, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(settings.edgeRelayToken ? { Authorization: `Bearer ${settings.edgeRelayToken}` } : {}),
+      },
+      body: JSON.stringify({ text, voice }),
+    });
+    if (!resp.ok) throw new Error(`relay trả HTTP ${resp.status}`);
+    const blob = await resp.blob();
+    if (!blob.size) throw new Error("relay trả file rỗng");
+    dbTx("readwrite", (s) => s.put({ key, blob, createdAt: Date.now() }), AUDIO_STORE).catch(() => {});
+    return blob;
+  })();
+  inflightAudio.set(key, promise);
+  promise.catch(() => {}).finally(() => inflightAudio.delete(key));
+  return promise;
+}
+
+/** Tải trước tiếng cho các mục sắp đọc (không phát), để khóa màn hình
+ *  vẫn có sẵn MP3 và không phải chờ mạng giữa chừng. */
+function prefetchEdgeAudio(items) {
+  if (settings.engine !== "edge") return;
+  for (const { text, voice } of items) {
+    if (text) fetchEdgeAudio(text, voice).catch(() => { /* lỗi thì lúc đọc sẽ thử lại / rơi về giọng máy */ });
+  }
+}
+
+async function speakEdge(text, voice, avRate, onend, onFallback) {
+  const token = ++edgeToken;
+  let blob;
+  try {
+    blob = await fetchEdgeAudio(text, voice);
+  } catch (e) {
+    if (token !== edgeToken) return; // đã bị dừng/chuyển câu trong lúc tải
+    if (onFallback) onFallback(e);
+    speakOnce(text, null, avRate, onend);
+    return;
+  }
+  if (token !== edgeToken) return;
+  if (edgeObjectUrl) URL.revokeObjectURL(edgeObjectUrl);
+  edgeObjectUrl = URL.createObjectURL(blob);
+  edgeAudio.loop = false;
+  edgeAudio.src = edgeObjectUrl;
+  edgeAudio.playbackRate = (avRate ?? 0.5) * AV_TO_WEB_RATE;
+  edgeAudio.onended = () => { if (token === edgeToken && onend) onend(); };
+  edgeAudio.onerror = () => {
+    if (token !== edgeToken) return;
+    if (onFallback) onFallback(new Error("không phát được MP3"));
+    speakOnce(text, null, avRate, onend);
+  };
+  try {
+    await edgeAudio.play();
+  } catch (e) {
+    if (token !== edgeToken) return;
+    if (onFallback) onFallback(e);
+    speakOnce(text, null, avRate, onend);
+  }
+}
+
+/** Đọc một câu theo nguồn giọng đang chọn. selectEl là ô chọn giọng của tab. */
+function speakText(text, selectEl, avRate, onend, onFallback) {
+  if (settings.engine === "edge") {
+    speakEdge(text, selectEl.value, avRate, onend, onFallback);
+  } else {
+    speakOnce(text, voiceFromSelect(selectEl), avRate, onend);
+  }
 }
 
 /* ==========================================================================
@@ -335,6 +520,7 @@ const playerEngine = {
 
   start() {
     if (!this.words.length) { setPlayerStatus("Chưa có từ nào để đọc — nhập từ hoặc import file .txt trước."); return; }
+    lastActiveEngine = this;
     this.isPlaying = true;
     acquireWakeLock();
     if (!this.remainingIndices.length && !this.currentWord) {
@@ -357,6 +543,7 @@ const playerEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     releaseWakeLock();
     updatePlayerUI();
   },
@@ -366,6 +553,7 @@ const playerEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     releaseWakeLock();
     clearMediaSession();
     this.remainingIndices = this.words.length ? shuffle(this.words.map((_, i) => i)) : [];
@@ -380,6 +568,7 @@ const playerEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     this.currentRepeat = 0;
     this.isUtteranceActive = false;
     this.speakNext();
@@ -414,14 +603,13 @@ const playerEngine = {
     this.isUtteranceActive = true;
     const text = this.currentWord;
     setMediaSession(text);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    const voice = voiceFromSelect($("playerVoice"));
-    if (voice) u.voice = voice;
-    u.rate = settings.playerRateAV * AV_TO_WEB_RATE;
-    u.onend = () => this.onUtteranceDone();
-    u.onerror = (e) => this.onUtteranceDone(e);
-    speechSynthesis.speak(u);
+    speakText(text, $("playerVoice"), settings.playerRateAV,
+      () => this.onUtteranceDone(),
+      (e) => setPlayerStatus(`Edge-TTS lỗi (${e.message}) — tạm đọc bằng giọng trên máy.`));
+    // Tải trước 3 từ kế tiếp trong vòng này.
+    prefetchEdgeAudio(this.remainingIndices.slice(-3).map((i) => ({
+      text: this.words[i], voice: $("playerVoice").value,
+    })));
     updatePlayerUI();
   },
 
@@ -432,6 +620,7 @@ const playerEngine = {
     this.isUtteranceActive = false;
     if (!this.isPlaying) return;
     if (event && event.error && (event.error === "canceled" || event.error === "interrupted")) return;
+    startKeepAlive(); // Edge-TTS: giữ trang sống trong lúc nghỉ khi khóa màn hình
     clearTimeout(this.pauseTimer);
     this.pauseTimer = setTimeout(() => {
       this.pauseTimer = null;
@@ -467,8 +656,13 @@ const dialogueEngine = {
     return index % 2 === 0 ? voiceFromSelect($("dialogueVoiceA")) : voiceFromSelect($("dialogueVoiceB"));
   },
 
+  voiceSelectFor(index) {
+    return index % 2 === 0 ? $("dialogueVoiceA") : $("dialogueVoiceB");
+  },
+
   start() {
     if (!this.lines.length) { setDialogueStatus("Chưa có câu nào để đọc — nhập hội thoại hoặc import file .txt trước."); return; }
+    lastActiveEngine = this;
     this.isPlaying = true;
     acquireWakeLock();
     if (this.currentIndex === -1 && this.completedRepeats === 0) {
@@ -486,6 +680,7 @@ const dialogueEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     releaseWakeLock();
     updateDialogueUI();
   },
@@ -495,6 +690,7 @@ const dialogueEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     releaseWakeLock();
     clearMediaSession();
     this.currentIndex = -1;
@@ -509,6 +705,7 @@ const dialogueEngine = {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     speechSynthesis.cancel();
+    stopEdgeAudio();
     this.isUtteranceActive = false;
     this.speakNext();
     updateDialogueUI();
@@ -541,14 +738,13 @@ const dialogueEngine = {
     this.isUtteranceActive = true;
     const text = this.currentLine;
     setMediaSession(text);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "zh-CN";
-    const voice = this.voiceFor(this.currentIndex);
-    if (voice) u.voice = voice;
-    u.rate = settings.dialogueRateAV * AV_TO_WEB_RATE;
-    u.onend = () => this.onUtteranceDone();
-    u.onerror = (e) => this.onUtteranceDone(e);
-    speechSynthesis.speak(u);
+    speakText(text, this.voiceSelectFor(this.currentIndex), settings.dialogueRateAV,
+      () => this.onUtteranceDone(),
+      (e) => setDialogueStatus(`Edge-TTS lỗi (${e.message}) — tạm đọc bằng giọng trên máy.`));
+    // Tải trước 3 câu kế tiếp, đúng giọng lẻ/chẵn của từng câu.
+    prefetchEdgeAudio([1, 2, 3].map((d) => this.currentIndex + d)
+      .filter((i) => i < this.lines.length)
+      .map((i) => ({ text: this.lines[i], voice: this.voiceSelectFor(i).value })));
     updateDialogueUI();
   },
 
@@ -556,6 +752,7 @@ const dialogueEngine = {
     this.isUtteranceActive = false;
     if (!this.isPlaying) return;
     if (event && event.error && (event.error === "canceled" || event.error === "interrupted")) return;
+    startKeepAlive(); // Edge-TTS: giữ trang sống trong lúc nghỉ khi khóa màn hình
     clearTimeout(this.pauseTimer);
     this.pauseTimer = setTimeout(() => {
       this.pauseTimer = null;
@@ -594,7 +791,9 @@ function updatePlayerUI() {
   renderChips($("playerChips"), e.words, (word, chipEl) => {
     if (e.isPlaying) e.pause();
     chipEl.classList.add("speaking");
-    speakOnce(word, voiceFromSelect($("playerVoice")), settings.playerRateAV, () => chipEl.classList.remove("speaking"));
+    speakText(word, $("playerVoice"), settings.playerRateAV,
+      () => chipEl.classList.remove("speaking"),
+      (e) => setPlayerStatus(`Edge-TTS lỗi (${e.message}) — tạm đọc bằng giọng trên máy.`));
   }, e.currentWord);
 }
 
@@ -613,7 +812,9 @@ function updateDialogueUI() {
   renderChips($("dialogueChips"), e.lines, (line, chipEl, index) => {
     if (e.isPlaying) e.pause();
     chipEl.classList.add("speaking");
-    speakOnce(line, dialogueEngine.voiceFor(index), settings.dialogueRateAV, () => chipEl.classList.remove("speaking"));
+    speakText(line, dialogueEngine.voiceSelectFor(index), settings.dialogueRateAV,
+      () => chipEl.classList.remove("speaking"),
+      (e) => setDialogueStatus(`Edge-TTS lỗi (${e.message}) — tạm đọc bằng giọng trên máy.`));
   }, e.currentLine);
 }
 
@@ -1012,8 +1213,12 @@ function init() {
   bindPauseSlider($("playerPause"), $("playerPauseVal"), () => settings.playerPause, (v) => { settings.playerPause = v; });
   bindSegmented($("playerRepeat"), () => settings.playerRepeat, (v) => { settings.playerRepeat = v; });
   $("playerVoice").addEventListener("change", () => {
-    const v = voiceFromSelect($("playerVoice"));
-    settings.voice = v ? { name: v.name, lang: v.lang } : null;
+    if (settings.engine === "edge") {
+      settings.edgeVoice = $("playerVoice").value;
+    } else {
+      const v = voiceFromSelect($("playerVoice"));
+      settings.voice = v ? { name: v.name, lang: v.lang } : null;
+    }
     saveSettings();
   });
   $("playerPlayBtn").addEventListener("click", () => { playerEngine.isPlaying ? playerEngine.pause() : playerEngine.start(); });
@@ -1033,13 +1238,21 @@ function init() {
   bindPauseSlider($("dialoguePause"), $("dialoguePauseVal"), () => settings.dialoguePause, (v) => { settings.dialoguePause = v; });
   bindSegmented($("dialogueRepeat"), () => settings.dialogueRepeat, (v) => { settings.dialogueRepeat = v; });
   $("dialogueVoiceA").addEventListener("change", () => {
-    const v = voiceFromSelect($("dialogueVoiceA"));
-    settings.voiceA = v ? { name: v.name, lang: v.lang } : null;
+    if (settings.engine === "edge") {
+      settings.edgeVoiceA = $("dialogueVoiceA").value;
+    } else {
+      const v = voiceFromSelect($("dialogueVoiceA"));
+      settings.voiceA = v ? { name: v.name, lang: v.lang } : null;
+    }
     saveSettings();
   });
   $("dialogueVoiceB").addEventListener("change", () => {
-    const v = voiceFromSelect($("dialogueVoiceB"));
-    settings.voiceB = v ? { name: v.name, lang: v.lang } : null;
+    if (settings.engine === "edge") {
+      settings.edgeVoiceB = $("dialogueVoiceB").value;
+    } else {
+      const v = voiceFromSelect($("dialogueVoiceB"));
+      settings.voiceB = v ? { name: v.name, lang: v.lang } : null;
+    }
     saveSettings();
   });
   $("dialoguePlayBtn").addEventListener("click", () => { dialogueEngine.isPlaying ? dialogueEngine.pause() : dialogueEngine.start(); });
@@ -1063,8 +1276,52 @@ function init() {
     renderLibrary();
   });
 
+  // Nguồn giọng đọc + cấu hình relay Edge-TTS
+  const applyEngineUI = () => {
+    document.querySelectorAll("#engineSwitch button").forEach((b) =>
+      b.classList.toggle("active", b.dataset.engine === settings.engine));
+    $("edgeConfig").hidden = settings.engine !== "edge";
+    loadVoices();
+  };
+  $("engineSwitch").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-engine]");
+    if (!btn || btn.dataset.engine === settings.engine) return;
+    // Đổi nguồn giọng thì dừng phát để tránh hai engine chồng nhau.
+    playerEngine.pause();
+    dialogueEngine.pause();
+    settings.engine = btn.dataset.engine;
+    saveSettings();
+    applyEngineUI();
+    if (settings.engine === "edge" && !settings.edgeRelayUrl) {
+      $("edgeStatus").textContent = "Chưa nhập địa chỉ relay — nhập địa chỉ Worker và token rồi bấm “Kiểm tra relay”. Chưa có relay thì xem hướng dẫn trong thư mục relay/ của mã nguồn.";
+    }
+  });
+  $("edgeRelayUrl").value = settings.edgeRelayUrl || "";
+  $("edgeRelayToken").value = settings.edgeRelayToken || "";
+  $("edgeRelayUrl").addEventListener("input", () => {
+    settings.edgeRelayUrl = $("edgeRelayUrl").value.trim();
+    saveSettings();
+  });
+  $("edgeRelayToken").addEventListener("input", () => {
+    settings.edgeRelayToken = $("edgeRelayToken").value.trim();
+    saveSettings();
+  });
+  $("edgeTestBtn").addEventListener("click", async () => {
+    const status = $("edgeStatus");
+    status.textContent = "Đang kiểm tra relay…";
+    try {
+      const blob = await fetchEdgeAudio("你好", settings.edgeVoice);
+      status.textContent = `Relay chạy tốt — nhận được MP3 ${(blob.size / 1024).toFixed(1)} KB. Đang phát thử…`;
+      speakEdge("你好", settings.edgeVoice, 0.5, null,
+        (e) => { status.textContent = `Nhận được MP3 nhưng không phát được: ${e.message}`; });
+    } catch (e) {
+      status.textContent = `Relay chưa chạy: ${e.message}. Kiểm tra lại địa chỉ, token và trạng thái Worker.`;
+    }
+  });
+  initMediaSessionHandlers();
+
   // Giọng đọc: nạp ngay + nạp lại khi trình duyệt báo có giọng mới.
-  loadVoices();
+  applyEngineUI();
   speechSynthesis.addEventListener("voiceschanged", loadVoices);
 
   // Nạp dữ liệu mẫu (chỉ trong ô nhập, KHÔNG ghi gì vào thư viện).

@@ -1,8 +1,11 @@
 # Đọc tiếng Hoa — ChineseRead (web)
 
 Bản web Phase 1 của app iOS **ChineseReadDraft** (SwiftUI + AVSpeechSynthesizer +
-SwiftData, `C:\Devs\solo-repos\ChineseReadDraft` trên desktop). Chỉ dùng
-**Web Speech API với giọng trên máy** — không server, không Edge-TTS, không Azure.
+SwiftData, `C:\Devs\solo-repos\ChineseReadDraft` trên desktop). Hai nguồn
+giọng đọc, chọn ở đầu trang: **Web Speech API với giọng trên máy** (mặc
+định, không cần server) hoặc **Edge-TTS qua relay** tự dựng trên Cloudflare
+Workers (sinh MP3, phát bằng thẻ `<audio>` nên khóa màn hình vẫn đọc tiếp
+trên iOS; xem `relay/README.md`).
 
 ## Chạy thử
 

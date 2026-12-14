@@ -144,7 +144,10 @@ textarea {
   font-family: "Noto Sans SC", sans-serif; border: 2px solid var(--border);
   border-radius: 16px; resize: vertical; background: var(--card-2); color: var(--text);
 }
-select, input[type="text"] { font-size: 15px; font-weight: 700; padding: 8px 10px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface); max-width: 100%; color: var(--text-2); }
+select, input[type="text"], input[type="url"] { font-size: 15px; font-weight: 700; padding: 8px 10px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface); max-width: 100%; color: var(--text-2); }
+#edgeConfig input[type="url"], #edgeConfig input[type="text"] { width: 100%; margin-top: 4px; }
+fieldset.engine-switch { margin: 0 0 4px; }
+#edgeConfig { border: 2px solid var(--border); border-radius: 16px; padding: 4px 14px 10px; margin: 8px 0 16px; background: var(--card-2); }
 label { font-size: 14px; color: var(--muted); font-weight: 800; display: block; margin: 10px 0; }
 label strong { color: var(--text); }
 fieldset.repeat { border: none; padding: 0; margin: 10px 0; }
