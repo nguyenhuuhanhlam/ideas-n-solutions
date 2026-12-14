@@ -1,8 +1,8 @@
 "use strict";
 
-/* Prototype: câu trả lời mẫu theo từ khóa.
-   Khi nối API thật, thay hàm mockReply() bằng lời gọi backend
-   trả về { text, emotion } — giao diện giữ nguyên. */
+/* Miu trả lời bằng model thật qua Cloudflare Worker + Gemini free tier
+   (xem worker/README.md) khi đã nhập địa chỉ Worker ở mục Kết nối AI.
+   Chưa nhập hoặc Worker lỗi/hết hạn mức thì rơi về câu mẫu mockReply(). */
 
 const EMOTION_LABELS = {
   neutral: "Bình thường", happy: "Vui", shy: "Ngại ngùng", surprised: "Ngạc nhiên",
@@ -152,6 +152,48 @@ function mockReply(raw) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* ---------- Kết nối AI qua Cloudflare Worker ---------- */
+const AI_SETTINGS_KEY = "miu-ai-settings";
+let aiSettings = { url: "", token: "" };
+try {
+  const saved = JSON.parse(localStorage.getItem(AI_SETTINGS_KEY) || "null");
+  if (saved && typeof saved === "object") aiSettings = { ...aiSettings, ...saved };
+} catch (e) { /* cài đặt hỏng thì dùng mặc định */ }
+const chatHistory = []; // [{role: "user"|"miu", text}] — gửi kèm 10 lượt gần nhất
+
+function saveAiSettings() {
+  try { localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(aiSettings)); } catch (e) { /* bỏ qua */ }
+}
+
+function updateAiNote() {
+  const note = document.getElementById("aiNote");
+  note.textContent = aiSettings.url
+    ? "Đang nối AI qua Worker. Lỗi hoặc hết hạn mức miễn phí thì Miu tự rơi về câu mẫu."
+    : "Chưa nhập địa chỉ Worker thì Miu trả lời bằng câu mẫu. Cách dựng Worker miễn phí xem thư mục worker/ trong mã nguồn.";
+  chatStatus.textContent = aiSettings.url
+    ? "Đang trò chuyện · AI qua Cloudflare Worker"
+    : "Prototype · câu trả lời mẫu, chưa nối API";
+}
+
+async function aiReply(userText) {
+  const resp = await fetch(aiSettings.url.replace(/\/+$/, ""), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(aiSettings.token ? { Authorization: `Bearer ${aiSettings.token}` } : {}),
+    },
+    body: JSON.stringify({ message: userText, history: chatHistory.slice(-10) }),
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok || !data || !data.text) {
+    throw new Error((data && data.error) || `Worker trả HTTP ${resp.status}`);
+  }
+  return {
+    text: String(data.text),
+    emotion: EMOTION_LABELS[data.emotion] ? data.emotion : "neutral",
+  };
+}
+
 async function miuReply(userText) {
   busy = true;
   sendBtn.disabled = true;
@@ -165,8 +207,20 @@ async function miuReply(userText) {
   messagesEl.appendChild(typing);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
-  await sleep(700 + Math.random() * 600);
-  const reply = mockReply(userText);
+  let reply;
+  let aiError = null;
+  if (aiSettings.url) {
+    try {
+      reply = await aiReply(userText);
+    } catch (e) {
+      reply = mockReply(userText);
+      aiError = e.message;
+    }
+  } else {
+    await sleep(700 + Math.random() * 600);
+    reply = mockReply(userText);
+  }
+  chatHistory.push({ role: "user", text: userText }, { role: "miu", text: reply.text });
   typing.remove();
   setEmotion(reply.emotion);
   chatStatus.textContent = "Miu đang nói...";
@@ -178,7 +232,11 @@ async function miuReply(userText) {
     await sleep(16);
   }
 
-  chatStatus.textContent = "Prototype · câu trả lời mẫu, chưa nối API";
+  chatStatus.textContent = aiError
+    ? `AI lỗi (${aiError}) — tạm trả lời bằng câu mẫu`
+    : aiSettings.url
+      ? "Đang trò chuyện · AI qua Cloudflare Worker"
+      : "Prototype · câu trả lời mẫu, chưa nối API";
   busy = false;
   sendBtn.disabled = false;
   input.focus();
@@ -219,6 +277,7 @@ document.getElementById("chips").addEventListener("click", (e) => {
 document.getElementById("clearBtn").addEventListener("click", () => {
   if (busy) return;
   messagesEl.innerHTML = "";
+  chatHistory.length = 0;
   setEmotion("neutral");
   greet();
 });
@@ -242,6 +301,21 @@ function blinkOnce() {
     scheduleBlink();
   }, 2400 + Math.random() * 2800);
 })();
+
+const workerUrlEl = document.getElementById("workerUrl");
+const workerTokenEl = document.getElementById("workerToken");
+workerUrlEl.value = aiSettings.url;
+workerTokenEl.value = aiSettings.token;
+workerUrlEl.addEventListener("input", () => {
+  aiSettings.url = workerUrlEl.value.trim();
+  saveAiSettings();
+  updateAiNote();
+});
+workerTokenEl.addEventListener("input", () => {
+  aiSettings.token = workerTokenEl.value.trim();
+  saveAiSettings();
+});
+updateAiNote();
 
 greet();
 scheduleIdle();

@@ -95,6 +95,16 @@
         </button>
       </form>
       <p class="hint">Enter để gửi · Shift + Enter xuống dòng</p>
+      <details class="ai-settings">
+        <summary>Kết nối AI (Cloudflare Worker + Gemini)</summary>
+        <label>Địa chỉ Worker
+          <input type="url" id="workerUrl" placeholder="https://miu-chat.&lt;tên&gt;.workers.dev" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Token
+          <input type="text" id="workerToken" placeholder="Chuỗi bí mật đã đặt ở Worker" autocomplete="off" spellcheck="false">
+        </label>
+        <p class="ai-note" id="aiNote">Chưa nhập địa chỉ Worker thì Miu trả lời bằng câu mẫu. Cách dựng Worker miễn phí xem thư mục worker/ trong mã nguồn.</p>
+      </details>
     </section>
   </main>
   <script src="app.js"></script>

@@ -172,6 +172,11 @@ h1 { margin: 0; font-family: "Playfair Display", serif; font-style: italic; font
 #sendBtn:disabled { opacity: .45; cursor: default; transform: none; }
 #sendBtn svg { width: 21px; height: 21px; fill: #fff; margin-left: 2px; }
 .hint { margin: 0; padding: 2px 18px 14px; font-size: 11px; color: var(--muted); text-align: center; }
+.ai-settings { padding: 0 18px 14px; font-size: 13px; color: var(--muted); }
+.ai-settings summary { cursor: pointer; font-weight: 700; text-align: center; }
+.ai-settings label { display: block; margin-top: 10px; font-weight: 700; }
+.ai-settings input { width: 100%; margin-top: 4px; padding: 9px 12px; border: 1.5px solid var(--line, #e8d5d9); border-radius: 12px; font: inherit; background: #fff; color: inherit; }
+.ai-note { margin: 10px 0 0; line-height: 1.5; }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 0; gap: 0; height: 100dvh; min-height: 0; }
