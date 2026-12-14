@@ -21,7 +21,7 @@ Miu trả lời bằng model thật qua một Cloudflare Worker nhỏ giữ API 
    - `GEMINI_API_KEY` (Secret): key ở bước 1.
    - `RELAY_TOKEN` (Secret): chuỗi bí mật tự chọn — mật khẩu để người
      lạ không dùng ké hạn mức của bạn.
-   - `GEMINI_MODEL` (tùy chọn): mặc định `gemini-2.5-flash-lite`.
+   - `GEMINI_MODEL` (tùy chọn): mặc định `gemini-3.5-flash-lite`.
      Nếu AI Studio của bạn không còn model này, đổi sang model Flash
      / Flash-Lite đang hiện trong danh sách của bạn.
 5. Copy địa chỉ Worker (`https://miu-chat.<tên>.workers.dev`), mở app

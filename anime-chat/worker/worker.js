@@ -7,7 +7,7 @@
 // Biến môi trường (Settings > Variables and Secrets của Worker):
 //   GEMINI_API_KEY  (secret) — lấy miễn phí ở Google AI Studio, không cần thẻ
 //   RELAY_TOKEN     (secret) — chuỗi bí mật tự chọn, dán cùng giá trị vào app
-//   GEMINI_MODEL    (tùy chọn) — mặc định gemini-2.5-flash-lite
+//   GEMINI_MODEL    (tùy chọn) — mặc định gemini-3.5-flash-lite
 //   ALLOWED_ORIGIN  (tùy chọn) — mặc định https://nguyenhuuhanhlam.github.io
 //
 // Cách dựng: xem README.md cùng thư mục.
@@ -91,7 +91,7 @@ export default {
     }
     contents.push({ role: "user", parts: [{ text: message }] });
 
-    const model = env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     let resp;
     try {

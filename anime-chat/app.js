@@ -67,15 +67,8 @@ function setEmotion(emotion) {
   document.querySelectorAll(".character").forEach((img) => {
     img.classList.toggle("is-active", img.dataset.emotion === emotion);
   });
-  document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.setEmotion === emotion);
-  });
   emotionPill.textContent = EMOTION_LABELS[emotion] || emotion;
 }
-
-document.querySelectorAll("[data-set-emotion]").forEach((btn) => {
-  btn.addEventListener("click", () => { poke(false); setEmotion(btn.dataset.setEmotion); });
-});
 
 function addMessage(text, who) {
   const el = document.createElement("div");
@@ -283,7 +276,7 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 function greet() {
-  addMessage("Chào bạn, mình là Miu. Đây là bản prototype — mình trả lời bằng câu mẫu và đổi biểu cảm theo nội dung bạn nhắn. Bạn cứ kể chuyện của mình, hoặc thử các biểu cảm ở bên kia.", "miu");
+  addMessage("Chào bạn, mình là Miu. Đây là bản prototype — mình trả lời bằng câu mẫu và đổi biểu cảm theo nội dung bạn nhắn. Bạn cứ kể chuyện của mình nhé.", "miu");
 }
 
 /* Chớp mắt mẫu cho biểu cảm neutral: lớp mắt nhắm căn khớp từ chính ảnh
