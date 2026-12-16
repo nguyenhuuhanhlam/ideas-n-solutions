@@ -11,7 +11,7 @@ table.records td{height:var(--row-height);border-bottom:1px solid var(--t-border
 table.records tbody tr{cursor:pointer}
 table.records tbody tr:hover td{background:var(--t-bg-hover)}
 table.records tbody tr.selected td{background:var(--t-accent-quaternary)}
-td.check-cell,th.check-cell{width:44px;text-align:center;padding:0 0 0 12px!important}
+td.check-cell,th.check-cell{width:44px;text-align:center;padding:0 0 0 12px!important;border-right:0}
 input[type="checkbox"].row-check{width:14px;height:14px;accent-color:var(--t-blue);cursor:pointer;vertical-align:middle}
 .cell-url{color:var(--t-font-secondary)}
 .aggregate-row td{position:sticky;bottom:0;background:var(--t-bg-secondary);color:var(--t-font-tertiary);
