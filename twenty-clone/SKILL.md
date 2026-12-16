@@ -44,7 +44,7 @@ Phân tích repo gốc: `docs/ANALYSIS.md`. Chạy local: `python3 -m http.serve
 - Trang settings: chồng section gồm tiêu đề + mô tả một dòng + card/bảng;
   nút thêm/sửa nằm dưới thân section.
 
-## Button — nhỏ theo Twenty (user đã chốt)
+## Button — nhỏ theo Twenty (user đã xác nhận)
 
 - Button chính: cao **28px**, padding ngang 10px, chữ 12.5px.
 - Button nhỏ: 22px. Filter/Sort/Options (view-tool): **24px**.
