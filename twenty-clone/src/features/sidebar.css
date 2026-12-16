@@ -39,8 +39,8 @@
 @media (max-width:820px){ .sidebar{display:none} }
 
 /* Nhãn hiện dần khi mở sidebar */
-.sidebar:not(.collapsed) .sb-label,.sidebar:not(.collapsed) .sb-section,
-.sidebar:not(.collapsed) .sb-tabs,.sidebar:not(.collapsed) .count{
+.sidebar.expanding .sb-label,.sidebar.expanding .sb-section,
+.sidebar.expanding .sb-tabs,.sidebar.expanding .count{
   animation:sb-fade .28s ease .06s both}
 @keyframes sb-fade{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
 .sb-item{transition:background .15s}

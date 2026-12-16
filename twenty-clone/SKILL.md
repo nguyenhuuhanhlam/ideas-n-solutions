@@ -101,9 +101,14 @@ Phân tích repo gốc: `docs/ANALYSIS.md`. Chạy local: `python3 -m http.serve
   (so `routeKey`), không chạy lại khi render vì filter/gõ phím.
 - Thẻ kanban hover nổi -2px + bóng; row khi nhấn đổi nền.
 - Bẫy render lại toàn bộ: node mới không có trạng thái cũ nên transition không
-  chạy. `src/app/app.js` giữ kích thước cũ (sidebar/panel), gán inline một
-  frame rồi thả ra trong `requestAnimationFrame` kép để animation diễn ra.
-  Sửa `renderApp()` phải giữ cơ chế này.
+  chạy, và thay node mỗi lần click gây **nháy chớp** (nhãn sidebar chạy lại
+  animation mờ dần, bảng/panel vẽ lại, mất scroll). `src/app/app.js` vì vậy:
+  (1) giữ kích thước cũ một frame rồi thả ra trong `requestAnimationFrame` kép
+  để animation diễn ra; (2) **giữ nguyên node sidebar/main/panel khi khóa nội
+  dung không đổi** (route, collapsed, theme, filter/sort/selected, hash dữ
+  liệu) — click row chỉ panel đổi, sidebar và bảng không render lại;
+  (3) animation nhãn sidebar chỉ chạy khi có class `expanding` (vừa mở rộng),
+  không chạy mỗi lần render. Sửa `renderApp()` phải giữ cả ba cơ chế này.
 
 ## Bẫy kỹ thuật khi sửa và đẩy live
 
