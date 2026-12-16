@@ -1,6 +1,6 @@
 // App shell: ghép sidebar + main pane + side panel + command menu theo route.
 // Thêm màn mới: tạo feature trong src/features/, rồi thêm 1 nhánh ở renderMain().
-import { state, subscribe, emit } from '../core/store.js';
+import { state, subscribe, emit, resolvedTheme } from '../core/store.js';
 import { renderSidebar } from '../features/sidebar.js';
 import { renderRecordIndex } from '../features/record-index.js';
 import { renderRecordPage } from '../features/record-page.js';
@@ -71,7 +71,11 @@ export function renderApp() {
 }
 
 export function startApp() {
+  state.theme = resolvedTheme();
   document.documentElement.dataset.theme = state.theme;
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.colorScheme === 'System') emit();
+  });
   subscribe(renderApp);
   renderApp();
   document.addEventListener('keydown', (e) => {

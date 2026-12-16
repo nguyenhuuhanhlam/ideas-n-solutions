@@ -85,7 +85,7 @@ function buildCommands(actions) {
       run: () => { state.collapsed = !state.collapsed; emit(); } },
     { section: 'Workspace', label: state.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode',
       icon: state.theme === 'light' ? 'moon' : 'sun',
-      run: () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; emit(); } },
+      run: () => { state.colorScheme = state.theme === 'light' ? 'Dark' : 'Light'; emit(); } },
     { section: 'Workspace', label: 'Ask AI', icon: 'sparkles', color: '#8e4ec6',
       run: () => toast('Ask AI: nối model thật ở bước sau (demo)') },
     { section: 'Workspace', label: 'Reset demo data', icon: 'archive',

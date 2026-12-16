@@ -35,6 +35,22 @@ Phân tích repo gốc: `docs/ANALYSIS.md`. Chạy local: `python3 -m http.serve
   quan hệ = chip; URL/email = chip viền.
 - Copy sentence case, ngắn, cụ thể: "Create company", không "Create new company".
 
+## Dark mode / Appearance (như Twenty)
+
+- Vị trí: Settings → Experience → section **Appearance**. Ba ô radio có xem
+  trước **Light / Dark / System settings** (mặc định System, theo hệ điều hành,
+  nghe `prefers-color-scheme` đổi trực tiếp), ô chọn có check tròn xanh góc
+  dưới phải. Ô xem trước cao 80px: nền gray4, viền gray5, khối nội dung gray1
+  góc dưới phải chữ "Aa" 20px (hover lớn lên 61px/22px); System chia nửa
+  Light/Dark. Không dùng công tắc bật/tắt.
+- State là `colorScheme` ('Light'|'Dark'|'System'); `state.theme` là bản đã
+  resolve light/dark cho CSS. Menu workspace và ⌘K đổi nhanh thì đặt
+  colorScheme tường minh ngược với theme hiện tại.
+- Màu dark chép từ design-tokens (thang gray Display P3): nền pane `#171717`,
+  nền phụ `#1b1b1b`, khung/sidebar `#1d1d1d`, bậc bốn `#222`; chữ `#ebebeb` /
+  `#b3b3b3` / `#818181` / `#666`; viền `#1d1d1d` / `#222` / `#484848`;
+  hover trắng 5,9%. Xanh nhấn giữ nguyên cả hai chế độ.
+
 ## Layout
 
 - Pane nội dung trắng, bo 12px, `margin: 8px` cả bốn phía — phía trái cũng 8px,

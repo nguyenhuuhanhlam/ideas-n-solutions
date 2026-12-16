@@ -3,7 +3,7 @@ import { el, esc, toast } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { avatar } from '../core/format.js';
 import { OBJECTS, MEMBERS } from '../data/schema.js';
-import { state, emit, records, resetData } from '../core/store.js';
+import { state, emit, records, resetData, setColorScheme } from '../core/store.js';
 import { pageHeader } from './record-index.js';
 
 const PAGES = [
@@ -77,20 +77,33 @@ function dataModel() {
         <span class="tag tag-blue">Standard</span><span class="muted">${o.columns.length} fields</span></div>`).join(''))}
     <button class="btn" onclick="void 0">${icon('plus', 14)} New object</button></div>`);
 }
+// Appearance như Twenty: 3 ô radio có xem trước Light / Dark / System settings
+const previewSegment = (scheme) => `<span class="appearance-segment ${scheme.toLowerCase()}">
+  <span class="appearance-content">Aa</span></span>`;
+const appearanceOption = (value, label) => `
+  <button class="appearance-option" data-scheme="${value}" role="radio"
+    aria-checked="${state.colorScheme === value}">
+    <span class="appearance-preview">${value === 'System'
+      ? previewSegment('Light') + previewSegment('Dark') : previewSegment(value)}
+      <span class="appearance-check">${icon('check', 12)}</span></span>
+    <span class="appearance-label">${label}</span>
+  </button>`;
 function experience() {
   const root = el(`<div><h1>Experience</h1>
-    ${section('Appearance', 'Theme for your workspace.',
-      row('Dark mode', 'Easier on the eyes at night',
-        `<button class="switch ${state.theme === 'dark' ? 'on' : ''}" id="theme-switch" aria-label="Dark mode"></button>`) +
-      row('Open records in', 'Side panel keeps your place in the list',
-        '<select class="input" style="width:180px"><option>Side panel</option><option>Full page</option></select>'))}
+    <section class="settings-section"><h2>Appearance</h2>
+      <div class="appearance-choices" role="radiogroup" aria-label="Appearance">
+        ${appearanceOption('Light', 'Light')}
+        ${appearanceOption('Dark', 'Dark')}
+        ${appearanceOption('System', 'System settings')}
+      </div></section>
     ${section('Interface', 'Language and formats.',
+      row('Open records in', 'Side panel keeps your place in the list',
+        '<select class="input" style="width:180px"><option>Side panel</option><option>Full page</option></select>') +
       row('Language', '', '<select class="input" style="width:180px"><option>English</option><option>Tiếng Việt</option></select>') +
       row('Date format', '', '<select class="input" style="width:180px"><option>MMM D, YYYY</option><option>DD/MM/YYYY</option></select>'))}
   </div>`);
-  root.querySelector('#theme-switch').onclick = () => {
-    state.theme = state.theme === 'dark' ? 'light' : 'dark'; emit();
-  };
+  root.querySelectorAll('.appearance-option').forEach((b) =>
+    b.onclick = () => setColorScheme(b.dataset.scheme));
   return root;
 }
 function developers() {

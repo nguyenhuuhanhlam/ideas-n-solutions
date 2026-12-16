@@ -60,7 +60,7 @@ export function renderSidebar(actions) {
     { label: 'Acme', checked: true }, { label: 'Acme Sandbox' }, { sep: true },
     { label: 'Create workspace', iconHtml: icon('plus', 14), onClick: () => toast('Create workspace (demo)') },
     { label: state.theme === 'light' ? 'Dark mode' : 'Light mode', iconHtml: icon(state.theme === 'light' ? 'moon' : 'sun', 14),
-      onClick: () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; emit(); } },
+      onClick: () => { state.colorScheme = state.theme === 'light' ? 'Dark' : 'Light'; emit(); } },
   ], { align: 'left' });
   root.querySelector('#sb-user').onclick = (e) => openMenu(e.currentTarget, [
     { label: 'Profile', onClick: () => { state.settingsPage = 'profile'; navigate({ kind: 'settings' }); } },

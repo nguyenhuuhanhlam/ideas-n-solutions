@@ -9,7 +9,11 @@ export const state = {
     : params.get('record') ? { kind: 'record', object: params.get('record').split(':')[0], id: params.get('record').split(':')[1] }
     : { kind: 'object', object: params.get('object') || 'companies' },
   viewType: { opportunities: 'board' },              // mặc định table, Opportunities là kanban như Twenty
-  collapsed: params.get('collapsed') === '1', theme: params.get('theme') || saved?.theme || 'light',
+  collapsed: params.get('collapsed') === '1',
+  // Twenty: colorScheme theo workspace member, mặc định System
+  colorScheme: params.get('theme') ? (params.get('theme') === 'dark' ? 'Dark' : 'Light')
+    : saved?.colorScheme || (saved?.theme ? (saved.theme === 'dark' ? 'Dark' : 'Light') : 'System'),
+  theme: 'light',   // theme đã resolve (light/dark) để CSS dùng
   sidePanel: params.get('panel') ? { object: params.get('panel').split(':')[0], id: params.get('panel').split(':')[1] } : null,
   commandOpen: params.get('cmd') === '1',
   selected: new Set(),    // id record đang chọn (checkbox)
@@ -21,8 +25,13 @@ export const state = {
 };
 const listeners = new Set();
 export const subscribe = (fn) => listeners.add(fn);
+export const resolvedTheme = () => state.colorScheme === 'System'
+  ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  : state.colorScheme.toLowerCase();
+export function setColorScheme(scheme) { state.colorScheme = scheme; emit(); }
 export function emit() {
-  localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme }));
+  state.theme = resolvedTheme();
+  localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme, colorScheme: state.colorScheme }));
   document.documentElement.dataset.theme = state.theme;
   listeners.forEach((fn) => fn());
 }
