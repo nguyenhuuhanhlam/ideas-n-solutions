@@ -33,6 +33,7 @@ const chatStatus = document.getElementById("chatStatus");
 const thoughtEl = document.getElementById("thought");
 const blinkLayer = document.getElementById("blinkLayer");
 let currentEmotion = "neutral";
+let currentVariant = "base";
 
 let busy = false;
 let fallbackIndex = 0;
@@ -63,9 +64,15 @@ function poke(lookUp) {
 
 function setEmotion(emotion) {
   currentEmotion = emotion;
-  if (emotion !== "neutral") blinkLayer.classList.remove("is-blinking");
+  /* Biến thể cùng sắc thái: ngẫu nhiên chọn 1 ảnh trong nhóm, tránh lặp ảnh vừa hiện */
+  const group = [...document.querySelectorAll(`.character[data-emotion="${emotion}"]`)];
+  const showing = group.find((img) => img.classList.contains("is-active"));
+  const pool = group.length > 1 ? group.filter((img) => img !== showing) : group;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  currentVariant = (chosen && chosen.dataset.variant) || "base";
+  if (emotion !== "neutral" || currentVariant !== "base") blinkLayer.classList.remove("is-blinking");
   document.querySelectorAll(".character").forEach((img) => {
-    img.classList.toggle("is-active", img.dataset.emotion === emotion);
+    img.classList.toggle("is-active", img === chosen);
   });
   emotionPill.textContent = EMOTION_LABELS[emotion] || emotion;
 }
@@ -283,7 +290,7 @@ function greet() {
    neutral, chỉ hiện vùng mắt, chớp ngẫu nhiên 2,4-5,2 giây, thỉnh thoảng
    chớp đôi. Các biểu cảm khác chưa gắn, chờ duyệt mẫu này. */
 function blinkOnce() {
-  if (currentEmotion !== "neutral" || document.hidden) return;
+  if (currentEmotion !== "neutral" || currentVariant !== "base" || document.hidden) return;
   blinkLayer.classList.add("is-blinking");
   setTimeout(() => blinkLayer.classList.remove("is-blinking"), 140);
 }
