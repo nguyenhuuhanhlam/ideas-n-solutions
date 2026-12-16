@@ -27,7 +27,8 @@
 .sidebar.collapsed .sb-label,.sidebar.collapsed .sb-section,.sidebar.collapsed .sb-tabs,
 .sidebar.collapsed .count,.sidebar.collapsed .workspace-btn .ellipsis,.sidebar.collapsed .workspace-btn .icon{display:none}
 /* Thu nhỏ: mọi icon căn giữa đúng tâm chiều rộng sidebar (48px) */
-.sidebar.collapsed{padding:0 0 8px}
+/* +8px trái: trục icon giữa vùng xám gồm cả gap 8px trước pane */
+.sidebar.collapsed{padding:0 0 8px 8px}
 .sidebar.collapsed .sb-header{flex-direction:column;align-items:center;height:auto;padding:10px 0 0;gap:4px}
 .sidebar.collapsed .sb-header>span{display:none}
 .sidebar.collapsed .workspace-btn{justify-content:center;width:32px;padding:0}
