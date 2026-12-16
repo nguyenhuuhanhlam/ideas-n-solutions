@@ -18,3 +18,6 @@ input[type="checkbox"].row-check{width:14px;height:14px;accent-color:var(--t-blu
   font-size:12px;border-top:1px solid var(--t-border-medium);height:30px}
 .new-row-btn{display:flex;align-items:center;gap:8px;height:32px;padding:0 16px;color:var(--t-font-tertiary);width:100%;text-align:left}
 .new-row-btn:hover{background:var(--t-bg-hover);color:var(--t-font-secondary)}
+
+table.records td{transition:background .12s}
+table.records tbody tr:active td{background:var(--t-accent-tertiary)}

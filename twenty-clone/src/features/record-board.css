@@ -15,3 +15,6 @@
 .board-field .icon{color:var(--t-font-light)}
 .board-add{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;color:var(--t-font-tertiary);border-radius:6px;margin-top:2px}
 .board-add:hover{background:var(--t-bg-hover);color:var(--t-font-secondary)}
+
+.board-card{transition:transform .16s ease,box-shadow .16s ease}
+.board-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.08)}

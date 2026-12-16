@@ -1,8 +1,12 @@
 /* Side panel 400px (320–600), pane trắng bên phải, header 48px, đóng bằng collapse/Esc — không có nút X */
 .side-panel{width:var(--side-panel-width);flex:none;margin:8px 8px 8px 0;background:var(--t-bg-primary);
   border:1px solid var(--t-border-medium);border-radius:var(--t-radius-lg);display:flex;flex-direction:column;
-  overflow:hidden;animation:slide-in .2s ease}
-@keyframes slide-in{from{transform:translateX(16px);opacity:.4}to{transform:none;opacity:1}}
+  overflow:hidden;transition:width .32s cubic-bezier(.32,.72,0,1),margin .32s cubic-bezier(.32,.72,0,1),opacity .25s ease}
+/* Nội dung giữ nguyên bề ngang khi panel trượt, không bị bóp méo */
+.side-panel>*{min-width:calc(var(--side-panel-width) - 2px)}
+.side-panel.panel-switch .sp-body,.side-panel.panel-switch .sp-header{
+  animation:panel-content .24s ease both}
+@keyframes panel-content{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 .sp-header{height:var(--app-header-height);flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;
   border-bottom:1px solid var(--t-border-light)}
 .sp-title{display:flex;align-items:center;gap:8px;font-weight:600;min-width:0}

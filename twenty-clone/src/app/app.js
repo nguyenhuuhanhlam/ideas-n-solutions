@@ -28,11 +28,42 @@ function renderMain() {
   return pane;
 }
 
+// Chuyển động: app render lại toàn bộ mỗi emit, nên giữ kích thước cũ
+// rồi thả về kích thước mới trong frame kế để CSS transition chạy.
+let prevSidebarW = null, prevPanel = null, prevRouteKey = null;
+const nextFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
 export function renderApp() {
   const root = document.getElementById('app');
-  root.replaceChildren(renderSidebar(actions), renderMain());
+  const oldPanel = root.querySelector('.side-panel:not(.closing)');
+  const sidebar = renderSidebar(actions);
+  const main = renderMain();
+  const routeKey = JSON.stringify(state.route);
+  if (prevRouteKey && routeKey !== prevRouteKey) main.classList.add('page-enter');
+  prevRouteKey = routeKey;
+  root.replaceChildren(sidebar, main);
+  if (prevSidebarW != null && Math.abs(prevSidebarW - sidebar.offsetWidth) > 1) {
+    sidebar.style.width = prevSidebarW + 'px';
+    nextFrame(() => { sidebar.style.width = ''; });
+  }
+  prevSidebarW = state.collapsed ? 48 : 240;
   const sp = renderSidePanel(actions);
-  if (sp) root.append(sp);
+  if (sp) {
+    root.append(sp);
+    if (!prevPanel) {           // mới mở từ click row: trượt rộng dần
+      sp.style.width = '0px'; sp.style.marginRight = '0px'; sp.style.opacity = '0';
+      nextFrame(() => { sp.style.width = ''; sp.style.marginRight = ''; sp.style.opacity = ''; });
+    } else if (prevPanel !== JSON.stringify(state.sidePanel)) {
+      sp.classList.add('panel-switch');   // đổi record khi panel đang mở
+    }
+    prevPanel = JSON.stringify(state.sidePanel);
+  } else if (prevPanel && oldPanel) {   // đóng: thu hẹp dần rồi mới gỡ
+    oldPanel.classList.add('closing');
+    root.append(oldPanel);
+    nextFrame(() => { oldPanel.style.width = '0px'; oldPanel.style.marginRight = '0px'; oldPanel.style.opacity = '0'; });
+    setTimeout(() => oldPanel.remove(), 340);
+    prevPanel = null;
+  } else prevPanel = null;
   const overlay = document.getElementById('overlay-root');
   overlay.querySelectorAll('.cmd-overlay').forEach((n) => n.remove());
   const cmd = renderCommandMenu(actions);
