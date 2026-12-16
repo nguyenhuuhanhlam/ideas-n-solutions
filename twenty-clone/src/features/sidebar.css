@@ -26,6 +26,13 @@
 .sb-user:hover{background:var(--t-bg-hover)}
 .sidebar.collapsed .sb-label,.sidebar.collapsed .sb-section,.sidebar.collapsed .sb-tabs,
 .sidebar.collapsed .count,.sidebar.collapsed .workspace-btn .ellipsis,.sidebar.collapsed .workspace-btn .icon{display:none}
-.sidebar.collapsed .sb-item{justify-content:center;padding:0}
-.sidebar.collapsed .sb-header{flex-direction:column;height:auto;padding-top:10px;gap:8px}
+/* Thu nhỏ: mọi icon căn giữa đúng tâm chiều rộng sidebar (48px) */
+.sidebar.collapsed{padding:0 0 8px}
+.sidebar.collapsed .sb-header{flex-direction:column;align-items:center;height:auto;padding:10px 0 0;gap:4px}
+.sidebar.collapsed .sb-header>span{display:none}
+.sidebar.collapsed .workspace-btn{justify-content:center;width:32px;padding:0}
+.sidebar.collapsed .sb-scroll{display:flex;flex-direction:column;align-items:center}
+.sidebar.collapsed .sb-item{justify-content:center;width:32px;padding:0}
+.sidebar.collapsed .sb-footer{display:flex;flex-direction:column;align-items:center}
+.sidebar.collapsed .sb-user{justify-content:center;width:32px;padding:6px 0}
 @media (max-width:820px){ .sidebar{display:none} }
