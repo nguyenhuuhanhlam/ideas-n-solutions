@@ -1,0 +1,24 @@
+// Định dạng hiển thị + avatar/tag dùng chung
+import { esc } from './dom.js';
+export const fmtMoney = (n) => n == null || n === '' ? '' :
+  '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+export const fmtDate = (d) => {
+  if (!d) return '';
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+export const fmtNum = (n) => n == null || n === '' ? '' : Number(n).toLocaleString('en-US');
+const PALETTE = ['#4762d5','#30a46c','#e5484d','#f76b15','#8e4ec6','#0091ff','#d6409f','#12a594','#ad5700','#5b5bd6'];
+export const colorFor = (name = '') => PALETTE[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+export const initials = (name = '?') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+export const avatar = (name, { size = 20, shape = 'round' } = {}) =>
+  `<span class="avatar ${shape}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .42)}px;background:${colorFor(name)}">${esc(initials(name))}</span>`;
+export const recordChip = (name, shape = 'square') =>
+  `<span class="chip">${avatar(name, { size: 18, shape })}<span class="ellipsis">${esc(name)}</span></span>`;
+const TAG_COLORS = {
+  New:'blue', Screening:'purple', Meeting:'turquoise', Proposal:'orange', Customer:'green',
+  'Technology':'blue','Finance':'green','Healthcare':'pink','Retail':'orange','Manufacturing':'yellow','Media':'purple',
+  'Todo':'gray','In progress':'blue','Done':'green','High':'red','Medium':'orange','Low':'gray',
+  'Partner':'purple','Customer ':'green','Lead':'yellow','Churned':'red','ICP':'blue',
+};
+export const tag = (v) => v ? `<span class="tag tag-${TAG_COLORS[v] || 'gray'}">${esc(v)}</span>` : '';

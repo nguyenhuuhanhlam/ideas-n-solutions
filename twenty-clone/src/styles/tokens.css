@@ -1,0 +1,27 @@
+/* Design tokens — chép từ packages/twenty-ui/design-tokens của Twenty (main, 2026-12-15).
+   Muốn đổi màu / khoảng cách toàn app: chỉ sửa file này. */
+:root{
+  --t-bg-primary:#fff; --t-bg-secondary:#fcfcfc; --t-bg-tertiary:#f1f1f1; --t-bg-quaternary:#ebebeb;
+  --t-bg-hover:rgba(0,0,0,.039); --t-bg-hover-strong:rgba(0,0,0,.078);
+  --t-font-primary:#333; --t-font-secondary:#666; --t-font-tertiary:#999; --t-font-light:#b3b3b3;
+  --t-border-light:#f1f1f1; --t-border-medium:#ebebeb; --t-border-strong:#d6d6d6;
+  --t-blue:#4762d5; /* color.blue9 display-p3 .276 .384 .837 */
+  --t-blue-hover:#3d55bd; --t-accent-quaternary:#f7f9fe; --t-accent-tertiary:#eef2fd;
+  --t-red:#e5484d; --t-green:#30a46c; --t-orange:#f76b15;
+  --t-radius-sm:4px; --t-radius-md:8px; --t-radius-lg:12px; --t-radius-pill:999px;
+  --t-shadow-menu:0 4px 16px rgba(0,0,0,.08),0 0 0 1px rgba(0,0,0,.04);
+  --t-shadow-panel:0 12px 40px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05);
+  --app-header-height:48px; --sidebar-width:240px; --sidebar-collapsed:48px;
+  --side-panel-width:400px; --row-height:32px;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --font-mono:"DM Mono",ui-monospace,monospace;
+}
+html[data-theme="dark"]{
+  --t-bg-primary:#171717; --t-bg-secondary:#1b1b1b; --t-bg-tertiary:#1d1d1d; --t-bg-quaternary:#222;
+  --t-bg-hover:rgba(255,255,255,.059); --t-bg-hover-strong:rgba(255,255,255,.102);
+  --t-font-primary:#ebebeb; --t-font-secondary:#b3b3b3; --t-font-tertiary:#818181; --t-font-light:#666;
+  --t-border-light:#1d1d1d; --t-border-medium:#222; --t-border-strong:#484848;
+  --t-blue:#5b7fff; --t-blue-hover:#6d8dff; --t-accent-quaternary:#151a2e; --t-accent-tertiary:#1b2447;
+  --t-shadow-menu:0 4px 16px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.06);
+  --t-shadow-panel:0 12px 40px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.07);
+}

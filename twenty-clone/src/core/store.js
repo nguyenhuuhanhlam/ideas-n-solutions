@@ -1,0 +1,57 @@
+// State trung tâm + lưu localStorage. Feature đọc state, gọi actions, app tự render lại.
+import { SEED } from '../data/seed.js';
+const KEY = 'twenty-clone-v1';
+const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } })();
+const params = new URLSearchParams(location.search);
+export const state = {
+  data: saved?.data || structuredClone(SEED),
+  route: params.get('page') ? { kind: params.get('page') }
+    : params.get('record') ? { kind: 'record', object: params.get('record').split(':')[0], id: params.get('record').split(':')[1] }
+    : { kind: 'object', object: params.get('object') || 'companies' },
+  viewType: { opportunities: 'board' },              // mặc định table, Opportunities là kanban như Twenty
+  collapsed: params.get('collapsed') === '1', theme: params.get('theme') || saved?.theme || 'light',
+  sidePanel: params.get('panel') ? { object: params.get('panel').split(':')[0], id: params.get('panel').split(':')[1] } : null,
+  commandOpen: params.get('cmd') === '1',
+  selected: new Set(),    // id record đang chọn (checkbox)
+  filter: null,           // {field, value}
+  sort: null,             // {field, dir}
+  hiddenCols: {},         // {object: [key...]}
+  settingsPage: params.get('settings') || 'general',
+  recordTab: 'overview',
+};
+const listeners = new Set();
+export const subscribe = (fn) => listeners.add(fn);
+export function emit() {
+  localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme }));
+  document.documentElement.dataset.theme = state.theme;
+  listeners.forEach((fn) => fn());
+}
+export const records = (obj) => state.data[obj] || [];
+export const findRecord = (obj, id) => records(obj).find((r) => r.id === id);
+export function visibleRecords(obj) {
+  let rows = [...records(obj)];
+  if (state.filter?.object === obj) rows = rows.filter((r) => String(r[state.filter.field]) === state.filter.value);
+  if (state.sort?.object === obj) {
+    const { field, dir } = state.sort;
+    rows.sort((a, b) => (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0) * dir);
+  }
+  return rows;
+}
+export function upsertRecord(obj, rec) {
+  const i = state.data[obj].findIndex((r) => r.id === rec.id);
+  if (i >= 0) state.data[obj][i] = rec; else state.data[obj].unshift(rec);
+  emit();
+}
+export function deleteRecords(obj, ids) {
+  state.data[obj] = state.data[obj].filter((r) => !ids.includes(r.id));
+  ids.forEach((id) => state.selected.delete(id));
+  if (state.sidePanel && ids.includes(state.sidePanel.id)) state.sidePanel = null;
+  emit();
+}
+export function navigate(route) {
+  state.route = route; state.selected.clear(); state.filter = null; state.sort = null;
+  if (route.kind !== 'record') state.recordTab = 'overview';
+  emit();
+}
+export const newId = () => 'r' + Math.random().toString(36).slice(2, 9);
+export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; emit(); }

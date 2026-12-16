@@ -1,0 +1,12 @@
+/* Record page: identifier bar tách khỏi tabs, widget grid */
+.record-identifier{display:flex;align-items:center;gap:12px;padding:18px 24px 14px}
+.record-identifier h1{font-size:20px;font-weight:600}
+.record-tabs{display:flex;gap:2px;padding:0 24px;border-bottom:1px solid var(--t-border-light)}
+.record-tab{height:36px;padding:0 12px;color:var(--t-font-secondary);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.record-tab:hover{color:var(--t-font-primary)}
+.record-tab.active{color:var(--t-font-primary);border-bottom-color:var(--t-font-primary)}
+.record-grid{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:20px 24px;align-items:start}
+.widget{border:1px solid var(--t-border-medium);border-radius:var(--t-radius-md);background:var(--t-bg-primary)}
+.widget-head{display:flex;align-items:center;gap:8px;padding:12px 16px;font-weight:600;border-bottom:1px solid var(--t-border-light)}
+.widget-body{padding:8px 16px 14px}
+@media (max-width:980px){ .record-grid{grid-template-columns:1fr} }
