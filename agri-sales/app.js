@@ -50,15 +50,28 @@ var ROLES = {
   admin: 'Quản trị', manager: 'Quản lý', sales: 'Nhân viên thị trường',
   tech: 'Nhân viên kỹ thuật', warehouse: 'Thủ kho', accountant: 'Kế toán công nợ'
 };
+/* Icon nét 16px kiểu Twenty (SVG stroke, currentColor). */
+function navIcon(paths) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
 var MODULES = [
-  { id: 'dashboard', label: 'Tổng quan', icon: '▦', roles: ['admin', 'manager', 'sales', 'tech', 'warehouse', 'accountant'] },
-  { id: 'sales', label: 'Bán hàng', icon: '🛒', roles: ['admin', 'manager', 'sales', 'accountant'] },
-  { id: 'stock', label: 'Sản phẩm & Kho', icon: '📦', roles: ['admin', 'manager', 'sales', 'tech', 'warehouse', 'accountant'] },
-  { id: 'customers', label: 'Khách hàng & Công nợ', icon: '👥', roles: ['admin', 'manager', 'sales', 'accountant'] },
-  { id: 'suppliers', label: 'Nhà cung cấp & Phải trả', icon: '🚚', roles: ['admin', 'manager', 'warehouse', 'accountant'] },
-  { id: 'promos', label: 'Khuyến mại', icon: '🎁', roles: ['admin', 'manager', 'sales', 'accountant'] },
-  { id: 'employees', label: 'Nhân viên', icon: '🧑‍🌾', roles: ['admin', 'manager'] },
-  { id: 'reports', label: 'Báo cáo', icon: '📊', roles: ['admin', 'manager', 'accountant'] }
+  { id: 'dashboard', label: 'Tổng quan', roles: ['admin', 'manager', 'sales', 'tech', 'warehouse', 'accountant'],
+    icon: navIcon('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>') },
+  { id: 'sales', label: 'Bán hàng', roles: ['admin', 'manager', 'sales', 'accountant'],
+    icon: navIcon('<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 3h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20 7H6"/>') },
+  { id: 'stock', label: 'Sản phẩm & Kho', roles: ['admin', 'manager', 'sales', 'tech', 'warehouse', 'accountant'],
+    icon: navIcon('<path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="M4 7l8 4 8-4"/><path d="M12 11v10"/>') },
+  { id: 'customers', label: 'Khách hàng & Công nợ', roles: ['admin', 'manager', 'sales', 'accountant'],
+    icon: navIcon('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 5.4a3.2 3.2 0 0 1 0 5.9M17.8 15.4c1.6.7 2.5 2.2 2.9 4.6"/>') },
+  { id: 'suppliers', label: 'Nhà cung cấp & Phải trả', roles: ['admin', 'manager', 'warehouse', 'accountant'],
+    icon: navIcon('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/>') },
+  { id: 'promos', label: 'Khuyến mại', roles: ['admin', 'manager', 'sales', 'accountant'],
+    icon: navIcon('<path d="M4 4h7l9 9-7 7-9-9V4Z"/><circle cx="8" cy="8" r="1.6"/>') },
+  { id: 'employees', label: 'Nhân viên', roles: ['admin', 'manager'],
+    icon: navIcon('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 17c.5-1.8 1.7-2.7 3.2-2.7s2.7.9 3.2 2.7M15.5 9.5h3M15.5 13h3"/>') },
+  { id: 'reports', label: 'Báo cáo', roles: ['admin', 'manager', 'accountant'],
+    icon: navIcon('<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>') }
 ];
 var CUSTOMER_TYPES = ['Đại lý cấp 1', 'Đại lý cấp 2', 'Cửa hàng VTNN', 'Hợp tác xã', 'Nông dân'];
 function isDealerType(t) { return t !== 'Nông dân'; }

@@ -4,17 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bán hàng phân bón &amp; thuốc BVTV — Demo</title>
-<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261217a">
+<script>
+/* Giao diện Sáng/Tối/Hệ thống như Twenty: mặc định theo hệ điều hành. */
+(function () {
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
+  function apply() {
+    var pref = 'System';
+    try { pref = localStorage.getItem('agri-theme') || 'System'; } catch (e) {}
+    var dark = pref === 'Dark' || (pref === 'System' && mq.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var sel = document.getElementById('theme-select');
+    if (sel) sel.value = pref;
+  }
+  window.__applyTheme = apply;
+  if (mq.addEventListener) mq.addEventListener('change', apply);
+  apply();
+})();
+</script>
 </head>
 <body>
 <div id="app">
   <aside id="sidebar">
     <div class="brand">
       <div class="brand-mark">🌾</div>
-      <div>
+      <div class="brand-text">
         <div class="brand-name">Nông Phát</div>
-        <div class="brand-sub">Phân bón &amp; thuốc BVTV · Demo</div>
+        <div class="brand-sub">Phân bón &amp; BVTV · Demo</div>
       </div>
+      <button id="btn-collapse" type="button" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">⇤</button>
     </div>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
@@ -27,6 +47,14 @@
       <button id="btn-menu" type="button" aria-label="Mở menu">☰</button>
       <div id="page-title">Tổng quan</div>
       <div class="topbar-right">
+        <label class="theme-switch">
+          <span>Giao diện</span>
+          <select id="theme-select">
+            <option value="Light">Sáng</option>
+            <option value="Dark">Tối</option>
+            <option value="System">Hệ thống</option>
+          </select>
+        </label>
         <label class="user-switch">
           <span>Tài khoản demo</span>
           <select id="user-select"></select>
@@ -39,6 +67,34 @@
 </div>
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="app.js"></script>
+<script src="app.js?v=20261217a"></script>
+<script>
+(function () {
+  var sel = document.getElementById('theme-select');
+  if (window.__applyTheme) window.__applyTheme();
+  sel.addEventListener('change', function () {
+    try { localStorage.setItem('agri-theme', sel.value); } catch (e) {}
+    window.__applyTheme();
+  });
+  var btn = document.getElementById('btn-collapse');
+  try {
+    if (localStorage.getItem('agri-sidebar') === 'collapsed') document.body.classList.add('sidebar-collapsed');
+  } catch (e) {}
+  function syncBtn() {
+    var c = document.body.classList.contains('sidebar-collapsed');
+    btn.textContent = c ? '⇥' : '⇤';
+    btn.title = c ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+  }
+  btn.addEventListener('click', function () {
+    document.body.classList.toggle('sidebar-collapsed');
+    try {
+      localStorage.setItem('agri-sidebar',
+        document.body.classList.contains('sidebar-collapsed') ? 'collapsed' : 'open');
+    } catch (e) {}
+    syncBtn();
+  });
+  syncBtn();
+})();
+</script>
 </body>
 </html>
