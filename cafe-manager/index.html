@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cafe Manager</title>
+<link rel="stylesheet" href="style.css?v=20261217a">
+</head>
+<body>
+<div id="app">
+  <header id="toolbar">
+    <div class="brand">Cafe Manager</div>
+    <div class="tool-group" role="group" aria-label="Tools">
+      <button type="button" class="tool-btn" data-tool="draw" aria-pressed="false">Draw</button>
+      <button type="button" class="tool-btn active" data-tool="select" aria-pressed="true">Select</button>
+      <button type="button" class="tool-btn" data-tool="pan" aria-pressed="false">Pan</button>
+    </div>
+    <button type="button" id="add-table-btn" class="primary-btn">Add table</button>
+    <div class="zoom-group" role="group" aria-label="Grid zoom">
+      <button type="button" id="zoom-out-btn" aria-label="Zoom grid out">−</button>
+      <span id="zoom-label">24px/cell</span>
+      <button type="button" id="zoom-in-btn" aria-label="Zoom grid in">+</button>
+    </div>
+    <button type="button" id="clear-btn" class="danger-btn">Clear all</button>
+  </header>
+
+  <main id="main">
+    <section id="canvas-wrap" aria-label="Cafe floor canvas">
+      <div id="canvas">
+        <div id="tables"></div>
+        <div id="draw-preview" hidden></div>
+      </div>
+      <button type="button" id="center-btn" title="Center view on all tables (C)">Center</button>
+      <div id="context-menu" hidden></div>
+    </section>
+
+    <aside id="properties" aria-label="Table properties">
+      <h2>Properties</h2>
+      <p id="no-selection">No table selected. Click a table, or use Draw / Add table to create one.</p>
+      <div id="props-body" hidden>
+        <div class="prop-row">
+          <label for="prop-name">Name</label>
+          <input type="text" id="prop-name" autocomplete="off">
+          <span id="locked-chip" hidden>Locked</span>
+        </div>
+        <div class="prop-grid">
+          <label>X <input type="number" id="prop-x" step="1"></label>
+          <label>Y <input type="number" id="prop-y" step="1"></label>
+          <label>Width <input type="number" id="prop-w" step="1" min="1"></label>
+          <label>Height <input type="number" id="prop-h" step="1" min="1"></label>
+        </div>
+        <p class="prop-note">Position and size are in grid cells.</p>
+        <div class="prop-row">
+          <span class="prop-label">Color</span>
+          <div id="color-swatches"></div>
+        </div>
+        <div class="prop-actions">
+          <button type="button" id="lock-btn">Lock position</button>
+          <button type="button" id="duplicate-btn">Duplicate</button>
+          <button type="button" id="delete-btn" class="danger-btn">Delete table</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer id="status-line">
+    <span id="status-count">0 tables · 0 locked</span>
+    <span id="status-view">View cell (0, 0)</span>
+    <span id="status-hint"></span>
+  </footer>
+</div>
+<script src="app.js?v=20261217a"></script>
+</body>
+</html>
