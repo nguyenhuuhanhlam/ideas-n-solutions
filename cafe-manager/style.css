@@ -20,7 +20,7 @@ html, body {
   top: 12px;
   left: 12px;
   z-index: 50;
-  width: 32px;
+  width: 36px;
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -44,7 +44,7 @@ html, body {
   padding: 2px 0;
   color: #2a7f76;
 }
-.brand svg { width: 16px; height: 16px; }
+.brand svg { width: 18px; height: 18px; }
 #toolbar svg {
   fill: none;
   stroke: currentColor;
@@ -71,18 +71,18 @@ button {
 button:hover { background: #f6f1e3; }
 button:disabled { opacity: 0.45; cursor: default; }
 
-/* Rail buttons: icon-only squares in the 32px rail. */
+/* Rail buttons: icon-only squares in the 36px rail. */
 .rail-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin: 0 auto;
   padding: 0;
   border-radius: 7px;
 }
-.rail-btn svg { width: 15px; height: 15px; }
+.rail-btn svg { width: 17px; height: 17px; }
 
 .tool-btn.active { background: #26221d; color: #fff; border-color: #26221d; }
 .primary-btn { background: #2a7f76; border-color: #2a7f76; color: #fff; font-weight: 600; }
@@ -446,7 +446,7 @@ input:disabled { background: #efe9da; color: #8a8170; }
 /* ---------- Status line ---------- */
 #status-line {
   position: fixed;
-  left: 56px;
+  left: 60px;
   bottom: 12px;
   z-index: 45;
   display: flex;
@@ -463,31 +463,31 @@ input:disabled { background: #efe9da; color: #8a8170; }
 }
 #status-count { font-weight: 600; color: #26221d; }
 #status-hint { margin-left: 0; }
-body.panel-expanded #status-line { max-width: calc(100vw - 56px - 446px - 92px); }
+body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px); }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 720px) {
   #toolbar {
     top: 8px;
     left: 8px;
-    width: 32px;
+    width: 36px;
     max-height: calc(100dvh - 16px);
     gap: 3px;
     padding: 3px;
     border-radius: 10px;
   }
-  .brand svg { width: 16px; height: 16px; }
+  .brand svg { width: 18px; height: 18px; }
   /* Bottom sheet sits right of the rail so they never overlap. */
   #properties {
     top: auto;
-    left: 48px;
+    left: 52px;
     right: 8px;
     bottom: 8px;
     width: auto;
     max-height: 72dvh;
   }
   #panel-tab {
-    left: 48px;
+    left: 52px;
     right: 8px;
     top: auto;
     bottom: 8px;
@@ -496,7 +496,7 @@ body.panel-expanded #status-line { max-width: calc(100vw - 56px - 446px - 92px);
     max-height: none;
     text-align: center;
   }
-  #status-line { left: 48px; bottom: 8px; max-width: calc(100vw - 56px); border-radius: 12px; }
+  #status-line { left: 52px; bottom: 8px; max-width: calc(100vw - 60px); border-radius: 12px; }
   body.panel-expanded #status-line { display: none; }
   body.panel-collapsed #status-line { bottom: 58px; }
   #center-btn { right: 12px; bottom: 58px; }
@@ -738,7 +738,7 @@ body.panel-expanded #status-line { max-width: calc(100vw - 56px - 446px - 92px);
 /* Mobile collapsed tab: must override the later desktop #panel-tab rule. */
 @media (max-width: 720px) {
   #panel-tab {
-    left: 48px;
+    left: 52px;
     right: 8px;
     top: auto;
     bottom: 8px;
