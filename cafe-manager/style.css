@@ -115,16 +115,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   inset: 0;
   overflow: hidden;
   background-color: #fbf8f1;
-  /* Fixed 8px dot grid: small dots every 8px, bolder dots every 40px.
+  /* Fixed 8px dot grid: uniform faint 1px dots every 8px.
      --ox / --oy (view offset) are set from JS; table edges are multiples
      of 8px in world coords, so they land exactly on dots. */
   background-image:
-    radial-gradient(circle, rgba(90, 78, 55, 0.5) 1.4px, transparent 2px),
-    radial-gradient(circle, rgba(90, 78, 55, 0.26) 0.9px, transparent 1.4px);
-  background-size: 40px 40px, 8px 8px;
-  background-position:
-    var(--ox, 0px) var(--oy, 0px),
-    var(--ox, 0px) var(--oy, 0px);
+    radial-gradient(circle, rgba(90, 78, 55, 0.2) 0.5px, transparent 1px);
+  background-size: 8px 8px;
+  background-position: var(--ox, 0px) var(--oy, 0px);
   touch-action: none;
   cursor: default;
 }
