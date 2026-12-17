@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261217b">
+<link rel="stylesheet" href="style.css?v=20261217c">
 </head>
 <body>
 <div id="app">
@@ -39,7 +39,12 @@
       <div id="context-menu" hidden></div>
     </section>
 
-    <aside id="properties" aria-label="Side panel">
+    <aside id="properties" class="floating-panel" aria-label="Detail panel">
+      <div class="panel-head">
+        <span id="panel-title">Properties</span>
+        <button type="button" id="panel-collapse-btn" aria-label="Collapse panel" title="Collapse panel">»</button>
+      </div>
+      <div id="panel-body">
       <div id="layout-panel">
         <h2>Properties</h2>
         <p id="no-selection">No table selected. Click a table, or use Draw / Add table to create one.</p>
@@ -75,7 +80,9 @@
         </div>
         <div id="order-body" hidden></div>
       </div>
+      </div>
     </aside>
+    <button type="button" id="panel-tab" hidden aria-label="Expand panel" title="Expand panel"></button>
   </main>
 
   <footer id="status-line">
@@ -86,15 +93,18 @@
 </div>
 
 <div id="menu-modal" hidden>
-  <div id="menu-dialog" role="dialog" aria-modal="true" aria-label="Menu manager">
+  <div id="menu-dialog" role="dialog" aria-modal="false" aria-label="Menu manager">
     <div class="dialog-head">
       <h2>Menu</h2>
-      <button type="button" id="menu-close-btn" aria-label="Close menu manager">✕</button>
+      <div class="dialog-head-actions">
+        <button type="button" id="menu-minimize-btn" aria-label="Minimize menu manager" title="Minimize">−</button>
+        <button type="button" id="menu-close-btn" aria-label="Close menu manager">✕</button>
+      </div>
     </div>
     <div id="menu-manager-body"></div>
   </div>
 </div>
 
-<script src="app.js?v=20261217b"></script>
+<script src="app.js?v=20261217c"></script>
 </body>
 </html>

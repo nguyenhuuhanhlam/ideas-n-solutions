@@ -7,6 +7,7 @@ const STORAGE_KEY = "cafe-manager-v1";
 const MENU_KEY = "cafe-manager-menu-v1";
 const ORDERS_KEY = "cafe-manager-orders-v1";
 const MODE_KEY = "cafe-manager-mode-v1";
+const PANEL_KEY = "cafe-manager-panel-v1";
 
 const SUGAR_LEVELS = [0, 30, 50, 70, 100];
 const ICE_LEVELS = [0, 30, 50, 70, 100];
@@ -107,6 +108,8 @@ let cellSize = CELL_DEFAULT;
 let viewX = 0; // px offset of cell (0,0) from canvas top-left
 let viewY = 0;
 let spaceDown = false;
+let panelCollapsed = loadPanelCollapsed();
+let menuMinimized = false;
 let idCounter = 0;
 
 /* ---------------- DOM ---------------- */
@@ -136,6 +139,13 @@ const orderEmptyEl = document.getElementById("order-empty");
 const orderBodyEl = document.getElementById("order-body");
 const menuModal = document.getElementById("menu-modal");
 const menuManagerBody = document.getElementById("menu-manager-body");
+const panelEl = document.getElementById("properties");
+const panelTitleEl = document.getElementById("panel-title");
+const panelCollapseBtn = document.getElementById("panel-collapse-btn");
+const panelTab = document.getElementById("panel-tab");
+const menuDialog = document.getElementById("menu-dialog");
+const menuMinimizeBtn = document.getElementById("menu-minimize-btn");
+const toolbarEl = document.getElementById("toolbar");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -209,6 +219,54 @@ function loadMode() {
 
 function saveMode() {
   try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* ignore */ }
+}
+
+function loadPanelCollapsed() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PANEL_KEY) || "null");
+    return Boolean(parsed && parsed.collapsed);
+  } catch (e) { return false; }
+}
+
+function savePanelCollapsed() {
+  try { localStorage.setItem(PANEL_KEY, JSON.stringify({ collapsed: panelCollapsed })); } catch (e) { /* ignore */ }
+}
+
+function expandPanel() {
+  if (!panelCollapsed) return;
+  panelCollapsed = false;
+  savePanelCollapsed();
+}
+
+function collapsePanel() {
+  panelCollapsed = true;
+  savePanelCollapsed();
+  render();
+}
+
+/* Floating panel chrome: title, collapsed tab (table name + order total). */
+function renderPanelChrome() {
+  document.body.classList.toggle("panel-collapsed", panelCollapsed);
+  document.body.classList.toggle("panel-expanded", !panelCollapsed);
+  panelEl.hidden = panelCollapsed;
+  panelTab.hidden = !panelCollapsed;
+  const active = mode === "service" ? tableById(serviceTableId) : selected();
+  panelTitleEl.textContent = mode === "service" ? "Order" : "Properties";
+  let tabText = mode === "service" ? "‹ Order" : "‹ Properties";
+  let occupied = false;
+  if (active) {
+    tabText = "‹ " + active.label;
+    const order = orderFor(active.id);
+    if (order) {
+      occupied = true;
+      tabText += " · " + formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
+    }
+  }
+  panelTab.textContent = tabText;
+  panelTab.classList.toggle("occupied", occupied);
+  if (toolbarEl) {
+    document.documentElement.style.setProperty("--toolbar-h", toolbarEl.offsetHeight + "px");
+  }
 }
 
 /* ---------------- Money / order helpers ---------------- */
@@ -392,6 +450,7 @@ function render() {
   if (mode === "layout") renderProperties();
   else renderOrderPanel();
   renderStatus();
+  renderPanelChrome();
 }
 
 function renderProperties() {
@@ -489,6 +548,7 @@ function addTable(x, y, w, h) {
   };
   tables.push(t);
   selectedId = t.id;
+  expandPanel();
   save();
   render();
   return t;
@@ -514,6 +574,7 @@ function duplicateSelected() {
   };
   tables.push(copy);
   selectedId = copy.id;
+  expandPanel();
   save();
   render();
 }
@@ -596,6 +657,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
   const hit = tableAtCell(cx, cy);
   if (hit) {
     selectedId = hit.id;
+    expandPanel();
     if (!hit.locked) {
       drag = {
         kind: "move", startCellX: cx, startCellY: cy,
@@ -712,6 +774,7 @@ canvasWrap.addEventListener("contextmenu", (e) => {
     return;
   }
   selectedId = hit.id;
+  expandPanel();
   render();
   contextMenu.innerHTML = "";
   const title = document.createElement("div");
@@ -768,6 +831,16 @@ document.getElementById("menu-close-btn").addEventListener("click", closeMenuMan
 menuModal.addEventListener("pointerdown", (e) => {
   if (e.target === menuModal) closeMenuManager();
 });
+panelCollapseBtn.addEventListener("click", collapsePanel);
+panelTab.addEventListener("click", () => { expandPanel(); render(); });
+menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(!menuMinimized));
+function setMenuMinimized(next) {
+  menuMinimized = next;
+  menuDialog.classList.toggle("minimized", menuMinimized);
+  menuMinimizeBtn.textContent = menuMinimized ? "+" : "−";
+  menuMinimizeBtn.setAttribute("aria-label", menuMinimized ? "Expand menu manager" : "Minimize menu manager");
+  menuMinimizeBtn.title = menuMinimized ? "Expand" : "Minimize";
+}
 
 for (const btn of document.querySelectorAll(".tool-btn")) {
   btn.addEventListener("click", () => {
@@ -922,6 +995,7 @@ function makeEl(tag, className, text) {
 
 function openTableOrder(tableId) {
   serviceTableId = tableId;
+  expandPanel();
   orderView = "bill";
   pendingItem = null;
   pendingOptions = null;
@@ -1007,7 +1081,7 @@ function renderOrderPanel() {
       const row = makeEl("div", "order-line");
       row.dataset.lineId = line.lineId;
       const info = makeEl("div", "order-line-info");
-      info.appendChild(makeEl("div", "order-line-name", line.name));
+      info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
       const summary = lineOptionsSummary(line);
       if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
       info.appendChild(makeEl("div", "order-line-unit", formatVND(line.unitPrice) + " each"));
@@ -1031,10 +1105,9 @@ function renderOrderPanel() {
       qtyBox.appendChild(minus);
       qtyBox.appendChild(qty);
       qtyBox.appendChild(plus);
-      row.appendChild(qtyBox);
 
-      row.appendChild(makeEl("div", "order-line-total", formatVND(line.unitPrice * line.qty)));
-
+      const controls = makeEl("div", "order-line-controls");
+      controls.appendChild(qtyBox);
       const remove = makeEl("button", "line-remove", "✕");
       remove.type = "button";
       remove.setAttribute("aria-label", "Remove line");
@@ -1043,7 +1116,9 @@ function renderOrderPanel() {
         pruneOrder(table.id);
         render();
       });
-      row.appendChild(remove);
+      controls.appendChild(remove);
+      controls.appendChild(makeEl("div", "order-line-total", formatVND(line.unitPrice * line.qty)));
+      row.appendChild(controls);
       list.appendChild(row);
     }
     orderBodyEl.appendChild(list);
@@ -1116,15 +1191,25 @@ function renderAddItems(table) {
   }
   orderBodyEl.appendChild(tabs);
 
-  const grid = makeEl("div", "menu-grid");
+  const grid = makeEl("div", "menu-item-list");
   const items = menu.items.filter((i) => i.categoryId === activeCategoryId);
   if (!items.length) grid.appendChild(makeEl("p", "panel-note", "No items in this category."));
   for (const item of items) {
-    const btn = makeEl("button", "menu-item-btn");
+    const btn = makeEl("button", "menu-item-row");
     btn.type = "button";
     btn.dataset.itemId = item.id;
-    btn.appendChild(makeEl("span", "menu-item-name", item.name));
+    const main = makeEl("span", "menu-item-main");
+    main.appendChild(makeEl("span", "menu-item-name clamp-2", item.name));
+    const hintParts = [];
+    if (item.sizes) hintParts.push("Size S/M/L");
+    if (item.modifiers.sugar) hintParts.push("Sugar");
+    if (item.modifiers.ice) hintParts.push("Ice");
+    if (item.modifiers.toppings) hintParts.push("Toppings");
+    main.appendChild(makeEl("span", "menu-item-hint",
+      hintParts.length ? hintParts.join(" · ") : "Tap to add"));
+    btn.appendChild(main);
     btn.appendChild(makeEl("span", "menu-item-price", formatVND(itemDisplayPrice(item))));
+    btn.appendChild(makeEl("span", "menu-item-plus", "+"));
     btn.addEventListener("click", () => {
       if (itemNeedsOptions(item)) {
         pendingItem = item;
@@ -1172,7 +1257,7 @@ function renderOptionsSheet(table) {
   back.type = "button";
   back.addEventListener("click", () => { orderView = "add"; pendingItem = null; render(); });
   orderBodyEl.appendChild(back);
-  orderBodyEl.appendChild(makeEl("h3", "options-title", item.name));
+  orderBodyEl.appendChild(makeEl("h3", "options-title clamp-2", item.name));
 
   if (item.sizes) {
     orderBodyEl.appendChild(makeEl("div", "options-label", "Size"));
@@ -1288,11 +1373,13 @@ function renderOptionsSheet(table) {
 /* ---------------- Menu manager ---------------- */
 function openMenuManager() {
   menuModal.hidden = false;
+  setMenuMinimized(false);
   renderMenuManager();
 }
 
 function closeMenuManager() {
   menuModal.hidden = true;
+  setMenuMinimized(false);
   editingItemId = null;
   render();
 }
@@ -1328,7 +1415,7 @@ function renderMenuManager() {
       const row = makeEl("div", "menu-manager-item");
       row.dataset.itemId = item.id;
       const info = makeEl("div", "menu-manager-info");
-      info.appendChild(makeEl("span", "menu-manager-name", item.name));
+      info.appendChild(makeEl("span", "menu-manager-name clamp-2", item.name));
       const priceText = item.sizes
         ? "S " + formatVND(item.sizes.S) + " · M " + formatVND(item.sizes.M) + " · L " + formatVND(item.sizes.L)
         : formatVND(item.price);
@@ -1519,12 +1606,35 @@ function renderMenuManager() {
 setTool(tool);
 render();
 if (anyTableOutsideFrame()) centerView();
-setInterval(render, 60000); // refresh elapsed minutes / badges
+/* Refresh elapsed minutes/badges in place only — a full render here would
+   steal focus from a note / table-name input being typed in. */
+function minuteTick() {
+  for (const el of tablesEl.querySelectorAll(".table.occupied")) {
+    const order = orderFor(el.dataset.id);
+    const badge = el.querySelector(".order-badge");
+    if (!order || !badge) continue;
+    badge.textContent = formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
+    badge.title = "Open order: " + formatVND(orderTotal(order)) +
+      ", opened " + elapsedMinutes(order) + " min ago";
+  }
+  const openedEl = orderBodyEl.querySelector(".order-opened");
+  const serviceOrder = serviceTableId ? orderFor(serviceTableId) : null;
+  if (openedEl && serviceOrder) {
+    const opened = new Date(serviceOrder.openedAt);
+    const hh = String(opened.getHours()).padStart(2, "0");
+    const mm = String(opened.getMinutes()).padStart(2, "0");
+    openedEl.textContent = "Opened " + hh + ":" + mm + " · " + elapsedMinutes(serviceOrder) + " min";
+  }
+  renderPanelChrome();
+}
+setInterval(minuteTick, 60000); // refresh elapsed minutes / badges
 
 /* Small API for smoke tests / debugging. */
 window.CafeManager = {
   getTables: () => tables.map((t) => ({ ...t })),
-  selectTable: (id) => { selectedId = id; render(); },
+  selectTable: (id) => { selectedId = id; expandPanel(); render(); },
+  minuteTick,
+  isPanelCollapsed: () => panelCollapsed,
   addTableInView,
   centerView,
   getView: () => ({ viewX, viewY, cellSize }),

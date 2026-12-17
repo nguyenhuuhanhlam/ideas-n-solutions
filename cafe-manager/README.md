@@ -8,6 +8,14 @@ with any static file server. UI language: English; prices in VND.
 
 ## Current state
 
+The canvas fills the whole viewport; the toolbar, status line, detail
+panel and menu manager are floating panels over it. The right detail
+panel is wide (420px on desktop, a bottom sheet on phones) and can be
+collapsed to a slim tab on the right edge (bottom bar on phones) showing
+the table name and open-order total; selecting/clicking a table expands
+it again. Item lists in the panel are single-column full-width rows, with
+item names wrapping to at most 2 lines.
+
 Two modes, toggled in the toolbar (last mode is remembered):
 
 ### Layout mode — floor editing
@@ -37,7 +45,7 @@ Two modes, toggled in the toolbar (last mode is remembered):
   minutes, line items with options, quantity +/−, remove line, total in
   VND, "Add items", "Close bill", "Cancel order". Removing the last line
   clears the order.
-- "Add items": category tabs + item grid. Items with sizes/modifiers open
+- "Add items": category tabs + single-column item rows. Items with sizes/modifiers open
   an options sheet (size S/M/L, sugar level, ice level, toppings with
   extra prices, note, quantity, live line total); plain items are added
   with one tap. Identical lines merge by quantity. Line prices are
@@ -47,7 +55,8 @@ Two modes, toggled in the toolbar (last mode is remembered):
 
 ### Menu manager
 
-The "Menu" button (both modes) opens the menu manager: items grouped by
+The "Menu" button (both modes) opens the menu manager as a floating
+panel (minimizable to its header bar): items grouped by
 category (Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded), add /
 edit / delete items (name, category, base price, optional S/M/L prices,
 Sugar/Ice/Toppings modifier groups), add categories. A category that
@@ -67,5 +76,6 @@ Browser `localStorage`:
 - `cafe-manager-orders-v1` — open orders keyed by table id
   (openedAt, line items with snapshot prices).
 - `cafe-manager-mode-v1` — last used mode (`layout` / `service`).
+- `cafe-manager-panel-v1` — detail panel collapsed state.
 
 Clearing browser site data resets everything to the seeds.
