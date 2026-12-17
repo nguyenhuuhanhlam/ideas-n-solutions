@@ -35,26 +35,44 @@ Two modes, toggled in the toolbar (last mode is remembered):
 - Right-click a table to lock/unlock its position (also in the properties
   panel, or key L). Locked tables cannot move or resize but can be
   renamed and recolored.
-- Properties panel: name, X/Y/Width/Height in cells, color, duplicate,
-  delete. Keyboard: Delete, arrow keys, Ctrl+D. Deleting a table with an
-  open order asks for confirmation and discards the order; "Clear all"
-  also clears open orders.
+- Properties panel: name, X/Y/Width/Height in cells, seats (1–20,
+  default 4), color, status summary, duplicate, delete. Keyboard:
+  Delete, arrow keys, Ctrl+D. Deleting a table with an open order or a
+  reservation asks for confirmation and discards both; "Clear all" also
+  clears open orders and reservations.
+- Tables are "info cards": the user's color is a strip on the left edge,
+  the border carries the status color (green = Available, amber dashed =
+  Reserved, terracotta = Occupied), and the inside shows name + seats,
+  a status pill and an info line (`Ready`, `Linh · 4 guests · in 45 min`,
+  `94.000 ₫ · 32 min · 3 items`). Small tables adapt by rendered size:
+  medium drops the seats count, compact shows name + status icon + key
+  fact, tiny shows an abbreviated name + status dot. A reservation
+  starting within 15 minutes (or late) gets a solid amber border and a
+  glow ring; an order open over 60 minutes shows its elapsed time in red.
+  The lock badge sits at the bottom-right corner.
 
 ### Service mode — orders
 
 - Click/tap a table to open its order panel; tables cannot be moved or
   resized. Pan and Center still work.
-- Order panel: table status (Available/Occupied), opened time and elapsed
-  minutes, line items with options, quantity +/−, remove line, total in
-  VND, "Add items", "Close bill", "Cancel order". Removing the last line
-  clears the order.
+- Order panel: table status (Available/Reserved/Occupied), seats, opened
+  time and elapsed minutes, line items with options, quantity +/−, remove
+  line, total in VND, "Add items", "Close bill", "Cancel order". Removing
+  the last line clears the order.
+- Reservations: an Available table can be reserved ("Reserve table":
+  date & time defaulting to the next hour, guest name, guests defaulting
+  to the seat count; one active reservation per table). A Reserved table
+  shows the reservation details with "Check in" (clears the reservation
+  and opens ordering), "Edit reservation" and "Cancel reservation".
+  Occupied tables cannot be reserved. Status line counts
+  `N tables · M occupied · R reserved`.
 - "Add items": category tabs + single-column item rows. Items with sizes/modifiers open
   an options sheet (size S/M/L, sugar level, ice level, toppings with
   extra prices, note, quantity, live line total); plain items are added
   with one tap. Identical lines merge by quantity. Line prices are
   snapshotted when added, so later menu edits do not change open bills.
-- Occupied tables show a badge on the canvas with the bill total
-  (compact, e.g. `94k`) and elapsed minutes, in both modes.
+- Occupied/reserved/available state is visible on the canvas info cards
+  in both modes (see Layout mode).
 
 ### Menu manager
 
@@ -65,15 +83,17 @@ edit / delete items (name, category, base price, optional S/M/L prices,
 Sugar/Ice/Toppings modifier groups), add categories. A category that
 still has items cannot be deleted.
 
-Not yet: payment methods, split/merge/move table, kitchen display,
-guest count.
+Not yet: payment methods, split/merge/move table, kitchen display.
 
 ## Data storage
 
 Browser `localStorage`:
 
-- `cafe-manager-v1` — tables (id, label, x, y, w, h, color, locked);
-  seeds 6 tables on first run.
+- `cafe-manager-v1` — tables (id, label, x, y, w, h, color, locked,
+  seats); seeds 6 tables on first run. Older saves without `seats`
+  migrate to 4.
+- `cafe-manager-reservations-v1` — reservations keyed by table id
+  (at ISO datetime, guestName, guests).
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample
   drink menu on first run.
 - `cafe-manager-orders-v1` — open orders keyed by table id

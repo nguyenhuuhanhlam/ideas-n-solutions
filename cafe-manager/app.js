@@ -8,6 +8,7 @@ const MENU_KEY = "cafe-manager-menu-v1";
 const ORDERS_KEY = "cafe-manager-orders-v1";
 const MODE_KEY = "cafe-manager-mode-v1";
 const PANEL_KEY = "cafe-manager-panel-v1";
+const RESERVATIONS_KEY = "cafe-manager-reservations-v1";
 
 const SUGAR_LEVELS = [0, 30, 50, 70, 100];
 const ICE_LEVELS = [0, 30, 50, 70, 100];
@@ -70,19 +71,24 @@ const COLORS = {
   rose: "#e5989b",
   blue: "#4a90d9",
 };
-const DARK_TEXT_COLORS = new Set(["mustard", "sage", "rose"]);
 
 const SEED_TABLES = [
-  { id: "t1", label: "Rectangle 1", x: 10, y: 8, w: 5, h: 2, color: "teal", locked: true },
-  { id: "t2", label: "Rectangle 2", x: 4, y: 8, w: 6, h: 4, color: "terracotta", locked: true },
-  { id: "t3", label: "Rectangle 3", x: 13, y: 14, w: 3, h: 3, color: "mustard", locked: false },
-  { id: "t4", label: "Rectangle 4", x: 16, y: 6, w: 6, h: 4, color: "slate", locked: true },
-  { id: "t5", label: "Rectangle 5", x: 4, y: 14, w: 8, h: 4, color: "plum", locked: false },
-  { id: "t6", label: "Rectangle 1", x: 4, y: 19, w: 8, h: 3, color: "teal", locked: false },
+  { id: "t1", label: "Rectangle 1", x: 10, y: 8, w: 5, h: 2, color: "teal", locked: true, seats: 4 },
+  { id: "t2", label: "Rectangle 2", x: 4, y: 8, w: 6, h: 4, color: "terracotta", locked: true, seats: 6 },
+  { id: "t3", label: "Rectangle 3", x: 13, y: 14, w: 3, h: 3, color: "mustard", locked: false, seats: 4 },
+  { id: "t4", label: "Rectangle 4", x: 16, y: 6, w: 6, h: 4, color: "slate", locked: true, seats: 6 },
+  { id: "t5", label: "Rectangle 5", x: 4, y: 14, w: 8, h: 4, color: "plum", locked: false, seats: 8 },
+  { id: "t6", label: "Rectangle 1", x: 4, y: 19, w: 8, h: 3, color: "teal", locked: false, seats: 6 },
 ];
 
 const LOCK_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z"/></svg>';
+const ICON_SVG = {
+  users: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1M18.5 14.9c1.6.8 2.5 2.5 2.5 5.1"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
+  cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.8 2.8 0 0 1 0 5.6H17M7.5 3.5c0 1.4 1.2 1.6 1.2 3M12 3.5c0 1.4 1.2 1.6 1.2 3"/></svg>',
+};
 
 const HINTS = {
   draw: "Drag to draw a table · click to place a 4×3 table",
@@ -94,10 +100,11 @@ const HINTS = {
 let tables = loadTables();
 let menu = loadMenu();
 let orders = loadOrders();
+let reservations = loadReservations();
 let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
-let orderView = "bill"; // bill | add | options
+let orderView = "bill"; // bill | add | options | reserve
 let activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
 let pendingItem = null;
 let pendingOptions = null;
@@ -130,6 +137,8 @@ const xInput = document.getElementById("prop-x");
 const yInput = document.getElementById("prop-y");
 const wInput = document.getElementById("prop-w");
 const hInput = document.getElementById("prop-h");
+const seatsInput = document.getElementById("prop-seats");
+const propStatusEl = document.getElementById("prop-status");
 const lockedChip = document.getElementById("locked-chip");
 const lockBtn = document.getElementById("lock-btn");
 const swatchesEl = document.getElementById("color-swatches");
@@ -160,6 +169,11 @@ function loadTables() {
   return seed;
 }
 
+function clampSeats(value) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(20, n)) : 4;
+}
+
 function normalizeTable(t) {
   if (!t || typeof t !== "object") return null;
   return {
@@ -171,6 +185,7 @@ function normalizeTable(t) {
     h: Math.max(1, Math.round(Number(t.h) || 1)),
     color: COLORS[t.color] ? t.color : "teal",
     locked: Boolean(t.locked),
+    seats: clampSeats(t.seats),
   };
 }
 
@@ -208,6 +223,40 @@ function loadOrders() {
 
 function saveOrders() {
   try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch (e) { /* ignore */ }
+}
+
+function normalizeReservation(r) {
+  if (!r || typeof r !== "object") return null;
+  const at = new Date(r.at);
+  if (Number.isNaN(at.getTime())) return null;
+  const guests = Math.round(Number(r.guests));
+  return {
+    at: at.toISOString(),
+    guestName: String(r.guestName || "").trim(),
+    guests: Number.isFinite(guests) && guests > 0 ? Math.max(1, Math.min(99, guests)) : 2,
+  };
+}
+
+function loadReservations() {
+  try {
+    const raw = localStorage.getItem(RESERVATIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const clean = {};
+        for (const [id, r] of Object.entries(parsed)) {
+          const normalized = normalizeReservation(r);
+          if (normalized) clean[id] = normalized;
+        }
+        return clean;
+      }
+    }
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function saveReservations() {
+  try { localStorage.setItem(RESERVATIONS_KEY, JSON.stringify(reservations)); } catch (e) { /* ignore */ }
 }
 
 function loadMode() {
@@ -252,17 +301,24 @@ function renderPanelChrome() {
   const active = mode === "service" ? tableById(serviceTableId) : selected();
   panelTitleEl.textContent = mode === "service" ? "Order" : "Properties";
   let tabText = mode === "service" ? "‹ Order" : "‹ Properties";
-  let occupied = false;
+  let status = "";
   if (active) {
     tabText = "‹ " + active.label;
+    status = tableStatus(active);
     const order = orderFor(active.id);
-    if (order) {
-      occupied = true;
+    const reservation = reservationFor(active.id);
+    if (status === "occupied" && order) {
       tabText += " · " + formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
+    } else if (status === "reserved" && reservation) {
+      tabText += " · Reserved " + formatTime(new Date(reservation.at));
+    } else {
+      tabText += " · Available";
     }
   }
   panelTab.textContent = tabText;
-  panelTab.classList.toggle("occupied", occupied);
+  panelTab.classList.toggle("occupied", status === "occupied");
+  panelTab.classList.toggle("reserved", status === "reserved");
+  panelTab.classList.toggle("available", status === "available");
 }
 
 /* ---------------- Money / order helpers ---------------- */
@@ -290,6 +346,48 @@ function orderTotal(order) {
 function elapsedMinutes(order) {
   if (!order) return 0;
   return Math.max(0, Math.floor((Date.now() - new Date(order.openedAt).getTime()) / 60000));
+}
+
+function orderItemCount(order) {
+  if (!order) return 0;
+  return order.items.reduce((sum, line) => sum + line.qty, 0);
+}
+
+function reservationFor(tableId) {
+  return reservations[tableId] || null;
+}
+
+/* Occupied (open order) wins over Reserved, which wins over Available. */
+function tableStatus(t) {
+  if (!t) return "available";
+  if (orderFor(t.id)) return "occupied";
+  if (reservationFor(t.id)) return "reserved";
+  return "available";
+}
+
+function formatTime(date) {
+  return String(date.getHours()).padStart(2, "0") + ":" +
+    String(date.getMinutes()).padStart(2, "0");
+}
+
+/* Minutes until the reservation (negative = late). */
+function reservationDiffMinutes(reservation, now) {
+  return Math.round((new Date(reservation.at).getTime() - (now || Date.now())) / 60000);
+}
+
+function reservationTimingText(reservation, now) {
+  const diff = reservationDiffMinutes(reservation, now);
+  if (diff > 0) return "in " + diff + " min";
+  if (diff < 0) return Math.abs(diff) + " min late";
+  return "due now";
+}
+
+function isReservationSoon(reservation, now) {
+  return reservationDiffMinutes(reservation, now) <= 15;
+}
+
+function isOrderLong(order) {
+  return elapsedMinutes(order) > 60;
 }
 
 function tableById(id) {
@@ -372,6 +470,187 @@ function offscreenCount() {
 /* ---------------- Rendering ---------------- */
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
+/* Info-card density from the rendered pixel size of the rectangle. */
+function tableDensity(t) {
+  const w = t.w * cellSize;
+  const h = t.h * cellSize;
+  if (w >= 120 && h >= 72) return "full";
+  if (w >= 84 && h >= 56) return "medium";
+  if (w >= 60 && h >= 40) return "compact";
+  return "tiny";
+}
+
+function abbreviatedLabel(label) {
+  const m = /^([A-Za-z]+)\s*(\d+)$/.exec(String(label).trim());
+  if (m) return m[1].charAt(0).toUpperCase() + m[2];
+  return String(label).slice(0, 3);
+}
+
+function statusIcon(status) {
+  return status === "reserved" ? ICON_SVG.clock
+    : status === "occupied" ? ICON_SVG.cup : ICON_SVG.check;
+}
+
+/* Plain-text summary used as the table tooltip. */
+function tableSummary(t) {
+  const status = tableStatus(t);
+  const order = orderFor(t.id);
+  const reservation = reservationFor(t.id);
+  let detail = "Ready";
+  if (status === "reserved" && reservation) {
+    detail = "Reserved " + formatTime(new Date(reservation.at)) +
+      (reservation.guestName ? " · " + reservation.guestName : "") +
+      " · " + reservation.guests + " guests · " + reservationTimingText(reservation);
+  } else if (status === "occupied" && order) {
+    detail = formatVND(orderTotal(order)) + " · " + elapsedMinutes(order) +
+      " min · " + orderItemCount(order) + " items";
+  }
+  return t.label + " · " + t.seats + " seats · " +
+    status.charAt(0).toUpperCase() + status.slice(1) + " · " + detail;
+}
+
+/* Option B "Info card": status border, user color as left strip,
+   name + seats header, status pill, info line — all inside the rectangle.
+   Rebuilt in place by minuteTick (canvas only, never steals panel focus). */
+function fillTableCard(el, t) {
+  const status = tableStatus(t);
+  const density = tableDensity(t);
+  const order = orderFor(t.id);
+  const reservation = reservationFor(t.id);
+  const soon = status === "reserved" && reservation && isReservationSoon(reservation);
+  const long = status === "occupied" && order && isOrderLong(order);
+  el.classList.toggle("status-available", status === "available");
+  el.classList.toggle("status-reserved", status === "reserved");
+  el.classList.toggle("status-occupied", status === "occupied");
+  el.classList.toggle("occupied", status === "occupied");
+  el.classList.toggle("reserved", status === "reserved");
+  el.classList.toggle("density-full", density === "full");
+  el.classList.toggle("density-medium", density === "medium");
+  el.classList.toggle("density-compact", density === "compact");
+  el.classList.toggle("density-tiny", density === "tiny");
+  el.classList.toggle("soon", Boolean(soon));
+  el.classList.toggle("long", Boolean(long));
+  el.classList.toggle("locked", t.locked);
+  el.dataset.status = status;
+  el.dataset.density = density;
+  el.title = tableSummary(t);
+  el.innerHTML = "";
+
+  const strip = document.createElement("span");
+  strip.className = "table-strip";
+  strip.style.background = COLORS[t.color];
+  el.appendChild(strip);
+
+  const card = document.createElement("div");
+  card.className = "table-card";
+  el.appendChild(card);
+
+  const head = document.createElement("div");
+  head.className = "table-head";
+  const label = document.createElement("span");
+  label.className = "table-label";
+  label.textContent = density === "compact" || density === "tiny"
+    ? abbreviatedLabel(t.label) : t.label;
+  head.appendChild(label);
+  if (density === "full") {
+    const seats = document.createElement("span");
+    seats.className = "table-seats";
+    seats.title = t.seats + " seats";
+    seats.innerHTML = ICON_SVG.users;
+    seats.appendChild(document.createTextNode(String(t.seats)));
+    head.appendChild(seats);
+  }
+  if (density === "tiny") {
+    const dot = document.createElement("span");
+    dot.className = "status-dot";
+    head.appendChild(dot);
+  }
+  card.appendChild(head);
+
+  if (density === "full" || density === "medium") {
+    const pill = document.createElement("span");
+    pill.className = "status-pill";
+    pill.innerHTML = statusIcon(status);
+    let pillText = "Available";
+    if (status === "reserved" && reservation) {
+      pillText = density === "full"
+        ? "Reserved " + formatTime(new Date(reservation.at))
+        : formatTime(new Date(reservation.at));
+    } else if (status === "occupied") {
+      pillText = "Occupied";
+    }
+    pill.appendChild(document.createTextNode(pillText));
+    card.appendChild(pill);
+
+    const info = document.createElement("div");
+    info.className = "table-info";
+    if (status === "available") {
+      info.textContent = "Ready";
+    } else if (status === "reserved" && reservation) {
+      if (density === "full") {
+        const parts = [];
+        if (reservation.guestName) parts.push(reservation.guestName);
+        parts.push(reservation.guests + (reservation.guests === 1 ? " guest" : " guests"));
+        info.appendChild(document.createTextNode(parts.join(" · ") + " · "));
+        const timing = document.createElement("span");
+        timing.className = "table-timing" +
+          (reservationDiffMinutes(reservation) < 0 ? " warn" : "");
+        timing.textContent = reservationTimingText(reservation);
+        info.appendChild(timing);
+      } else {
+        info.textContent = reservation.guestName || reservationTimingText(reservation);
+      }
+    } else if (status === "occupied" && order) {
+      if (density === "full") {
+        info.appendChild(document.createTextNode(formatVND(orderTotal(order)) + " · "));
+        const elapsed = document.createElement("span");
+        elapsed.className = "table-elapsed" + (long ? " warn" : "");
+        elapsed.textContent = elapsedMinutes(order) + " min";
+        info.appendChild(elapsed);
+        const count = orderItemCount(order);
+        info.appendChild(document.createTextNode(
+          " · " + count + (count === 1 ? " item" : " items")));
+      } else {
+        info.textContent = formatVND(orderTotal(order));
+      }
+    }
+    card.appendChild(info);
+  } else if (density === "compact") {
+    const fact = document.createElement("div");
+    fact.className = "table-fact";
+    fact.innerHTML = statusIcon(status);
+    let factText = "Ready";
+    if (status === "reserved" && reservation) {
+      factText = formatTime(new Date(reservation.at));
+    } else if (status === "occupied" && order) {
+      factText = formatCompact(orderTotal(order));
+    }
+    const factSpan = document.createElement("span");
+    factSpan.className = "table-fact-text" + (long ? " warn" : "");
+    factSpan.textContent = factText;
+    fact.appendChild(factSpan);
+    card.appendChild(fact);
+  }
+
+  if (t.locked) {
+    const badge = document.createElement("span");
+    badge.className = "lock-badge";
+    badge.title = "Position locked";
+    badge.innerHTML = LOCK_SVG;
+    el.appendChild(badge);
+  }
+}
+
+function buildTableEl(t, isActive) {
+  const el = document.createElement("div");
+  el.className = "table" + (isActive ? " selected" : "");
+  el.dataset.id = t.id;
+  el.style.width = t.w * cellSize + "px";
+  el.style.height = t.h * cellSize + "px";
+  fillTableCard(el, t);
+  return el;
+}
+
 function render() {
   canvas.style.setProperty("--cell", cellSize + "px");
   canvas.style.setProperty("--ox", viewX + "px");
@@ -382,36 +661,10 @@ function render() {
   tablesEl.innerHTML = "";
   for (const t of tables) {
     const { px, py } = cellToPx(t.x, t.y);
-    const order = orderFor(t.id);
     const isActive = mode === "service" ? t.id === serviceTableId : t.id === selectedId;
-    const el = document.createElement("div");
-    el.className = "table" + (isActive ? " selected" : "") + (order ? " occupied" : "");
-    el.dataset.id = t.id;
+    const el = buildTableEl(t, isActive);
     el.style.left = px + "px";
     el.style.top = py + "px";
-    el.style.width = t.w * cellSize + "px";
-    el.style.height = t.h * cellSize + "px";
-    el.style.background = COLORS[t.color];
-    el.style.color = DARK_TEXT_COLORS.has(t.color) ? "#26221d" : "#ffffff";
-    const label = document.createElement("span");
-    label.className = "table-label";
-    label.textContent = t.label;
-    el.appendChild(label);
-    if (t.locked) {
-      const badge = document.createElement("span");
-      badge.className = "lock-badge";
-      badge.title = "Position locked";
-      badge.innerHTML = LOCK_SVG;
-      el.appendChild(badge);
-    }
-    if (order) {
-      const badge = document.createElement("span");
-      badge.className = "order-badge";
-      badge.textContent = formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
-      badge.title = "Open order: " + formatVND(orderTotal(order)) +
-        ", opened " + elapsedMinutes(order) + " min ago";
-      el.appendChild(badge);
-    }
     tablesEl.appendChild(el);
 
     if (mode === "layout" && t.id === selectedId && !t.locked) {
@@ -459,6 +712,8 @@ function renderProperties() {
   yInput.value = t.y;
   wInput.value = t.w;
   hInput.value = t.h;
+  if (document.activeElement !== seatsInput) seatsInput.value = t.seats;
+  propStatusEl.textContent = "Status: " + tableSummary(t).split(" · ").slice(2).join(" · ");
   for (const input of [xInput, yInput, wInput, hInput]) input.disabled = t.locked;
   lockedChip.hidden = !t.locked;
   lockBtn.textContent = t.locked ? "Unlock position" : "Lock position";
@@ -468,13 +723,10 @@ function renderProperties() {
 }
 
 function renderStatus() {
-  if (mode === "service") {
-    const occupied = tables.filter((t) => orderFor(t.id)).length;
-    statusCount.textContent = tables.length + " tables · " + occupied + " occupied";
-  } else {
-    const locked = tables.filter((t) => t.locked).length;
-    statusCount.textContent = tables.length + " tables · " + locked + " locked";
-  }
+  const occupied = tables.filter((t) => tableStatus(t) === "occupied").length;
+  const reserved = tables.filter((t) => tableStatus(t) === "reserved").length;
+  statusCount.textContent = tables.length + " tables · " + occupied +
+    " occupied · " + reserved + " reserved";
   const topLeft = pxToCell(0, 0);
   statusView.textContent = "View cell (" + topLeft.cx + ", " + topLeft.cy + ")";
   statusHint.textContent = mode === "service"
@@ -541,6 +793,7 @@ function addTable(x, y, w, h) {
     x, y, w: w || 4, h: h || 3,
     color: colorNames[tables.length % colorNames.length],
     locked: false,
+    seats: 4,
   };
   tables.push(t);
   selectedId = t.id;
@@ -578,14 +831,23 @@ function duplicateSelected() {
 function deleteSelected() {
   const t = selected();
   if (!t) return;
-  if (orderFor(t.id)) {
+  const order = orderFor(t.id);
+  const reservation = reservationFor(t.id);
+  if (order || reservation) {
+    const parts = [];
+    if (order) parts.push("an open order (" + formatVND(orderTotal(order)) + ")");
+    if (reservation) {
+      parts.push("a reservation (" + formatTime(new Date(reservation.at)) +
+        (reservation.guestName ? ", " + reservation.guestName : "") + ")");
+    }
     const ok = window.confirm(
-      t.label + " has an open order (" + formatVND(orderTotal(orderFor(t.id))) +
-      "). Delete the table and discard its order?"
+      t.label + " has " + parts.join(" and ") +
+      ". Delete the table and discard " +
+      (order && reservation ? "both" : order ? "its order" : "its reservation") + "?"
     );
     if (!ok) return;
-    delete orders[t.id];
-    saveOrders();
+    if (order) { delete orders[t.id]; saveOrders(); }
+    if (reservation) { delete reservations[t.id]; saveReservations(); }
   }
   tables = tables.filter((item) => item.id !== t.id);
   selectedId = null;
@@ -780,6 +1042,7 @@ canvasWrap.addEventListener("contextmenu", (e) => {
   meta.className = "ctx-meta";
   meta.textContent =
     hit.w + "×" + hit.h + " cells at (" + hit.x + ", " + hit.y + ") · " +
+    hit.seats + " seats · " +
     (hit.locked ? "Position locked" : "Position unlocked");
   const btn = document.createElement("button");
   btn.type = "button";
@@ -863,15 +1126,21 @@ centerBtn.addEventListener("click", centerView);
 document.getElementById("clear-btn").addEventListener("click", () => {
   if (!tables.length) return;
   const openOrders = Object.keys(orders).length;
+  const openReservations = Object.keys(reservations).length;
+  const extras = [];
+  if (openOrders) extras.push(openOrders + " open order(s)");
+  if (openReservations) extras.push(openReservations + " reservation(s)");
   const msg = "Delete all " + tables.length + " tables?" +
-    (openOrders ? " This also discards " + openOrders + " open order(s)." : "");
+    (extras.length ? " This also discards " + extras.join(" and ") + "." : "");
   if (window.confirm(msg)) {
     tables = [];
     orders = {};
+    reservations = {};
     selectedId = null;
     serviceTableId = null;
     save();
     saveOrders();
+    saveReservations();
     render();
   }
 });
@@ -917,6 +1186,13 @@ bindNumberInput(xInput, "x");
 bindNumberInput(yInput, "y");
 bindNumberInput(wInput, "w", 1);
 bindNumberInput(hInput, "h", 1);
+seatsInput.addEventListener("change", () => {
+  const t = selected();
+  if (!t) return;
+  t.seats = clampSeats(seatsInput.value);
+  save();
+  render();
+});
 
 lockBtn.addEventListener("click", () => toggleLock(selected()));
 document.getElementById("duplicate-btn").addEventListener("click", duplicateSelected);
@@ -1019,6 +1295,10 @@ function lineKey(line) {
 }
 
 function addOrderLine(tableId, line) {
+  if (reservations[tableId]) {
+    delete reservations[tableId];
+    saveReservations();
+  }
   const order = ensureOrder(tableId);
   const existing = order.items.find((l) => lineKey(l) === lineKey(line));
   if (existing) existing.qty += line.qty;
@@ -1050,23 +1330,74 @@ function renderOrderPanel() {
   orderBodyEl.innerHTML = "";
 
   const order = orderFor(table.id);
+  const reservation = reservationFor(table.id);
+  const status = tableStatus(table);
   const head = makeEl("div", "order-head");
   head.appendChild(makeEl("h2", null, table.label));
-  const status = makeEl("span", "order-status " + (order ? "occupied" : "available"),
-    order ? "Occupied" : "Available");
-  head.appendChild(status);
+  const statusText = status === "occupied" ? "Occupied"
+    : status === "reserved" && reservation
+      ? "Reserved " + formatTime(new Date(reservation.at))
+      : "Available";
+  head.appendChild(makeEl("span", "order-status " + status, statusText));
   orderBodyEl.appendChild(head);
+  orderBodyEl.appendChild(makeEl("p", "panel-note order-seats",
+    table.seats + (table.seats === 1 ? " seat" : " seats")));
 
   if (order) {
     const opened = new Date(order.openedAt);
-    const hh = String(opened.getHours()).padStart(2, "0");
-    const mm = String(opened.getMinutes()).padStart(2, "0");
     orderBodyEl.appendChild(makeEl("p", "panel-note order-opened",
-      "Opened " + hh + ":" + mm + " · " + elapsedMinutes(order) + " min"));
+      "Opened " + formatTime(opened) + " · " + elapsedMinutes(order) + " min"));
   }
 
+  if (orderView === "reserve") { renderReserveForm(table); return; }
   if (orderView === "add") { renderAddItems(table); return; }
   if (orderView === "options" && pendingItem) { renderOptionsSheet(table); return; }
+
+  // Reserved table: reservation details + check-in / edit / cancel.
+  if (status === "reserved" && reservation) {
+    const when = new Date(reservation.at);
+    const card = makeEl("div", "reservation-card");
+    card.appendChild(makeEl("div", "reservation-guest",
+      reservation.guestName || "Guest"));
+    card.appendChild(makeEl("div", "reservation-meta",
+      reservation.guests + (reservation.guests === 1 ? " guest" : " guests") +
+      " · " + when.toLocaleDateString() + " " + formatTime(when)));
+    const timing = makeEl("div", "reservation-timing" +
+      (reservationDiffMinutes(reservation) < 0 ? " warn" : ""),
+      reservationTimingText(reservation));
+    card.appendChild(timing);
+    orderBodyEl.appendChild(card);
+
+    const actions = makeEl("div", "order-actions");
+    const checkInBtn = makeEl("button", "primary-btn", "Check in");
+    checkInBtn.type = "button";
+    checkInBtn.id = "check-in-btn";
+    checkInBtn.addEventListener("click", () => {
+      delete reservations[table.id];
+      saveReservations();
+      orderView = "add"; // straight into ordering
+      render();
+    });
+    actions.appendChild(checkInBtn);
+    const editBtn = makeEl("button", null, "Edit reservation");
+    editBtn.type = "button";
+    editBtn.id = "edit-reservation-btn";
+    editBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
+    actions.appendChild(editBtn);
+    const cancelResBtn = makeEl("button", "danger-btn", "Cancel reservation");
+    cancelResBtn.type = "button";
+    cancelResBtn.id = "cancel-reservation-btn";
+    cancelResBtn.addEventListener("click", () => {
+      if (window.confirm("Cancel the reservation for " + table.label + "?")) {
+        delete reservations[table.id];
+        saveReservations();
+        render();
+      }
+    });
+    actions.appendChild(cancelResBtn);
+    orderBodyEl.appendChild(actions);
+    return;
+  }
 
   // Bill view
   if (!order || order.items.length === 0) {
@@ -1133,6 +1464,13 @@ function renderOrderPanel() {
   addBtn.id = "add-items-btn";
   addBtn.addEventListener("click", () => { orderView = "add"; render(); });
   actions.appendChild(addBtn);
+  if (status === "available") {
+    const reserveBtn = makeEl("button", null, "Reserve table");
+    reserveBtn.type = "button";
+    reserveBtn.id = "reserve-table-btn";
+    reserveBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
+    actions.appendChild(reserveBtn);
+  }
   if (order && order.items.length) {
     const closeBtn = makeEl("button", null, "Close bill");
     closeBtn.type = "button";
@@ -1157,6 +1495,90 @@ function renderOrderPanel() {
     });
     actions.appendChild(cancelBtn);
   }
+  orderBodyEl.appendChild(actions);
+}
+
+function toLocalInputValue(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
+    "T" + pad(date.getHours()) + ":" + pad(date.getMinutes());
+}
+
+function nextHourDate() {
+  const d = new Date();
+  d.setMinutes(0, 0, 0);
+  d.setHours(d.getHours() + 1);
+  return d;
+}
+
+function renderReserveForm(table) {
+  const existing = reservationFor(table.id);
+  orderBodyEl.appendChild(makeEl("h3", "options-title",
+    existing ? "Edit reservation" : "Reserve table"));
+
+  function field(labelText, input) {
+    const wrap = makeEl("label", "reserve-field");
+    wrap.appendChild(makeEl("span", null, labelText));
+    wrap.appendChild(input);
+    orderBodyEl.appendChild(wrap);
+    return input;
+  }
+
+  const atInput = document.createElement("input");
+  atInput.type = "datetime-local";
+  atInput.id = "reserve-at";
+  atInput.value = toLocalInputValue(existing ? new Date(existing.at) : nextHourDate());
+  field("Date & time", atInput);
+
+  const guestInput = document.createElement("input");
+  guestInput.type = "text";
+  guestInput.id = "reserve-guest";
+  guestInput.placeholder = "Guest name";
+  guestInput.autocomplete = "off";
+  guestInput.value = existing ? existing.guestName : "";
+  field("Guest name", guestInput);
+
+  const guestsInput = document.createElement("input");
+  guestsInput.type = "number";
+  guestsInput.id = "reserve-guests";
+  guestsInput.min = "1";
+  guestsInput.max = "99";
+  guestsInput.step = "1";
+  guestsInput.value = existing ? existing.guests : table.seats;
+  field("Guests", guestsInput);
+
+  const actions = makeEl("div", "order-actions");
+  const saveBtn = makeEl("button", "primary-btn", "Save reservation");
+  saveBtn.type = "button";
+  saveBtn.id = "reserve-save-btn";
+  saveBtn.addEventListener("click", () => {
+    const at = new Date(atInput.value);
+    const guestName = guestInput.value.trim();
+    if (!atInput.value || Number.isNaN(at.getTime())) {
+      window.alert("Pick a valid date and time.");
+      return;
+    }
+    if (!guestName) {
+      window.alert("Guest name is required.");
+      return;
+    }
+    const guestsRaw = Math.round(Number(guestsInput.value));
+    reservations[table.id] = {
+      at: at.toISOString(),
+      guestName,
+      guests: Number.isFinite(guestsRaw) && guestsRaw > 0
+        ? Math.max(1, Math.min(99, guestsRaw)) : table.seats,
+    };
+    saveReservations();
+    orderView = "bill";
+    render();
+  });
+  actions.appendChild(saveBtn);
+  const cancelBtn = makeEl("button", null, "Cancel");
+  cancelBtn.type = "button";
+  cancelBtn.id = "reserve-cancel-btn";
+  cancelBtn.addEventListener("click", () => { orderView = "bill"; render(); });
+  actions.appendChild(cancelBtn);
   orderBodyEl.appendChild(actions);
 }
 
@@ -1602,25 +2024,28 @@ function renderMenuManager() {
 setTool(tool);
 render();
 if (anyTableOutsideFrame()) centerView();
-/* Refresh elapsed minutes/badges in place only — a full render here would
-   steal focus from a note / table-name input being typed in. */
+/* Refresh elapsed / in-min / soon / long states in place only — a full
+   render here would steal focus from a note / table-name / reservation
+   input being typed in. Table cards live on the canvas, so rebuilding
+   their inner content cannot touch panel inputs. */
 function minuteTick() {
-  for (const el of tablesEl.querySelectorAll(".table.occupied")) {
-    const order = orderFor(el.dataset.id);
-    const badge = el.querySelector(".order-badge");
-    if (!order || !badge) continue;
-    badge.textContent = formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
-    badge.title = "Open order: " + formatVND(orderTotal(order)) +
-      ", opened " + elapsedMinutes(order) + " min ago";
+  for (const el of tablesEl.querySelectorAll(".table")) {
+    const t = tableById(el.dataset.id);
+    if (t) fillTableCard(el, t);
   }
   const openedEl = orderBodyEl.querySelector(".order-opened");
   const serviceOrder = serviceTableId ? orderFor(serviceTableId) : null;
   if (openedEl && serviceOrder) {
-    const opened = new Date(serviceOrder.openedAt);
-    const hh = String(opened.getHours()).padStart(2, "0");
-    const mm = String(opened.getMinutes()).padStart(2, "0");
-    openedEl.textContent = "Opened " + hh + ":" + mm + " · " + elapsedMinutes(serviceOrder) + " min";
+    openedEl.textContent = "Opened " + formatTime(new Date(serviceOrder.openedAt)) +
+      " · " + elapsedMinutes(serviceOrder) + " min";
   }
+  const timingEl = orderBodyEl.querySelector(".reservation-timing");
+  const serviceReservation = serviceTableId ? reservationFor(serviceTableId) : null;
+  if (timingEl && serviceReservation) {
+    timingEl.textContent = reservationTimingText(serviceReservation);
+    timingEl.classList.toggle("warn", reservationDiffMinutes(serviceReservation) < 0);
+  }
+  renderStatus();
   renderPanelChrome();
 }
 setInterval(minuteTick, 60000); // refresh elapsed minutes / badges
@@ -1639,4 +2064,6 @@ window.CafeManager = {
   openTableOrder,
   getMenu: () => JSON.parse(JSON.stringify(menu)),
   getOrders: () => JSON.parse(JSON.stringify(orders)),
+  getReservations: () => JSON.parse(JSON.stringify(reservations)),
+  getTableStatus: (id) => tableStatus(tableById(id)),
 };

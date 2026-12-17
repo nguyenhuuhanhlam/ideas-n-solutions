@@ -144,31 +144,141 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 #tables { position: absolute; inset: 0; }
 
+/* Option B "Info card": soft body, user color as a left strip, border
+   carries the status color, information inside the rectangle. */
 .table {
   position: absolute;
-  border-radius: 8px;
-  border: 2px solid rgba(0, 0, 0, 0.18);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 6px;
+  border-radius: 9px;
+  border: 2.5px solid #2e9e62;
+  background: #fffdf8;
+  color: #2b2620;
   user-select: none;
   -webkit-user-select: none;
+  box-shadow: 0 1px 4px rgba(38, 34, 29, 0.12);
+}
+.table.status-available { border-color: #2e9e62; }
+.table.status-reserved { border-color: #d9930d; border-style: dashed; background: #fffaf0; }
+.table.status-occupied { border-color: #c75b39; background: #fff8f4; }
+/* Reserved starting within 15 min (or late): solid border + glow ring. */
+.table.status-reserved.soon {
+  border-style: solid;
+  box-shadow: 0 0 0 4px rgba(217, 147, 13, 0.32), 0 0 0 8px rgba(217, 147, 13, 0.15);
+}
+.table.selected { outline: 2.5px solid #1c6dd9; outline-offset: 2px; }
+
+.table-strip {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 7px;
+  border-radius: 6px 0 0 6px;
+  pointer-events: none;
+}
+.table-card {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 6px 14px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 .table .table-label {
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
+  min-width: 0;
 }
-.table.selected { border-color: #1c6dd9; box-shadow: 0 0 0 2px rgba(28, 109, 217, 0.35); }
+.table-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6f675a;
+  flex: none;
+}
+.table-seats svg, .status-pill svg, .table-fact svg {
+  width: 13px; height: 13px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.status-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+.status-available .status-pill { background: #2e9e62; }
+.status-reserved .status-pill { background: #d9930d; }
+.status-occupied .status-pill { background: #c75b39; }
+.table-info {
+  margin-top: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #45403a;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table.locked .table-info { padding-right: 13px; }
+.table-info .warn, .table-fact .warn { color: #c0392b; font-weight: 800; }
+.table-fact {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #45403a;
+  white-space: nowrap;
+}
+.status-available .table-fact { color: #1e6b4a; }
+.status-reserved .table-fact { color: #9a6a08; }
+.status-occupied .table-fact { color: #8a3a1e; }
+.status-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  flex: none;
+}
+.status-available .status-dot { background: #2e9e62; }
+.status-reserved .status-dot { background: #e8a51c; }
+.status-occupied .status-dot { background: #c75b39; }
 
+/* Adaptive densities (from rendered pixel size, set in JS). */
+.table.density-medium .table-card { padding: 5px 7px 5px 13px; }
+.table.density-medium .table-label { font-size: 13px; }
+.table.density-medium .status-pill { margin-top: 3px; padding: 1px 8px; }
+.table.density-medium .table-info { font-size: 11px; }
+.table.density-compact .table-card { padding: 4px 6px 4px 12px; justify-content: center; }
+.table.density-compact .table-label { font-size: 12.5px; }
+.table.density-tiny .table-card { padding: 2px 5px 2px 11px; justify-content: center; }
+.table.density-tiny .table-label { font-size: 11.5px; }
+.table.density-compact .table-strip, .table.density-tiny .table-strip { width: 5px; }
+
+/* Lock badge: bottom-right corner, clear of the seats count (top-right). */
 .lock-badge {
   position: absolute;
-  top: -9px;
+  bottom: -9px;
   right: -9px;
   width: 20px;
   height: 20px;
@@ -179,6 +289,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  z-index: 4;
 }
 .lock-badge svg { width: 12px; height: 12px; fill: currentColor; }
 
@@ -260,7 +371,7 @@ body.panel-expanded #center-btn { right: 446px; }
 .prop-row label, .prop-label { font-size: 13px; font-weight: 600; color: #5c5546; }
 #prop-name { flex: 1; min-width: 120px; }
 
-input[type="text"], input[type="number"] {
+input[type="text"], input[type="number"], input[type="datetime-local"] {
   font: inherit;
   font-size: 14px;
   padding: 6px 8px;
@@ -295,6 +406,12 @@ input:disabled { background: #efe9da; color: #8a8170; }
 }
 .prop-grid input { width: 100%; }
 .prop-note { font-size: 12px; color: #8a8170; margin: 6px 0 12px; }
+#prop-seats { width: 84px; }
+.prop-status {
+  font-size: 13px; font-weight: 600; color: #45403a;
+  background: #f6f1e3; border: 1px solid #e3dccb; border-radius: 10px;
+  padding: 8px 10px; margin: 0 0 12px; line-height: 1.45;
+}
 
 #color-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
 .swatch {
@@ -384,23 +501,29 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
 .mode-btn.active { background: #2a7f76; color: #fff; border-color: #2a7f76; font-weight: 600; }
 [hidden] { display: none !important; }
 
-/* ---------- Occupied table badge ---------- */
-.table.occupied { border-color: #b45309; box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.35); }
-.order-badge {
-  position: absolute;
-  left: 50%;
-  bottom: -11px;
-  transform: translateX(-50%);
-  background: #b45309;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 999px;
-  padding: 2px 8px;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 4;
+/* ---------- Reservation card / form (Service panel) ---------- */
+.reservation-card {
+  border: 1.5px dashed #d9930d;
+  background: #fdf6e3;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 10px;
 }
+.reservation-guest { font-weight: 700; font-size: 16px; }
+.reservation-meta { font-size: 13px; color: #5c5546; margin-top: 3px; }
+.reservation-timing { font-size: 13px; font-weight: 700; color: #9a6a08; margin-top: 6px; }
+.reservation-timing.warn { color: #c0392b; }
+.reserve-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5c5546;
+  margin-bottom: 12px;
+}
+.reserve-field input { width: 100%; }
+.order-seats { margin: 4px 0 0; }
 
 /* ---------- Order panel ---------- */
 .panel-note { color: #5c5546; font-size: 13px; line-height: 1.5; }
@@ -410,7 +533,8 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
   font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px;
 }
 .order-status.available { background: #dcefe4; color: #1e6b4a; }
-.order-status.occupied { background: #fbe3cf; color: #9a4a08; }
+.order-status.occupied { background: #f6d3c4; color: #8a3a1e; }
+.order-status.reserved { background: #fbe7bd; color: #7a5505; }
 .order-opened { margin: 4px 0 10px; }
 
 .order-lines { display: flex; flex-direction: column; }
@@ -569,7 +693,9 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#panel-tab.occupied { border-color: #b45309; color: #9a4a08; }
+#panel-tab.occupied { border-color: #c75b39; color: #8a3a1e; }
+#panel-tab.reserved { border-color: #d9930d; color: #7a5505; }
+#panel-tab.available { border-color: #2e9e62; color: #1e6b4a; }
 
 /* Item names: at most 2 lines, then ellipsis. */
 .clamp-2 {
@@ -581,3 +707,35 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
   overflow-wrap: anywhere;
 }
 .options-title { line-height: 1.35; }
+
+/* Info-card fit fixes (from screenshot review): full-density info line
+   wraps to at most 2 lines instead of truncating the timing/item count. */
+.table.density-full .table-info {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.table.density-medium .table-card { padding: 5px 6px 5px 12px; }
+.table.density-medium .status-pill { font-size: 10.5px; padding: 1px 7px; gap: 3px; }
+.table.density-medium .status-pill svg { width: 12px; height: 12px; }
+.table.density-tiny .table-head { justify-content: flex-start; gap: 4px; }
+.table.density-tiny .table-label { flex: none; }
+
+/* Mobile collapsed tab: must override the later desktop #panel-tab rule. */
+@media (max-width: 720px) {
+  #panel-tab {
+    left: 74px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-height: none;
+    writing-mode: horizontal-tb;
+    text-align: center;
+    padding: 12px 10px;
+  }
+  body.panel-collapsed #center-btn { bottom: 158px; }
+}

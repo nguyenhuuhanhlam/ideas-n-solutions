@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261217d">
+<link rel="stylesheet" href="style.css?v=20261217e">
 </head>
 <body>
 <div id="app">
@@ -94,6 +94,11 @@
           </div>
           <p class="prop-note">Position and size are in grid cells.</p>
           <div class="prop-row">
+            <label for="prop-seats">Seats</label>
+            <input type="number" id="prop-seats" step="1" min="1" max="20">
+          </div>
+          <p id="prop-status" class="prop-status"></p>
+          <div class="prop-row">
             <span class="prop-label">Color</span>
             <div id="color-swatches"></div>
           </div>
@@ -137,6 +142,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261217d"></script>
+<script src="app.js?v=20261217e"></script>
 </body>
 </html>
