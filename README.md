@@ -20,6 +20,7 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 | Mientay Website — demo tái thiết kế mientay.com.vn theo bố cục kienviet.net, đủ 34 dự án thật | `mientay-demo/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/mientay-demo/ |
 | Hairline UI — kit giao diện hairline grid dùng lại: chỉ line 1px, không card/shadow/bo góc | `hairline-ui/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/hairline-ui/demo.html |
 | Miu — Anime Chat — prototype chat với nhân vật nữ anime, 4 biểu cảm đổi theo nội dung, trả lời mẫu chưa nối API | `anime-chat/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/ |
+| Agri Sales — demo quản lý bán hàng phân bón & thuốc BVTV: xuất nhập tồn theo lô/HSD, nhân viên, khuyến mại, công nợ theo vụ | `agri-sales/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/agri-sales/ |
 
 ## App desktop (không deploy lên Pages)
 
