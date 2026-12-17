@@ -145,7 +145,6 @@ const panelCollapseBtn = document.getElementById("panel-collapse-btn");
 const panelTab = document.getElementById("panel-tab");
 const menuDialog = document.getElementById("menu-dialog");
 const menuMinimizeBtn = document.getElementById("menu-minimize-btn");
-const toolbarEl = document.getElementById("toolbar");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -264,9 +263,6 @@ function renderPanelChrome() {
   }
   panelTab.textContent = tabText;
   panelTab.classList.toggle("occupied", occupied);
-  if (toolbarEl) {
-    document.documentElement.style.setProperty("--toolbar-h", toolbarEl.offsetHeight + "px");
-  }
 }
 
 /* ---------------- Money / order helpers ---------------- */

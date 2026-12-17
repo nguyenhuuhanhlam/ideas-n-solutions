@@ -8,8 +8,11 @@ with any static file server. UI language: English; prices in VND.
 
 ## Current state
 
-The canvas fills the whole viewport; the toolbar, status line, detail
-panel and menu manager are floating panels over it. The right detail
+The canvas fills the whole viewport; the menu rail, status line, detail
+panel and menu manager are floating panels over it. The main menu is a
+vertical rail on the left edge (icon + label buttons: mode toggle,
+tools, Add table, Menu, grid zoom, Clear all; compact on phones, where
+the detail bottom sheet sits right of the rail). The right detail
 panel is wide (420px on desktop, a bottom sheet on phones) and can be
 collapsed to a slim tab on the right edge (bottom bar on phones) showing
 the table name and open-order total; selecting/clicking a table expands
