@@ -781,9 +781,9 @@ function renderStatus() {
    so Center puts the floor where it can actually be seen. */
 function visibleInsets() {
   const { w } = canvasSize();
-  if (w <= 720) return { left: 76, right: 12, top: 12, bottom: 12 };
+  if (w <= 720) return { left: 80, right: 12, top: 12, bottom: 12 };
   return {
-    left: 104,
+    left: 88,
     right: panelCollapsed ? 56 : Math.min(420, w - 24) + 36,
     top: 12,
     bottom: 12,

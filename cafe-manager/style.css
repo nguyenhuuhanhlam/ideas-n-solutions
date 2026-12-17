@@ -20,7 +20,7 @@ html, body {
   top: 12px;
   left: 12px;
   z-index: 50;
-  width: 80px;
+  width: 64px;
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -29,7 +29,7 @@ html, body {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
-  padding: 9px 8px;
+  padding: 8px;
   background: rgba(255, 253, 248, 0.97);
   border: 1px solid #e3dccb;
   border-radius: 16px;
@@ -39,20 +39,12 @@ html, body {
 
 .brand {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 2px 0 4px;
+  justify-content: center;
+  padding: 4px 0;
   color: #2a7f76;
 }
-.brand svg { width: 22px; height: 22px; }
-.brand-name {
-  font-weight: 700;
-  font-size: 11px;
-  line-height: 1.25;
-  text-align: center;
-  color: #26221d;
-}
+.brand svg { width: 24px; height: 24px; }
 #toolbar svg {
   fill: none;
   stroke: currentColor;
@@ -79,20 +71,18 @@ button {
 button:hover { background: #f6f1e3; }
 button:disabled { opacity: 0.45; cursor: default; }
 
-/* Rail buttons: icon over a small label, >=44px tall tap target. */
+/* Rail buttons: icon-only squares in the 64px rail. */
 .rail-btn {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  width: 100%;
-  min-height: 46px;
-  padding: 6px 2px 5px;
-  border-radius: 10px;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto;
+  padding: 0;
+  border-radius: 12px;
 }
-.rail-btn svg { width: 20px; height: 20px; }
-.rail-label { font-size: 11px; line-height: 1.15; text-align: center; }
+.rail-btn svg { width: 21px; height: 21px; }
 
 .tool-btn.active { background: #26221d; color: #fff; border-color: #26221d; }
 .primary-btn { background: #2a7f76; border-color: #2a7f76; color: #fff; font-weight: 600; }
@@ -456,7 +446,7 @@ input:disabled { background: #efe9da; color: #8a8170; }
 /* ---------- Status line ---------- */
 #status-line {
   position: fixed;
-  left: 104px;
+  left: 88px;
   bottom: 12px;
   z-index: 45;
   display: flex;
@@ -473,36 +463,31 @@ input:disabled { background: #efe9da; color: #8a8170; }
 }
 #status-count { font-weight: 600; color: #26221d; }
 #status-hint { margin-left: 0; }
-body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px); }
+body.panel-expanded #status-line { max-width: calc(100vw - 88px - 446px - 92px); }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 720px) {
   #toolbar {
     top: 8px;
     left: 8px;
-    width: 58px;
+    width: 64px;
     max-height: calc(100dvh - 16px);
     gap: 4px;
-    padding: 8px 6px;
+    padding: 8px;
     border-radius: 14px;
   }
-  .brand svg { width: 21px; height: 21px; }
-  .brand-name { font-size: 10px; }
-  .brand-sub { display: none; }
-  .rail-btn { min-height: 46px; padding: 6px 1px 5px; }
-  .rail-btn svg { width: 19px; height: 19px; }
-  .rail-label { font-size: 9.5px; }
+  .brand svg { width: 22px; height: 22px; }
   /* Bottom sheet sits right of the rail so they never overlap. */
   #properties {
     top: auto;
-    left: 74px;
+    left: 80px;
     right: 8px;
     bottom: 8px;
     width: auto;
     max-height: 72dvh;
   }
   #panel-tab {
-    left: 74px;
+    left: 80px;
     right: 8px;
     top: auto;
     bottom: 8px;
@@ -511,7 +496,7 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
     max-height: none;
     text-align: center;
   }
-  #status-line { left: 74px; bottom: 8px; max-width: calc(100vw - 82px); border-radius: 12px; }
+  #status-line { left: 80px; bottom: 8px; max-width: calc(100vw - 88px); border-radius: 12px; }
   body.panel-expanded #status-line { display: none; }
   body.panel-collapsed #status-line { bottom: 58px; }
   #center-btn { right: 12px; bottom: 58px; }
@@ -753,7 +738,7 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
 /* Mobile collapsed tab: must override the later desktop #panel-tab rule. */
 @media (max-width: 720px) {
   #panel-tab {
-    left: 74px;
+    left: 80px;
     right: 8px;
     top: auto;
     bottom: 8px;

@@ -10,8 +10,9 @@ with any static file server. UI language: English; prices in VND.
 
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
-vertical rail on the left edge (icon + label buttons: mode toggle,
-tools, Add table, Menu, Clear all; compact on phones, where
+vertical rail on the left edge, 64px wide, icon-only buttons with
+tooltips (mode toggle,
+tools, Add table, Menu, Clear all; same 64px on phones, where
 the detail bottom sheet sits right of the rail). The right detail
 panel is wide (420px on desktop, a bottom sheet on phones) and can be
 collapsed to a slim tab on the right edge (bottom bar on phones) showing
