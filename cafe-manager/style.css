@@ -164,7 +164,9 @@ button:disabled { opacity: 0.45; cursor: default; }
   border-style: solid;
   box-shadow: 0 0 0 4px rgba(217, 147, 13, 0.32), 0 0 0 8px rgba(217, 147, 13, 0.15);
 }
-.table.selected { outline: 2.5px solid #1c6dd9; outline-offset: 2px; }
+/* Selection highlight: thin 1px dashed line 8px outside the shape,
+   so it stays distinct from the Reserved dashed border on the shape. */
+.table.selected { outline: 1px dashed #1c6dd9; outline-offset: 8px; }
 
 .table-strip {
   position: absolute;
