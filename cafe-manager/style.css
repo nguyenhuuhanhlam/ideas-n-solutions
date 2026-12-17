@@ -121,25 +121,27 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 #tables { position: absolute; inset: 0; }
 
-/* Option B "Info card": soft body, user color as a left strip, border
-   carries the status color, information inside the rectangle. */
+/* Option B "Info card": left strip + border both carry the status color
+   (gray Available, orange Occupied/unpaid, green Paid, amber dashed
+   Reserved), information inside the rectangle. */
 .table {
   position: absolute;
   border-radius: 9px;
-  border: 2.5px solid #2e9e62;
+  border: 2.5px solid #9aa0a6;
   background: #fffdf8;
   color: #2b2620;
   user-select: none;
   -webkit-user-select: none;
   box-shadow: 0 1px 4px rgba(38, 34, 29, 0.12);
 }
-.table.status-available { border-color: #2e9e62; }
-.table.status-reserved { border-color: #d9930d; border-style: dashed; background: #fffaf0; }
-.table.status-occupied { border-color: #c75b39; background: #fff8f4; }
+.table.status-available { border-color: #9aa0a6; }
+.table.status-reserved { border-color: #e8a51c; border-style: dashed; background: #fffaf0; }
+.table.status-occupied { border-color: #e07b24; background: #fff6ec; }
+.table.status-paid { border-color: #2e9e62; background: #f0f8f2; }
 /* Reserved starting within 15 min (or late): solid border + glow ring. */
 .table.status-reserved.soon {
   border-style: solid;
-  box-shadow: 0 0 0 4px rgba(217, 147, 13, 0.32), 0 0 0 8px rgba(217, 147, 13, 0.15);
+  box-shadow: 0 0 0 4px rgba(232, 165, 28, 0.32), 0 0 0 8px rgba(232, 165, 28, 0.15);
 }
 /* Selection highlight: thin 1px dashed line 8px outside the shape,
    so it stays distinct from the Reserved dashed border on the shape. */
@@ -152,6 +154,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   border-radius: 6px 0 0 6px;
   pointer-events: none;
 }
+.status-available .table-strip { background: #9aa0a6; }
+.status-reserved .table-strip { background: #e8a51c; }
+.status-occupied .table-strip { background: #e07b24; }
+.status-paid .table-strip { background: #2e9e62; }
 .table-card {
   position: relative;
   height: 100%;
@@ -207,9 +213,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   max-width: 100%;
   overflow: hidden;
 }
-.status-available .status-pill { background: #2e9e62; }
-.status-reserved .status-pill { background: #d9930d; }
-.status-occupied .status-pill { background: #c75b39; }
+.status-available .status-pill { background: #9aa0a6; }
+.status-reserved .status-pill { background: #e8a51c; }
+.status-occupied .status-pill { background: #e07b24; }
+.status-paid .status-pill { background: #2e9e62; }
 .table-info {
   margin-top: auto;
   font-size: 11.5px;
@@ -232,16 +239,18 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: #45403a;
   white-space: nowrap;
 }
-.status-available .table-fact { color: #1e6b4a; }
+.status-available .table-fact { color: #6b7280; }
 .status-reserved .table-fact { color: #9a6a08; }
-.status-occupied .table-fact { color: #8a3a1e; }
+.status-occupied .table-fact { color: #9a4d12; }
+.status-paid .table-fact { color: #1e6b4a; }
 .status-dot {
   width: 9px; height: 9px; border-radius: 50%;
   flex: none;
 }
-.status-available .status-dot { background: #2e9e62; }
+.status-available .status-dot { background: #9aa0a6; }
 .status-reserved .status-dot { background: #e8a51c; }
-.status-occupied .status-dot { background: #c75b39; }
+.status-occupied .status-dot { background: #e07b24; }
+.status-paid .status-dot { background: #2e9e62; }
 
 /* Adaptive densities (from rendered pixel size, set in JS). */
 .table.density-medium .table-card { padding: 5px 7px 5px 13px; }
@@ -431,16 +440,6 @@ input:disabled { background: #efe9da; color: #8a8170; }
   padding: 8px 10px; margin: 0 0 12px; line-height: 1.45;
 }
 
-#color-swatches { display: flex; gap: 6px; flex-wrap: wrap; }
-.swatch {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.15);
-}
-.swatch.active { border-color: #1c6dd9; box-shadow: 0 0 0 2px rgba(28, 109, 217, 0.4); }
-
 .prop-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 
 /* ---------- Status line ---------- */
@@ -543,10 +542,11 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 .order-status {
   font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px;
 }
-.order-status.available { background: #dcefe4; color: #1e6b4a; }
-.order-status.occupied { background: #f6d3c4; color: #8a3a1e; }
+.order-status.available { background: #e8eaed; color: #5f6368; }
+.order-status.occupied { background: #fdeeda; color: #9a4d12; }
 .order-status.reserved { background: #fbe7bd; color: #7a5505; }
-.order-opened { margin: 4px 0 10px; }
+.order-status.paid { background: #dcefe4; color: #1e6b4a; }
+.order-opened, .order-paid { margin: 4px 0 10px; }
 
 .order-lines { display: flex; flex-direction: column; }
 .order-line {
@@ -704,9 +704,10 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#panel-tab.occupied { border-color: #c75b39; color: #8a3a1e; }
-#panel-tab.reserved { border-color: #d9930d; color: #7a5505; }
-#panel-tab.available { border-color: #2e9e62; color: #1e6b4a; }
+#panel-tab.occupied { border-color: #e07b24; color: #9a4d12; }
+#panel-tab.reserved { border-color: #e8a51c; color: #7a5505; }
+#panel-tab.available { border-color: #9aa0a6; color: #5f6368; }
+#panel-tab.paid { border-color: #2e9e62; color: #1e6b4a; }
 
 /* Item names: at most 2 lines, then ellipsis. */
 .clamp-2 {

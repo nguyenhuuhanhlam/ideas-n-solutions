@@ -9,6 +9,7 @@ const ORDERS_KEY = "cafe-manager-orders-v1";
 const MODE_KEY = "cafe-manager-mode-v1";
 const PANEL_KEY = "cafe-manager-panel-v1";
 const RESERVATIONS_KEY = "cafe-manager-reservations-v1";
+const PAID_KEY = "cafe-manager-paid-v1";
 
 const SUGAR_LEVELS = [0, 30, 50, 70, 100];
 const ICE_LEVELS = [0, 30, 50, 70, 100];
@@ -68,17 +69,6 @@ function snap(v) {
   return Math.round(Number(v) / GRID) * GRID;
 }
 
-const COLORS = {
-  teal: "#2a9d8f",
-  terracotta: "#e07a5f",
-  mustard: "#e9c46a",
-  slate: "#64748b",
-  plum: "#8e6cc8",
-  sage: "#84a98c",
-  rose: "#e5989b",
-  blue: "#4a90d9",
-};
-
 /* Demo floor: 8 tables, px coords/sizes on the 8px grid, groups assigned
    to show zoning. Table 8 is locked to show the lock badge. */
 const SEED_TABLES = [
@@ -113,13 +103,16 @@ let tables = loadTables();
 let menu = loadMenu();
 let orders = loadOrders();
 let reservations = loadReservations();
+let paid = loadPaid();
 if (freshSeed) {
   // New demo floor (v2): old orders/reservations point at table ids that
   // no longer exist — clear them once. Menu/mode/panel prefs are kept.
   orders = {};
   reservations = {};
+  paid = {};
   saveOrders();
   saveReservations();
+  savePaid();
 }
 let mode = loadMode();
 let selectedId = null;
@@ -161,7 +154,6 @@ const groupSuggestions = document.getElementById("group-suggestions");
 const propStatusEl = document.getElementById("prop-status");
 const lockedChip = document.getElementById("locked-chip");
 const lockBtn = document.getElementById("lock-btn");
-const swatchesEl = document.getElementById("color-swatches");
 const layoutPanel = document.getElementById("layout-panel");
 const orderPanel = document.getElementById("order-panel");
 const orderEmptyEl = document.getElementById("order-empty");
@@ -204,7 +196,7 @@ function normalizeTable(t) {
     y: snap(Number(t.y) || 0),
     w: Math.max(MIN_TABLE, snap(Number(t.w) || MIN_TABLE)),
     h: Math.max(MIN_TABLE, snap(Number(t.h) || MIN_TABLE)),
-    color: COLORS[t.color] ? t.color : "teal",
+    color: typeof t.color === "string" ? t.color : "teal", // legacy, ignored: strip shows status
     locked: Boolean(t.locked),
     seats: clampSeats(t.seats),
     group: typeof t.group === "string" ? t.group.trim() : "",
@@ -245,6 +237,37 @@ function loadOrders() {
 
 function saveOrders() {
   try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch (e) { /* ignore */ }
+}
+
+/* Paid bills: kept per table after Close bill until cleared / new order. */
+function loadPaid() {
+  try {
+    const raw = localStorage.getItem(PAID_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const clean = {};
+        for (const [id, rec] of Object.entries(parsed)) {
+          if (rec && Array.isArray(rec.items) &&
+              !Number.isNaN(new Date(rec.paidAt).getTime())) {
+            clean[id] = {
+              id: String(rec.id || ""),
+              openedAt: rec.openedAt || rec.paidAt,
+              paidAt: rec.paidAt,
+              items: rec.items,
+              total: Number(rec.total) || 0,
+            };
+          }
+        }
+        return clean;
+      }
+    }
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function savePaid() {
+  try { localStorage.setItem(PAID_KEY, JSON.stringify(paid)); } catch (e) { /* ignore */ }
 }
 
 function normalizeReservation(r) {
@@ -328,8 +351,11 @@ function renderPanelChrome() {
     tabText = "‹ " + active.label;
     status = tableStatus(active);
     const order = orderFor(active.id);
+    const paidRec = paidFor(active.id);
     const reservation = reservationFor(active.id);
-    if (status === "occupied" && order) {
+    if (status === "paid" && paidRec) {
+      tabText += " · Paid " + formatCompact(paidRec.total);
+    } else if (status === "occupied" && order) {
       tabText += " · " + formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
     } else if (status === "reserved" && reservation) {
       tabText += " · Reserved " + formatTime(new Date(reservation.at));
@@ -341,6 +367,7 @@ function renderPanelChrome() {
   panelTab.classList.toggle("occupied", status === "occupied");
   panelTab.classList.toggle("reserved", status === "reserved");
   panelTab.classList.toggle("available", status === "available");
+  panelTab.classList.toggle("paid", status === "paid");
 }
 
 /* ---------------- Money / order helpers ---------------- */
@@ -379,10 +406,16 @@ function reservationFor(tableId) {
   return reservations[tableId] || null;
 }
 
-/* Occupied (open order) wins over Reserved, which wins over Available. */
+function paidFor(tableId) {
+  return paid[tableId] || null;
+}
+
+/* Priority: Occupied (open unpaid order) > Paid > Reserved > Available.
+   A paid table with a future reservation shows Paid until cleared. */
 function tableStatus(t) {
   if (!t) return "available";
   if (orderFor(t.id)) return "occupied";
+  if (paidFor(t.id)) return "paid";
   if (reservationFor(t.id)) return "reserved";
   return "available";
 }
@@ -512,6 +545,7 @@ function statusIcon(status) {
 function tableSummary(t) {
   const status = tableStatus(t);
   const order = orderFor(t.id);
+  const paidRec = paidFor(t.id);
   const reservation = reservationFor(t.id);
   let detail = "Ready";
   if (status === "reserved" && reservation) {
@@ -521,26 +555,32 @@ function tableSummary(t) {
   } else if (status === "occupied" && order) {
     detail = formatVND(orderTotal(order)) + " · " + elapsedMinutes(order) +
       " min · " + orderItemCount(order) + " items";
+  } else if (status === "paid" && paidRec) {
+    detail = formatVND(paidRec.total) + " · paid " +
+      formatTime(new Date(paidRec.paidAt));
   }
   return t.label + " · " + t.seats + " seats · " +
     (t.group ? t.group + " · " : "") +
     status.charAt(0).toUpperCase() + status.slice(1) + " · " + detail;
 }
 
-/* Option B "Info card": status border, user color as left strip,
+/* Option B "Info card": left strip + border both carry the status color,
    name + seats header, status pill, info line — all inside the rectangle.
    Rebuilt in place by minuteTick (canvas only, never steals panel focus). */
 function fillTableCard(el, t) {
   const status = tableStatus(t);
   const density = tableDensity(t);
   const order = orderFor(t.id);
+  const paidRec = paidFor(t.id);
   const reservation = reservationFor(t.id);
   const soon = status === "reserved" && reservation && isReservationSoon(reservation);
   const long = status === "occupied" && order && isOrderLong(order);
   el.classList.toggle("status-available", status === "available");
   el.classList.toggle("status-reserved", status === "reserved");
   el.classList.toggle("status-occupied", status === "occupied");
+  el.classList.toggle("status-paid", status === "paid");
   el.classList.toggle("occupied", status === "occupied");
+  el.classList.toggle("paid", status === "paid");
   el.classList.toggle("reserved", status === "reserved");
   el.classList.toggle("density-full", density === "full");
   el.classList.toggle("density-medium", density === "medium");
@@ -555,8 +595,7 @@ function fillTableCard(el, t) {
   el.innerHTML = "";
 
   const strip = document.createElement("span");
-  strip.className = "table-strip";
-  strip.style.background = COLORS[t.color];
+  strip.className = "table-strip"; // color from status class in CSS
   el.appendChild(strip);
 
   const card = document.createElement("div");
@@ -596,6 +635,8 @@ function fillTableCard(el, t) {
         : formatTime(new Date(reservation.at));
     } else if (status === "occupied") {
       pillText = "Occupied";
+    } else if (status === "paid") {
+      pillText = "Paid";
     }
     pill.appendChild(document.createTextNode(pillText));
     card.appendChild(pill);
@@ -631,6 +672,10 @@ function fillTableCard(el, t) {
       } else {
         info.textContent = formatVND(orderTotal(order));
       }
+    } else if (status === "paid" && paidRec) {
+      info.textContent = density === "full"
+        ? formatVND(paidRec.total) + " · paid " + formatTime(new Date(paidRec.paidAt))
+        : formatVND(paidRec.total);
     }
     card.appendChild(info);
   } else if (density === "compact") {
@@ -642,6 +687,8 @@ function fillTableCard(el, t) {
       factText = formatTime(new Date(reservation.at));
     } else if (status === "occupied" && order) {
       factText = formatCompact(orderTotal(order));
+    } else if (status === "paid" && paidRec) {
+      factText = formatCompact(paidRec.total);
     }
     const factSpan = document.createElement("span");
     factSpan.className = "table-fact-text" + (long ? " warn" : "");
@@ -756,16 +803,15 @@ function renderProperties() {
   for (const input of [xInput, yInput, wInput, hInput]) input.disabled = t.locked;
   lockedChip.hidden = !t.locked;
   lockBtn.textContent = t.locked ? "Unlock position" : "Lock position";
-  for (const sw of swatchesEl.children) {
-    sw.classList.toggle("active", sw.dataset.color === t.color);
-  }
 }
 
 function renderStatus() {
   const occupied = tables.filter((t) => tableStatus(t) === "occupied").length;
   const reserved = tables.filter((t) => tableStatus(t) === "reserved").length;
+  const paidCount = tables.filter((t) => tableStatus(t) === "paid").length;
   statusCount.textContent = tables.length + " tables · " + occupied +
-    " occupied · " + reserved + " reserved";
+    " occupied · " + reserved + " reserved" +
+    (paidCount ? " · " + paidCount + " paid" : "");
   statusView.textContent = "View (" + Math.round(-viewX) + ", " +
     Math.round(-viewY) + ") px";
   statusHint.textContent = mode === "service"
@@ -817,14 +863,13 @@ function anyTableOutsideFrame() {
 
 /* ---------------- Table operations ---------------- */
 function addTable(x, y, w, h) {
-  const colorNames = Object.keys(COLORS);
   const t = {
     id: nextId(),
     label: "Table " + nextTableNumber(),
     x: snap(x), y: snap(y),
     w: Math.max(MIN_TABLE, snap(w || DEFAULT_W)),
     h: Math.max(MIN_TABLE, snap(h || DEFAULT_H)),
-    color: colorNames[tables.length % colorNames.length],
+    color: "teal", // legacy field, ignored
     locked: false,
     seats: 4,
     group: "",
@@ -871,21 +916,26 @@ function deleteSelected() {
   const t = selected();
   if (!t) return;
   const order = orderFor(t.id);
+  const paidRec = paidFor(t.id);
   const reservation = reservationFor(t.id);
-  if (order || reservation) {
+  if (order || paidRec || reservation) {
     const parts = [];
     if (order) parts.push("an open order (" + formatVND(orderTotal(order)) + ")");
+    if (paidRec) {
+      parts.push("a paid bill (" + formatVND(paidRec.total) + ", paid " +
+        formatTime(new Date(paidRec.paidAt)) + ")");
+    }
     if (reservation) {
       parts.push("a reservation (" + formatTime(new Date(reservation.at)) +
         (reservation.guestName ? ", " + reservation.guestName : "") + ")");
     }
     const ok = window.confirm(
       t.label + " has " + parts.join(" and ") +
-      ". Delete the table and discard " +
-      (order && reservation ? "both" : order ? "its order" : "its reservation") + "?"
+      ". Delete the table and discard " + (parts.length > 1 ? "them" : "it") + "?"
     );
     if (!ok) return;
     if (order) { delete orders[t.id]; saveOrders(); }
+    if (paidRec) { delete paid[t.id]; savePaid(); }
     if (reservation) { delete reservations[t.id]; saveReservations(); }
   }
   tables = tables.filter((item) => item.id !== t.id);
@@ -1165,8 +1215,10 @@ document.getElementById("clear-btn").addEventListener("click", () => {
   if (!tables.length) return;
   const openOrders = Object.keys(orders).length;
   const openReservations = Object.keys(reservations).length;
+  const paidBills = Object.keys(paid).length;
   const extras = [];
   if (openOrders) extras.push(openOrders + " open order(s)");
+  if (paidBills) extras.push(paidBills + " paid bill(s)");
   if (openReservations) extras.push(openReservations + " reservation(s)");
   const msg = "Delete all " + tables.length + " tables?" +
     (extras.length ? " This also discards " + extras.join(" and ") + "." : "");
@@ -1174,32 +1226,16 @@ document.getElementById("clear-btn").addEventListener("click", () => {
     tables = [];
     orders = {};
     reservations = {};
+    paid = {};
     selectedId = null;
     serviceTableId = null;
     save();
     saveOrders();
     saveReservations();
+    savePaid();
     render();
   }
 });
-
-for (const [name, hex] of Object.entries(COLORS)) {
-  const sw = document.createElement("button");
-  sw.type = "button";
-  sw.className = "swatch";
-  sw.dataset.color = name;
-  sw.title = name;
-  sw.setAttribute("aria-label", "Color " + name);
-  sw.style.background = hex;
-  sw.addEventListener("click", () => {
-    const t = selected();
-    if (!t) return;
-    t.color = name;
-    save();
-    render();
-  });
-  swatchesEl.appendChild(sw);
-}
 
 nameInput.addEventListener("input", () => {
   const t = selected();
@@ -1358,6 +1394,12 @@ function lineKey(line) {
 }
 
 function addOrderLine(tableId, line) {
+  // A fresh order never merges into a paid bill (New order clears it first;
+  // this is a defensive guard for any other path).
+  if (paid[tableId]) {
+    delete paid[tableId];
+    savePaid();
+  }
   if (reservations[tableId]) {
     delete reservations[tableId];
     saveReservations();
@@ -1393,11 +1435,13 @@ function renderOrderPanel() {
   orderBodyEl.innerHTML = "";
 
   const order = orderFor(table.id);
+  const paidRec = paidFor(table.id);
   const reservation = reservationFor(table.id);
   const status = tableStatus(table);
   const head = makeEl("div", "order-head");
   head.appendChild(makeEl("h2", null, table.label));
   const statusText = status === "occupied" ? "Occupied"
+    : status === "paid" ? "Paid"
     : status === "reserved" && reservation
       ? "Reserved " + formatTime(new Date(reservation.at))
       : "Available";
@@ -1414,6 +1458,11 @@ function renderOrderPanel() {
     const opened = new Date(order.openedAt);
     orderBodyEl.appendChild(makeEl("p", "panel-note order-opened",
       "Opened " + formatTime(opened) + " · " + elapsedMinutes(order) + " min"));
+  }
+  if (status === "paid" && paidRec) {
+    orderBodyEl.appendChild(makeEl("p", "panel-note order-paid",
+      "Paid " + formatTime(new Date(paidRec.paidAt)) +
+      " · opened " + formatTime(new Date(paidRec.openedAt))));
   }
 
   if (orderView === "reserve") { renderReserveForm(table); return; }
@@ -1462,6 +1511,57 @@ function renderOrderPanel() {
       }
     });
     actions.appendChild(cancelResBtn);
+    orderBodyEl.appendChild(actions);
+    return;
+  }
+
+  // Paid table: read-only receipt + Clear table / New order.
+  if (status === "paid" && paidRec) {
+    const list = makeEl("div", "order-lines paid-lines");
+    for (const line of paidRec.items) {
+      const row = makeEl("div", "order-line");
+      const info = makeEl("div", "order-line-info");
+      info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
+      const summary = lineOptionsSummary(line);
+      if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
+      info.appendChild(makeEl("div", "order-line-unit",
+        line.qty + " × " + formatVND(line.unitPrice)));
+      row.appendChild(info);
+      const controls = makeEl("div", "order-line-controls");
+      controls.appendChild(makeEl("div", "order-line-total",
+        formatVND(line.unitPrice * line.qty)));
+      row.appendChild(controls);
+      list.appendChild(row);
+    }
+    orderBodyEl.appendChild(list);
+    const totalRow = makeEl("div", "order-total-row");
+    totalRow.appendChild(makeEl("span", null, "Total paid"));
+    const totalEl = makeEl("span", null, formatVND(paidRec.total));
+    totalEl.id = "paid-total";
+    totalRow.appendChild(totalEl);
+    orderBodyEl.appendChild(totalRow);
+
+    const actions = makeEl("div", "order-actions");
+    const newOrderBtn = makeEl("button", "primary-btn", "New order");
+    newOrderBtn.type = "button";
+    newOrderBtn.id = "new-order-btn";
+    newOrderBtn.addEventListener("click", () => {
+      delete paid[table.id];
+      savePaid();
+      orderView = "add"; // fresh order, paid bill is gone
+      render();
+    });
+    actions.appendChild(newOrderBtn);
+    const clearBtn = makeEl("button", null, "Clear table");
+    clearBtn.type = "button";
+    clearBtn.id = "clear-table-btn";
+    clearBtn.addEventListener("click", () => {
+      delete paid[table.id];
+      savePaid();
+      orderView = "bill";
+      render();
+    });
+    actions.appendChild(clearBtn);
     orderBodyEl.appendChild(actions);
     return;
   }
@@ -1543,8 +1643,16 @@ function renderOrderPanel() {
     closeBtn.type = "button";
     closeBtn.id = "close-bill-btn";
     closeBtn.addEventListener("click", () => {
-      if (window.confirm("Close bill for " + table.label + " — " + formatVND(orderTotal(order)) + "?")) {
+      if (window.confirm("Close bill for " + table.label + " — " + formatVND(orderTotal(order)) + "? Payment completed.")) {
+        paid[table.id] = {
+          id: order.id,
+          openedAt: order.openedAt,
+          paidAt: new Date().toISOString(),
+          items: order.items,
+          total: orderTotal(order),
+        };
         delete orders[table.id];
+        savePaid();
         saveOrders();
         render();
       }
@@ -2132,5 +2240,6 @@ window.CafeManager = {
   getMenu: () => JSON.parse(JSON.stringify(menu)),
   getOrders: () => JSON.parse(JSON.stringify(orders)),
   getReservations: () => JSON.parse(JSON.stringify(reservations)),
+  getPaid: () => JSON.parse(JSON.stringify(paid)),
   getTableStatus: (id) => tableStatus(tableById(id)),
 };

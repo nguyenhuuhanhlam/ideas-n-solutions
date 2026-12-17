@@ -39,21 +39,23 @@ Two modes, toggled in the toolbar (last mode is remembered):
   tables are off-screen.
 - Right-click a table to lock/unlock its position (also in the properties
   panel, or key L). Locked tables cannot move or resize but can be
-  renamed and recolored.
+  renamed.
 - Properties panel: name, X/Y/Width/Height in px (step 8, min 32), seats (1–20,
   default 4), group (free text for future zoning, e.g. "Indoor" /
-  "Terrace", with suggestions from groups already in use), color,
-  status summary, duplicate, delete. A non-empty group shows as a
+  "Terrace", with suggestions from groups already in use),
+  status summary, duplicate, delete. (No color picker: the table strip
+  shows status, see below.) A non-empty group shows as a
   small tag centered on the table's top edge, and read-only in the
   Service panel. Keyboard:
-  Delete, arrow keys, Ctrl+D. Deleting a table with an open order or a
-  reservation asks for confirmation and discards both; "Clear all" also
-  clears open orders and reservations.
-- Tables are "info cards": the user's color is a strip on the left edge,
-  the border carries the status color (green = Available, amber dashed =
-  Reserved, terracotta = Occupied), and the inside shows name + seats,
+  Delete, arrow keys, Ctrl+D. Deleting a table with an open order, a
+  paid bill or a reservation asks for confirmation and discards them;
+  "Clear all" also clears open orders, paid bills and reservations.
+- Tables are "info cards": the left strip and the border both carry the
+  status color — gray = Available (empty), orange = Occupied (guests
+  present, not yet paid), green = Paid (payment completed), amber
+  dashed = Reserved — and the inside shows name + seats,
   a status pill and an info line (`Ready`, `Linh · 4 guests · in 45 min`,
-  `94.000 ₫ · 32 min · 3 items`). Small tables adapt by rendered size:
+  `94.000 ₫ · 32 min · 3 items`, `94.000 ₫ · paid 21:32`). Small tables adapt by rendered size:
   medium drops the seats count, compact shows name + status icon + key
   fact, tiny shows an abbreviated name + status dot. A reservation
   starting within 15 minutes (or late) gets a solid amber border and a
@@ -64,17 +66,25 @@ Two modes, toggled in the toolbar (last mode is remembered):
 
 - Click/tap a table to open its order panel; tables cannot be moved or
   resized. Pan and Center still work.
-- Order panel: table status (Available/Reserved/Occupied), seats, opened
-  time and elapsed minutes, line items with options, quantity +/−, remove
-  line, total in VND, "Add items", "Close bill", "Cancel order". Removing
-  the last line clears the order.
+- Order panel: table status (Available/Reserved/Occupied/Paid), seats,
+  opened time and elapsed minutes, line items with options, quantity +/−,
+  remove line, total in VND, "Add items", "Close bill", "Cancel order".
+  Removing the last line clears the order. "Close bill" completes
+  payment: the table turns green (Paid) and keeps a read-only receipt
+  (lines, total, paid time) until "Clear table" (back to gray Available)
+  or "New order" (clears the paid bill and starts fresh — new items never
+  merge into a paid bill). "Cancel order" discards an unpaid order back
+  to Available. Status priority: Occupied > Paid > Reserved > Available,
+  so a paid table with a future reservation shows Paid until cleared;
+  reserving is only offered from Available.
 - Reservations: an Available table can be reserved ("Reserve table":
   date & time defaulting to the next hour, guest name, guests defaulting
   to the seat count; one active reservation per table). A Reserved table
   shows the reservation details with "Check in" (clears the reservation
   and opens ordering), "Edit reservation" and "Cancel reservation".
   Occupied tables cannot be reserved. Status line counts
-  `N tables · M occupied · R reserved`.
+  `N tables · M occupied · R reserved` (plus `· P paid` when any table
+  is paid).
 - "Add items": category tabs + single-column item rows. Items with sizes/modifiers open
   an options sheet (size S/M/L, sugar level, ice level, toppings with
   extra prices, note, quantity, live line total); plain items are added
@@ -92,14 +102,16 @@ edit / delete items (name, category, base price, optional S/M/L prices,
 Sugar/Ice/Toppings modifier groups), add categories. A category that
 still has items cannot be deleted.
 
-Not yet: payment methods, split/merge/move table, kitchen display.
+Not yet: payment methods (cash/card split), split/merge/move table,
+kitchen display.
 
 ## Data storage
 
 Browser `localStorage`:
 
 - `cafe-manager-v2` — tables (id, label, x, y, w, h in px on the 8px
-  grid, color, locked, seats, group); seeds an 8-table demo floor
+  grid, locked, seats, group; a legacy `color` field may remain in old
+  data and is ignored); seeds an 8-table demo floor
   (Indoor/Terrace/Bar groups) on first run. Demo reset: the previous
   `cafe-manager-v1` cell-based layout is ignored, and open orders /
   reservations from it are cleared once when the demo floor is seeded
@@ -108,8 +120,11 @@ Browser `localStorage`:
   (at ISO datetime, guestName, guests).
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample
   drink menu on first run.
-- `cafe-manager-orders-v1` — open orders keyed by table id
+- `cafe-manager-orders-v1` — open (unpaid) orders keyed by table id
   (openedAt, line items with snapshot prices).
+- `cafe-manager-paid-v1` — paid bills keyed by table id (openedAt,
+  paidAt, line items, total), kept until the table is cleared or a new
+  order starts.
 - `cafe-manager-mode-v1` — last used mode (`layout` / `service`).
 - `cafe-manager-panel-v1` — detail panel collapsed state.
 
