@@ -4,6 +4,57 @@
    Canvas of coffee tables on a dot grid; state in localStorage. */
 
 const STORAGE_KEY = "cafe-manager-v1";
+const MENU_KEY = "cafe-manager-menu-v1";
+const ORDERS_KEY = "cafe-manager-orders-v1";
+const MODE_KEY = "cafe-manager-mode-v1";
+
+const SUGAR_LEVELS = [0, 30, 50, 70, 100];
+const ICE_LEVELS = [0, 30, 50, 70, 100];
+const TOPPINGS = [
+  { name: "Pearl", price: 8000 },
+  { name: "Jelly", price: 6000 },
+  { name: "Pudding", price: 8000 },
+  { name: "Cheese Foam", price: 10000 },
+  { name: "Extra Shot", price: 10000 },
+];
+
+function seedMenu() {
+  const cats = [
+    { id: "cat-coffee", name: "Coffee" },
+    { id: "cat-tea", name: "Tea" },
+    { id: "cat-juice", name: "Juice & Smoothie" },
+    { id: "cat-cake", name: "Cake & Snacks" },
+  ];
+  const item = (id, name, categoryId, price, sizes, sugar, ice, toppings) => ({
+    id, name, categoryId, price,
+    sizes: sizes ? { S: sizes[0], M: sizes[1], L: sizes[2] } : null,
+    modifiers: { sugar: Boolean(sugar), ice: Boolean(ice), toppings: Boolean(toppings) },
+  });
+  const items = [
+    item("m-iced-black", "Iced Black Coffee", "cat-coffee", 25000, [25000, 30000, 35000], 1, 1, 1),
+    item("m-iced-milk", "Iced Milk Coffee", "cat-coffee", 29000, [29000, 34000, 39000], 1, 1, 1),
+    item("m-bac-xiu", "Bac Xiu", "cat-coffee", 32000, [32000, 37000, 42000], 1, 1, 1),
+    item("m-salt-coffee", "Salt Coffee", "cat-coffee", 35000, [35000, 40000, 45000], 1, 1, 1),
+    item("m-espresso", "Espresso", "cat-coffee", 30000, null, 1, 0, 0),
+    item("m-americano", "Americano", "cat-coffee", 35000, [35000, 40000, 45000], 1, 1, 1),
+    item("m-latte", "Latte", "cat-coffee", 45000, [45000, 50000, 55000], 1, 1, 1),
+    item("m-cappuccino", "Cappuccino", "cat-coffee", 45000, [45000, 50000, 55000], 1, 0, 0),
+    item("m-cold-brew", "Cold Brew", "cat-coffee", 45000, [45000, 50000, 55000], 1, 1, 1),
+    item("m-peach-tea", "Peach Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
+    item("m-lychee-tea", "Lychee Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
+    item("m-lemon-tea", "Lemon Tea", "cat-tea", 30000, [30000, 35000, 40000], 1, 1, 1),
+    item("m-milk-tea", "Milk Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
+    item("m-matcha", "Matcha Latte", "cat-tea", 45000, [45000, 50000, 55000], 1, 1, 1),
+    item("m-orange-juice", "Orange Juice", "cat-juice", 40000, [40000, 45000, 50000], 1, 1, 0),
+    item("m-avocado", "Avocado Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 1, 1, 0),
+    item("m-mango", "Mango Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 1, 1, 0),
+    item("m-croissant", "Croissant", "cat-cake", 30000, null, 0, 0, 0),
+    item("m-tiramisu", "Tiramisu", "cat-cake", 45000, null, 0, 0, 0),
+    item("m-cheesecake", "Cheesecake", "cat-cake", 45000, null, 0, 0, 0),
+    item("m-seeds", "Roasted Seeds", "cat-cake", 20000, null, 0, 0, 0),
+  ];
+  return { categories: cats, items };
+}
 const CELL_MIN = 16;
 const CELL_MAX = 40;
 const CELL_DEFAULT = 24;
@@ -40,8 +91,18 @@ const HINTS = {
 
 /* ---------------- State ---------------- */
 let tables = loadTables();
+let menu = loadMenu();
+let orders = loadOrders();
+let mode = loadMode();
 let selectedId = null;
+let serviceTableId = null;
+let orderView = "bill"; // bill | add | options
+let activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
+let pendingItem = null;
+let pendingOptions = null;
+let editingItemId = null;
 let tool = "select";
+let layoutTool = "select";
 let cellSize = CELL_DEFAULT;
 let viewX = 0; // px offset of cell (0,0) from canvas top-left
 let viewY = 0;
@@ -69,6 +130,12 @@ const hInput = document.getElementById("prop-h");
 const lockedChip = document.getElementById("locked-chip");
 const lockBtn = document.getElementById("lock-btn");
 const swatchesEl = document.getElementById("color-swatches");
+const layoutPanel = document.getElementById("layout-panel");
+const orderPanel = document.getElementById("order-panel");
+const orderEmptyEl = document.getElementById("order-empty");
+const orderBodyEl = document.getElementById("order-body");
+const menuModal = document.getElementById("menu-modal");
+const menuManagerBody = document.getElementById("menu-manager-body");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -100,6 +167,79 @@ function normalizeTable(t) {
 
 function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tables)); } catch (e) { /* ignore */ }
+}
+
+function loadMenu() {
+  try {
+    const raw = localStorage.getItem(MENU_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.items)) return parsed;
+    }
+  } catch (e) { /* fall through to seed */ }
+  const seed = seedMenu();
+  try { localStorage.setItem(MENU_KEY, JSON.stringify(seed)); } catch (e) { /* ignore */ }
+  return seed;
+}
+
+function saveMenu() {
+  try { localStorage.setItem(MENU_KEY, JSON.stringify(menu)); } catch (e) { /* ignore */ }
+}
+
+function loadOrders() {
+  try {
+    const raw = localStorage.getItem(ORDERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function saveOrders() {
+  try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch (e) { /* ignore */ }
+}
+
+function loadMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) === "service" ? "service" : "layout";
+  } catch (e) { return "layout"; }
+}
+
+function saveMode() {
+  try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* ignore */ }
+}
+
+/* ---------------- Money / order helpers ---------------- */
+function formatVND(n) {
+  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " ₫";
+}
+
+function formatCompact(n) {
+  if (n >= 1000) {
+    const k = n / 1000;
+    return (Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, "")) + "k";
+  }
+  return String(n);
+}
+
+function orderFor(tableId) {
+  return orders[tableId] || null;
+}
+
+function orderTotal(order) {
+  if (!order) return 0;
+  return order.items.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
+}
+
+function elapsedMinutes(order) {
+  if (!order) return 0;
+  return Math.max(0, Math.floor((Date.now() - new Date(order.openedAt).getTime()) / 60000));
+}
+
+function tableById(id) {
+  return tables.find((t) => t.id === id) || null;
 }
 
 function nextId() {
@@ -188,8 +328,10 @@ function render() {
   tablesEl.innerHTML = "";
   for (const t of tables) {
     const { px, py } = cellToPx(t.x, t.y);
+    const order = orderFor(t.id);
+    const isActive = mode === "service" ? t.id === serviceTableId : t.id === selectedId;
     const el = document.createElement("div");
-    el.className = "table" + (t.id === selectedId ? " selected" : "");
+    el.className = "table" + (isActive ? " selected" : "") + (order ? " occupied" : "");
     el.dataset.id = t.id;
     el.style.left = px + "px";
     el.style.top = py + "px";
@@ -208,9 +350,17 @@ function render() {
       badge.innerHTML = LOCK_SVG;
       el.appendChild(badge);
     }
+    if (order) {
+      const badge = document.createElement("span");
+      badge.className = "order-badge";
+      badge.textContent = formatCompact(orderTotal(order)) + " · " + elapsedMinutes(order) + "m";
+      badge.title = "Open order: " + formatVND(orderTotal(order)) +
+        ", opened " + elapsedMinutes(order) + " min ago";
+      el.appendChild(badge);
+    }
     tablesEl.appendChild(el);
 
-    if (t.id === selectedId && !t.locked) {
+    if (mode === "layout" && t.id === selectedId && !t.locked) {
       const positions = {
         nw: [px, py], n: [px + (t.w * cellSize) / 2, py], ne: [px + t.w * cellSize, py],
         e: [px + t.w * cellSize, py + (t.h * cellSize) / 2],
@@ -229,7 +379,18 @@ function render() {
     }
   }
 
-  renderProperties();
+  layoutPanel.hidden = mode !== "layout";
+  orderPanel.hidden = mode !== "service";
+  for (const el of document.querySelectorAll(".layout-only")) {
+    el.hidden = mode !== "layout";
+  }
+  for (const btn of document.querySelectorAll(".mode-btn")) {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  if (mode === "layout") renderProperties();
+  else renderOrderPanel();
   renderStatus();
 }
 
@@ -252,11 +413,18 @@ function renderProperties() {
 }
 
 function renderStatus() {
-  const locked = tables.filter((t) => t.locked).length;
-  statusCount.textContent = tables.length + " tables · " + locked + " locked";
+  if (mode === "service") {
+    const occupied = tables.filter((t) => orderFor(t.id)).length;
+    statusCount.textContent = tables.length + " tables · " + occupied + " occupied";
+  } else {
+    const locked = tables.filter((t) => t.locked).length;
+    statusCount.textContent = tables.length + " tables · " + locked + " locked";
+  }
   const topLeft = pxToCell(0, 0);
   statusView.textContent = "View cell (" + topLeft.cx + ", " + topLeft.cy + ")";
-  statusHint.textContent = HINTS[tool];
+  statusHint.textContent = mode === "service"
+    ? "Click a table to open its order · drag empty space to pan"
+    : HINTS[tool];
   const off = offscreenCount();
   centerBtn.classList.toggle("has-offscreen", off > 0);
   centerBtn.textContent = off > 0 ? "Center (" + off + " off-screen)" : "Center";
@@ -353,8 +521,18 @@ function duplicateSelected() {
 function deleteSelected() {
   const t = selected();
   if (!t) return;
+  if (orderFor(t.id)) {
+    const ok = window.confirm(
+      t.label + " has an open order (" + formatVND(orderTotal(orderFor(t.id))) +
+      "). Delete the table and discard its order?"
+    );
+    if (!ok) return;
+    delete orders[t.id];
+    saveOrders();
+  }
   tables = tables.filter((item) => item.id !== t.id);
   selectedId = null;
+  if (serviceTableId === t.id) serviceTableId = null;
   save();
   render();
 }
@@ -382,6 +560,17 @@ canvasWrap.addEventListener("pointerdown", (e) => {
     return;
   }
   if (e.button !== 0) return;
+
+  if (mode === "service") {
+    const hit = tableAtCell(cx, cy);
+    if (hit) {
+      openTableOrder(hit.id);
+    } else {
+      drag = { kind: "pan", startPx: px, startPy: py, startViewX: viewX, startViewY: viewY };
+      render();
+    }
+    return;
+  }
 
   // Resize handle?
   const handleEl = e.target.closest ? e.target.closest(".handle") : null;
@@ -514,6 +703,7 @@ canvasWrap.addEventListener("wheel", (e) => {
 /* ---------------- Context menu (right-click) ---------------- */
 canvasWrap.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  if (mode !== "layout") { hideContextMenu(); return; }
   const { px, py } = eventPos(e);
   const { cx, cy } = pxToCell(px, py);
   const hit = tableAtCell(cx, cy);
@@ -556,11 +746,39 @@ document.addEventListener("pointerdown", (e) => {
 });
 
 /* ---------------- Toolbar / panel wiring ---------------- */
+for (const btn of document.querySelectorAll(".mode-btn")) {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+}
+function setMode(next) {
+  if (next === mode) return;
+  if (mode === "layout") layoutTool = tool;
+  mode = next;
+  saveMode();
+  hideContextMenu();
+  if (mode === "service") {
+    setTool("select"); // click table = open order; Pan button toggles pan
+  } else {
+    setTool(layoutTool || "select");
+  }
+  render();
+}
+
+document.getElementById("menu-btn").addEventListener("click", openMenuManager);
+document.getElementById("menu-close-btn").addEventListener("click", closeMenuManager);
+menuModal.addEventListener("pointerdown", (e) => {
+  if (e.target === menuModal) closeMenuManager();
+});
+
 for (const btn of document.querySelectorAll(".tool-btn")) {
-  btn.addEventListener("click", () => setTool(btn.dataset.tool));
+  btn.addEventListener("click", () => {
+    // In Service mode the Pan button toggles pan on/off (back to click-to-order).
+    if (mode === "service" && btn.dataset.tool === "pan" && tool === "pan") setTool("select");
+    else setTool(btn.dataset.tool);
+  });
 }
 function setTool(next) {
   tool = next;
+  if (mode === "layout") layoutTool = next;
   for (const btn of document.querySelectorAll(".tool-btn")) {
     const active = btn.dataset.tool === tool;
     btn.classList.toggle("active", active);
@@ -575,10 +793,16 @@ document.getElementById("zoom-out-btn").addEventListener("click", () => setCellS
 centerBtn.addEventListener("click", centerView);
 document.getElementById("clear-btn").addEventListener("click", () => {
   if (!tables.length) return;
-  if (window.confirm("Delete all " + tables.length + " tables?")) {
+  const openOrders = Object.keys(orders).length;
+  const msg = "Delete all " + tables.length + " tables?" +
+    (openOrders ? " This also discards " + openOrders + " open order(s)." : "");
+  if (window.confirm(msg)) {
     tables = [];
+    orders = {};
     selectedId = null;
+    serviceTableId = null;
     save();
+    saveOrders();
     render();
   }
 });
@@ -638,7 +862,23 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (e.key === "Escape" && !menuModal.hidden) {
+    closeMenuManager();
+    return;
+  }
   if (typing) return;
+
+  if (mode === "service") {
+    if (e.key.toLowerCase() === "c" || e.key === "Home") {
+      e.preventDefault();
+      centerView();
+    } else if (e.key === "Escape") {
+      serviceTableId = null;
+      orderView = "bill";
+      render();
+    }
+    return;
+  }
 
   const sel = selected();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
@@ -672,9 +912,614 @@ window.addEventListener("keyup", (e) => {
 });
 window.addEventListener("resize", render);
 
+/* ---------------- Orders (Service mode) ---------------- */
+function makeEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function openTableOrder(tableId) {
+  serviceTableId = tableId;
+  orderView = "bill";
+  pendingItem = null;
+  pendingOptions = null;
+  render();
+}
+
+function ensureOrder(tableId) {
+  if (!orders[tableId]) {
+    orders[tableId] = {
+      id: "o" + Date.now().toString(36),
+      openedAt: new Date().toISOString(),
+      items: [],
+    };
+  }
+  return orders[tableId];
+}
+
+function lineKey(line) {
+  return [
+    line.itemId, line.size || "", line.sugar == null ? "" : line.sugar,
+    line.ice == null ? "" : line.ice,
+    line.toppings.map((t) => t.name).sort().join("+"),
+    line.note || "",
+  ].join("|");
+}
+
+function addOrderLine(tableId, line) {
+  const order = ensureOrder(tableId);
+  const existing = order.items.find((l) => lineKey(l) === lineKey(line));
+  if (existing) existing.qty += line.qty;
+  else order.items.push(line);
+  saveOrders();
+}
+
+function pruneOrder(tableId) {
+  const order = orders[tableId];
+  if (order && order.items.length === 0) delete orders[tableId];
+  saveOrders();
+}
+
+function lineOptionsSummary(line) {
+  const parts = [];
+  if (line.size) parts.push("Size " + line.size);
+  if (line.sugar != null) parts.push("Sugar " + line.sugar + "%");
+  if (line.ice != null) parts.push("Ice " + line.ice + "%");
+  for (const t of line.toppings) parts.push("+ " + t.name);
+  if (line.note) parts.push("“" + line.note + "”");
+  return parts.join(" · ");
+}
+
+function renderOrderPanel() {
+  const table = tableById(serviceTableId);
+  orderEmptyEl.hidden = Boolean(table);
+  orderBodyEl.hidden = !table;
+  if (!table) return;
+  orderBodyEl.innerHTML = "";
+
+  const order = orderFor(table.id);
+  const head = makeEl("div", "order-head");
+  head.appendChild(makeEl("h2", null, table.label));
+  const status = makeEl("span", "order-status " + (order ? "occupied" : "available"),
+    order ? "Occupied" : "Available");
+  head.appendChild(status);
+  orderBodyEl.appendChild(head);
+
+  if (order) {
+    const opened = new Date(order.openedAt);
+    const hh = String(opened.getHours()).padStart(2, "0");
+    const mm = String(opened.getMinutes()).padStart(2, "0");
+    orderBodyEl.appendChild(makeEl("p", "panel-note order-opened",
+      "Opened " + hh + ":" + mm + " · " + elapsedMinutes(order) + " min"));
+  }
+
+  if (orderView === "add") { renderAddItems(table); return; }
+  if (orderView === "options" && pendingItem) { renderOptionsSheet(table); return; }
+
+  // Bill view
+  if (!order || order.items.length === 0) {
+    orderBodyEl.appendChild(makeEl("p", "panel-note", "No items yet."));
+  } else {
+    const list = makeEl("div", "order-lines");
+    for (const line of order.items) {
+      const row = makeEl("div", "order-line");
+      row.dataset.lineId = line.lineId;
+      const info = makeEl("div", "order-line-info");
+      info.appendChild(makeEl("div", "order-line-name", line.name));
+      const summary = lineOptionsSummary(line);
+      if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
+      info.appendChild(makeEl("div", "order-line-unit", formatVND(line.unitPrice) + " each"));
+      row.appendChild(info);
+
+      const qtyBox = makeEl("div", "qty-box");
+      const minus = makeEl("button", "qty-btn qty-minus", "−");
+      minus.type = "button";
+      minus.setAttribute("aria-label", "Decrease quantity");
+      minus.addEventListener("click", () => {
+        line.qty -= 1;
+        if (line.qty <= 0) order.items = order.items.filter((l) => l.lineId !== line.lineId);
+        pruneOrder(table.id);
+        render();
+      });
+      const qty = makeEl("span", "qty-value", String(line.qty));
+      const plus = makeEl("button", "qty-btn qty-plus", "+");
+      plus.type = "button";
+      plus.setAttribute("aria-label", "Increase quantity");
+      plus.addEventListener("click", () => { line.qty += 1; saveOrders(); render(); });
+      qtyBox.appendChild(minus);
+      qtyBox.appendChild(qty);
+      qtyBox.appendChild(plus);
+      row.appendChild(qtyBox);
+
+      row.appendChild(makeEl("div", "order-line-total", formatVND(line.unitPrice * line.qty)));
+
+      const remove = makeEl("button", "line-remove", "✕");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove line");
+      remove.addEventListener("click", () => {
+        order.items = order.items.filter((l) => l.lineId !== line.lineId);
+        pruneOrder(table.id);
+        render();
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    }
+    orderBodyEl.appendChild(list);
+
+    const totalRow = makeEl("div", "order-total-row");
+    totalRow.appendChild(makeEl("span", null, "Total"));
+    const totalEl = makeEl("span", null, formatVND(orderTotal(order)));
+    totalEl.id = "order-total";
+    totalRow.appendChild(totalEl);
+    orderBodyEl.appendChild(totalRow);
+  }
+
+  const actions = makeEl("div", "order-actions");
+  const addBtn = makeEl("button", "primary-btn", "Add items");
+  addBtn.type = "button";
+  addBtn.id = "add-items-btn";
+  addBtn.addEventListener("click", () => { orderView = "add"; render(); });
+  actions.appendChild(addBtn);
+  if (order && order.items.length) {
+    const closeBtn = makeEl("button", null, "Close bill");
+    closeBtn.type = "button";
+    closeBtn.id = "close-bill-btn";
+    closeBtn.addEventListener("click", () => {
+      if (window.confirm("Close bill for " + table.label + " — " + formatVND(orderTotal(order)) + "?")) {
+        delete orders[table.id];
+        saveOrders();
+        render();
+      }
+    });
+    actions.appendChild(closeBtn);
+    const cancelBtn = makeEl("button", "danger-btn", "Cancel order");
+    cancelBtn.type = "button";
+    cancelBtn.id = "cancel-order-btn";
+    cancelBtn.addEventListener("click", () => {
+      if (window.confirm("Cancel the order for " + table.label + " without payment?")) {
+        delete orders[table.id];
+        saveOrders();
+        render();
+      }
+    });
+    actions.appendChild(cancelBtn);
+  }
+  orderBodyEl.appendChild(actions);
+}
+
+function itemDisplayPrice(item) {
+  return item.sizes ? item.sizes.M : item.price;
+}
+
+function itemNeedsOptions(item) {
+  return Boolean(item.sizes || item.modifiers.sugar || item.modifiers.ice || item.modifiers.toppings);
+}
+
+function renderAddItems(table) {
+  const back = makeEl("button", "back-btn", "← Back to bill");
+  back.type = "button";
+  back.addEventListener("click", () => { orderView = "bill"; render(); });
+  orderBodyEl.appendChild(back);
+
+  if (!menu.categories.some((c) => c.id === activeCategoryId)) {
+    activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
+  }
+  const tabs = makeEl("div", "category-tabs");
+  for (const cat of menu.categories) {
+    const tab = makeEl("button", "category-tab" + (cat.id === activeCategoryId ? " active" : ""), cat.name);
+    tab.type = "button";
+    tab.dataset.categoryId = cat.id;
+    tab.addEventListener("click", () => { activeCategoryId = cat.id; render(); });
+    tabs.appendChild(tab);
+  }
+  orderBodyEl.appendChild(tabs);
+
+  const grid = makeEl("div", "menu-grid");
+  const items = menu.items.filter((i) => i.categoryId === activeCategoryId);
+  if (!items.length) grid.appendChild(makeEl("p", "panel-note", "No items in this category."));
+  for (const item of items) {
+    const btn = makeEl("button", "menu-item-btn");
+    btn.type = "button";
+    btn.dataset.itemId = item.id;
+    btn.appendChild(makeEl("span", "menu-item-name", item.name));
+    btn.appendChild(makeEl("span", "menu-item-price", formatVND(itemDisplayPrice(item))));
+    btn.addEventListener("click", () => {
+      if (itemNeedsOptions(item)) {
+        pendingItem = item;
+        pendingOptions = {
+          size: item.sizes ? "M" : null,
+          sugar: item.modifiers.sugar ? 70 : null,
+          ice: item.modifiers.ice ? 100 : null,
+          toppings: [],
+          note: "",
+          qty: 1,
+        };
+        orderView = "options";
+        render();
+      } else {
+        addOrderLine(table.id, {
+          lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
+          itemId: item.id, name: item.name, size: null, sugar: null, ice: null,
+          toppings: [], note: "", qty: 1, unitPrice: item.price,
+        });
+        orderView = "bill";
+        render();
+      }
+    });
+    grid.appendChild(btn);
+  }
+  orderBodyEl.appendChild(grid);
+}
+
+function pendingUnitPrice() {
+  const item = pendingItem;
+  const opts = pendingOptions;
+  let price = item.sizes ? item.sizes[opts.size] : item.price;
+  for (const name of opts.toppings) {
+    const topping = TOPPINGS.find((t) => t.name === name);
+    if (topping) price += topping.price;
+  }
+  return price;
+}
+
+function renderOptionsSheet(table) {
+  const item = pendingItem;
+  const opts = pendingOptions;
+
+  const back = makeEl("button", "back-btn", "← Back to menu");
+  back.type = "button";
+  back.addEventListener("click", () => { orderView = "add"; pendingItem = null; render(); });
+  orderBodyEl.appendChild(back);
+  orderBodyEl.appendChild(makeEl("h3", "options-title", item.name));
+
+  if (item.sizes) {
+    orderBodyEl.appendChild(makeEl("div", "options-label", "Size"));
+    const group = makeEl("div", "segmented");
+    for (const size of ["S", "M", "L"]) {
+      const label = makeEl("label", "segment" + (opts.size === size ? " active" : ""));
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "opt-size";
+      radio.value = size;
+      radio.checked = opts.size === size;
+      radio.addEventListener("change", () => { opts.size = size; render(); });
+      label.appendChild(radio);
+      label.appendChild(makeEl("span", null, size + " · " + formatVND(item.sizes[size])));
+      group.appendChild(label);
+    }
+    orderBodyEl.appendChild(group);
+  }
+
+  function levelGroup(title, levels, key) {
+    orderBodyEl.appendChild(makeEl("div", "options-label", title));
+    const group = makeEl("div", "segmented");
+    for (const level of levels) {
+      const btn = makeEl("button", "segment-btn" + (opts[key] === level ? " active" : ""), level + "%");
+      btn.type = "button";
+      btn.dataset[key] = String(level);
+      btn.addEventListener("click", () => { opts[key] = level; render(); });
+      group.appendChild(btn);
+    }
+    orderBodyEl.appendChild(group);
+  }
+  if (item.modifiers.sugar) levelGroup("Sugar level", SUGAR_LEVELS, "sugar");
+  if (item.modifiers.ice) levelGroup("Ice level", ICE_LEVELS, "ice");
+
+  if (item.modifiers.toppings) {
+    orderBodyEl.appendChild(makeEl("div", "options-label", "Toppings"));
+    const group = makeEl("div", "topping-list");
+    for (const topping of TOPPINGS) {
+      const label = makeEl("label", "topping-row");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.dataset.topping = topping.name;
+      box.checked = opts.toppings.includes(topping.name);
+      box.addEventListener("change", () => {
+        if (box.checked) opts.toppings.push(topping.name);
+        else opts.toppings = opts.toppings.filter((n) => n !== topping.name);
+        render();
+      });
+      label.appendChild(box);
+      label.appendChild(makeEl("span", null, topping.name));
+      label.appendChild(makeEl("span", "topping-price", "+" + formatVND(topping.price)));
+      group.appendChild(label);
+    }
+    orderBodyEl.appendChild(group);
+  }
+
+  orderBodyEl.appendChild(makeEl("div", "options-label", "Note"));
+  const note = document.createElement("input");
+  note.type = "text";
+  note.id = "opt-note";
+  note.placeholder = "e.g. less sweet, no straw";
+  note.value = opts.note;
+  note.addEventListener("input", () => { opts.note = note.value; });
+  orderBodyEl.appendChild(note);
+
+  const qtyRow = makeEl("div", "options-qty-row");
+  qtyRow.appendChild(makeEl("span", "options-label inline", "Quantity"));
+  const qtyBox = makeEl("div", "qty-box");
+  const minus = makeEl("button", "qty-btn", "−");
+  minus.type = "button";
+  minus.id = "opt-qty-minus";
+  minus.addEventListener("click", () => { opts.qty = Math.max(1, opts.qty - 1); render(); });
+  const qtyValue = makeEl("span", "qty-value", String(opts.qty));
+  qtyValue.id = "opt-qty-value";
+  const plus = makeEl("button", "qty-btn", "+");
+  plus.type = "button";
+  plus.id = "opt-qty-plus";
+  plus.addEventListener("click", () => { opts.qty += 1; render(); });
+  qtyBox.appendChild(minus);
+  qtyBox.appendChild(qtyValue);
+  qtyBox.appendChild(plus);
+  qtyRow.appendChild(qtyBox);
+  orderBodyEl.appendChild(qtyRow);
+
+  const addBtn = makeEl("button", "primary-btn options-add",
+    "Add to order · " + formatVND(pendingUnitPrice() * opts.qty));
+  addBtn.type = "button";
+  addBtn.id = "opt-add-btn";
+  addBtn.addEventListener("click", () => {
+    addOrderLine(table.id, {
+      lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
+      itemId: item.id,
+      name: item.name,
+      size: opts.size,
+      sugar: opts.sugar,
+      ice: opts.ice,
+      toppings: opts.toppings.map((name) => {
+        const topping = TOPPINGS.find((t) => t.name === name);
+        return { name, price: topping ? topping.price : 0 };
+      }),
+      note: opts.note.trim(),
+      qty: opts.qty,
+      unitPrice: pendingUnitPrice(),
+    });
+    pendingItem = null;
+    pendingOptions = null;
+    orderView = "bill";
+    render();
+  });
+  orderBodyEl.appendChild(addBtn);
+}
+
+/* ---------------- Menu manager ---------------- */
+function openMenuManager() {
+  menuModal.hidden = false;
+  renderMenuManager();
+}
+
+function closeMenuManager() {
+  menuModal.hidden = true;
+  editingItemId = null;
+  render();
+}
+
+function renderMenuManager() {
+  menuManagerBody.innerHTML = "";
+
+  for (const cat of menu.categories) {
+    const section = makeEl("div", "menu-cat");
+    const head = makeEl("div", "menu-cat-head");
+    head.appendChild(makeEl("h3", null, cat.name));
+    const delCat = makeEl("button", "danger-btn small-btn", "Delete category");
+    delCat.type = "button";
+    delCat.dataset.deleteCategory = cat.id;
+    delCat.addEventListener("click", () => {
+      if (menu.items.some((i) => i.categoryId === cat.id)) {
+        window.alert("Category “" + cat.name + "” still has items. Move or delete them first.");
+        return;
+      }
+      if (window.confirm("Delete category “" + cat.name + "”?")) {
+        menu.categories = menu.categories.filter((c) => c.id !== cat.id);
+        saveMenu();
+        renderMenuManager();
+        render();
+      }
+    });
+    head.appendChild(delCat);
+    section.appendChild(head);
+
+    const items = menu.items.filter((i) => i.categoryId === cat.id);
+    if (!items.length) section.appendChild(makeEl("p", "panel-note", "No items."));
+    for (const item of items) {
+      const row = makeEl("div", "menu-manager-item");
+      row.dataset.itemId = item.id;
+      const info = makeEl("div", "menu-manager-info");
+      info.appendChild(makeEl("span", "menu-manager-name", item.name));
+      const priceText = item.sizes
+        ? "S " + formatVND(item.sizes.S) + " · M " + formatVND(item.sizes.M) + " · L " + formatVND(item.sizes.L)
+        : formatVND(item.price);
+      const mods = [
+        item.modifiers.sugar ? "Sugar" : null,
+        item.modifiers.ice ? "Ice" : null,
+        item.modifiers.toppings ? "Toppings" : null,
+      ].filter(Boolean).join(", ");
+      info.appendChild(makeEl("span", "menu-manager-meta", priceText + (mods ? " · " + mods : "")));
+      row.appendChild(info);
+      const edit = makeEl("button", "small-btn", "Edit");
+      edit.type = "button";
+      edit.dataset.editItem = item.id;
+      edit.addEventListener("click", () => { editingItemId = item.id; renderMenuManager(); });
+      row.appendChild(edit);
+      const del = makeEl("button", "danger-btn small-btn", "Delete");
+      del.type = "button";
+      del.dataset.deleteItem = item.id;
+      del.addEventListener("click", () => {
+        if (window.confirm("Delete “" + item.name + "” from the menu?")) {
+          menu.items = menu.items.filter((i) => i.id !== item.id);
+          if (editingItemId === item.id) editingItemId = null;
+          saveMenu();
+          renderMenuManager();
+          render();
+        }
+      });
+      row.appendChild(del);
+      section.appendChild(row);
+    }
+    menuManagerBody.appendChild(section);
+  }
+
+  // Add category
+  const addCatRow = makeEl("div", "menu-add-row");
+  const newCatInput = document.createElement("input");
+  newCatInput.type = "text";
+  newCatInput.id = "new-category-name";
+  newCatInput.placeholder = "New category name";
+  const addCatBtn = makeEl("button", null, "Add category");
+  addCatBtn.type = "button";
+  addCatBtn.id = "add-category-btn";
+  addCatBtn.addEventListener("click", () => {
+    const name = newCatInput.value.trim();
+    if (!name) return;
+    menu.categories.push({ id: "cat-" + Date.now().toString(36) + "-" + (++idCounter), name });
+    saveMenu();
+    renderMenuManager();
+    render();
+  });
+  addCatRow.appendChild(newCatInput);
+  addCatRow.appendChild(addCatBtn);
+  menuManagerBody.appendChild(addCatRow);
+
+  // Add / edit item form
+  const editing = editingItemId ? menu.items.find((i) => i.id === editingItemId) : null;
+  const form = makeEl("div", "menu-form");
+  form.appendChild(makeEl("h3", null, editing ? "Edit item" : "Add item"));
+
+  function field(labelText, input) {
+    const wrap = makeEl("label", "menu-field");
+    wrap.appendChild(makeEl("span", null, labelText));
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+    return input;
+  }
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.id = "menu-item-name";
+  nameInput.value = editing ? editing.name : "";
+  field("Name", nameInput);
+
+  const catSelect = document.createElement("select");
+  catSelect.id = "menu-item-category";
+  for (const cat of menu.categories) {
+    const opt = document.createElement("option");
+    opt.value = cat.id;
+    opt.textContent = cat.name;
+    if (editing && editing.categoryId === cat.id) opt.selected = true;
+    catSelect.appendChild(opt);
+  }
+  field("Category", catSelect);
+
+  const priceInput = document.createElement("input");
+  priceInput.type = "number";
+  priceInput.id = "menu-item-price";
+  priceInput.min = "0";
+  priceInput.step = "1000";
+  priceInput.value = editing ? editing.price : "";
+  field("Base price (VND)", priceInput);
+
+  const sizesToggleWrap = makeEl("label", "menu-check");
+  const sizesToggle = document.createElement("input");
+  sizesToggle.type = "checkbox";
+  sizesToggle.id = "menu-item-has-sizes";
+  sizesToggle.checked = Boolean(editing && editing.sizes);
+  sizesToggleWrap.appendChild(sizesToggle);
+  sizesToggleWrap.appendChild(makeEl("span", null, "Has S / M / L sizes"));
+  form.appendChild(sizesToggleWrap);
+
+  const sizeInputs = {};
+  const sizesRow = makeEl("div", "menu-sizes-row");
+  for (const size of ["S", "M", "L"]) {
+    const wrap = makeEl("label", "menu-field");
+    wrap.appendChild(makeEl("span", null, "Size " + size));
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "1000";
+    input.id = "menu-item-size-" + size.toLowerCase();
+    input.value = editing && editing.sizes ? editing.sizes[size] : "";
+    input.disabled = !sizesToggle.checked;
+    wrap.appendChild(input);
+    sizesRow.appendChild(wrap);
+    sizeInputs[size] = input;
+  }
+  form.appendChild(sizesRow);
+  sizesToggle.addEventListener("change", () => {
+    for (const size of ["S", "M", "L"]) sizeInputs[size].disabled = !sizesToggle.checked;
+  });
+
+  const modChecks = {};
+  const modsRow = makeEl("div", "menu-mods-row");
+  for (const [key, label] of [["sugar", "Sugar"], ["ice", "Ice"], ["toppings", "Toppings"]]) {
+    const wrap = makeEl("label", "menu-check");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "menu-item-mod-" + key;
+    box.checked = Boolean(editing && editing.modifiers[key]);
+    wrap.appendChild(box);
+    wrap.appendChild(makeEl("span", null, label));
+    modsRow.appendChild(wrap);
+    modChecks[key] = box;
+  }
+  form.appendChild(modsRow);
+
+  const formActions = makeEl("div", "menu-form-actions");
+  const saveBtn = makeEl("button", "primary-btn", editing ? "Save item" : "Add item");
+  saveBtn.type = "button";
+  saveBtn.id = "menu-item-save";
+  saveBtn.addEventListener("click", () => {
+    const name = nameInput.value.trim();
+    const price = Math.round(Number(priceInput.value));
+    if (!name) { window.alert("Item name is required."); return; }
+    if (!Number.isFinite(price) || price < 0) { window.alert("Enter a valid base price."); return; }
+    let sizes = null;
+    if (sizesToggle.checked) {
+      sizes = {};
+      for (const size of ["S", "M", "L"]) {
+        const value = Math.round(Number(sizeInputs[size].value));
+        if (!Number.isFinite(value) || value < 0) {
+          window.alert("Enter a valid price for size " + size + ".");
+          return;
+        }
+        sizes[size] = value;
+      }
+    }
+    const data = {
+      name,
+      categoryId: catSelect.value,
+      price,
+      sizes,
+      modifiers: {
+        sugar: modChecks.sugar.checked,
+        ice: modChecks.ice.checked,
+        toppings: modChecks.toppings.checked,
+      },
+    };
+    if (editing) Object.assign(editing, data);
+    else menu.items.push({ id: "m-" + Date.now().toString(36) + "-" + (++idCounter), ...data });
+    editingItemId = null;
+    saveMenu();
+    renderMenuManager();
+    render();
+  });
+  formActions.appendChild(saveBtn);
+  if (editing) {
+    const cancelEdit = makeEl("button", null, "Cancel edit");
+    cancelEdit.type = "button";
+    cancelEdit.addEventListener("click", () => { editingItemId = null; renderMenuManager(); });
+    formActions.appendChild(cancelEdit);
+  }
+  form.appendChild(formActions);
+  menuManagerBody.appendChild(form);
+}
+
 /* ---------------- Init ---------------- */
+setTool(tool);
 render();
 if (anyTableOutsideFrame()) centerView();
+setInterval(render, 60000); // refresh elapsed minutes / badges
 
 /* Small API for smoke tests / debugging. */
 window.CafeManager = {
@@ -683,4 +1528,9 @@ window.CafeManager = {
   addTableInView,
   centerView,
   getView: () => ({ viewX, viewY, cellSize }),
+  getMode: () => mode,
+  setMode,
+  openTableOrder,
+  getMenu: () => JSON.parse(JSON.stringify(menu)),
+  getOrders: () => JSON.parse(JSON.stringify(orders)),
 };
