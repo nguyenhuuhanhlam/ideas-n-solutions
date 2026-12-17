@@ -82,7 +82,7 @@ html[data-theme="dark"] .workspace-avatar { background: #ebebeb; color: #171717;
   box-shadow: 0 0 0 1px var(--t-border-medium);
 }
 .nav-ico { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--t-font-tertiary); }
-.nav-item.active .nav-ico { color: var(--t-font-secondary); }
+.nav-item.active .nav-ico { filter: saturate(1.25); }
 .nav-ico svg { width: 16px; height: 16px; }
 .nav-label { overflow: hidden; text-overflow: ellipsis; }
 .nav-count { margin-left: auto; font-size: 11px; color: var(--t-font-tertiary); }
@@ -485,3 +485,6 @@ button.chip:hover { background: var(--t-bg-hover-strong); }
 .appearance-label { display: block; margin-top: 8px; font-size: 12px; font-weight: 500; color: var(--t-font-secondary); }
 @media (max-width: 900px) { .settings-nav { display: none; } .settings-body { padding: 20px 16px; } }
 @media (max-width: 640px) { .appearance-choices { overflow-x: auto; } .appearance-option { flex: 0 0 160px; } }
+
+.sb-item.sb-ico-slate svg { color: #64748b; }
+.sb-item.sb-ico-orange svg { color: #ea580c; }
