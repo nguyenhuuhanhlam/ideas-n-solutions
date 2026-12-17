@@ -277,6 +277,43 @@ button:disabled { opacity: 0.45; cursor: default; }
 .table.density-tiny .table-label { font-size: 11.5px; }
 .table.density-compact .table-strip, .table.density-tiny .table-strip { width: 5px; }
 
+/* Group tag: small legend chip centered on the top edge, straddling the
+   status border. Solid canvas-colored background masks the border behind
+   the text; the selection outline sits 8px outside, so no clash. */
+.table-group {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  max-width: calc(100% - 12px);
+  padding: 1px 7px;
+  background: #fbf8f1;
+  border: 1px solid #cfc6ae;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: #5c5546;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+/* The north resize handle also sits top-middle: while handles are
+   shown, lift the tag just above the selection outline (8px out) so
+   the handle never covers its text. */
+.table.has-handles .table-group {
+  top: -9px;
+  transform: translate(-50%, -100%);
+}
+.table.density-compact .table-group,
+.table.density-tiny .table-group {
+  font-size: 9.5px;
+  padding: 0 5px;
+}
+
 /* Lock badge: bottom-right corner, clear of the seats count (top-right). */
 .lock-badge {
   position: absolute;
@@ -409,6 +446,8 @@ input:disabled { background: #efe9da; color: #8a8170; }
 .prop-grid input { width: 100%; }
 .prop-note { font-size: 12px; color: #8a8170; margin: 6px 0 12px; }
 #prop-seats { width: 84px; }
+#prop-group { flex: 1; min-width: 120px; }
+.order-group { margin: 2px 0 0; font-weight: 600; }
 .prop-status {
   font-size: 13px; font-weight: 600; color: #45403a;
   background: #f6f1e3; border: 1px solid #e3dccb; border-radius: 10px;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261217f">
+<link rel="stylesheet" href="style.css?v=20261217g">
 </head>
 <body>
 <div id="app">
@@ -97,6 +97,11 @@
             <label for="prop-seats">Seats</label>
             <input type="number" id="prop-seats" step="1" min="1" max="20">
           </div>
+          <div class="prop-row">
+            <label for="prop-group">Group</label>
+            <input type="text" id="prop-group" list="group-suggestions" placeholder="e.g. Indoor, Terrace" autocomplete="off">
+            <datalist id="group-suggestions"></datalist>
+          </div>
           <p id="prop-status" class="prop-status"></p>
           <div class="prop-row">
             <span class="prop-label">Color</span>
@@ -142,6 +147,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261217f"></script>
+<script src="app.js?v=20261217g"></script>
 </body>
 </html>

@@ -73,12 +73,12 @@ const COLORS = {
 };
 
 const SEED_TABLES = [
-  { id: "t1", label: "Rectangle 1", x: 10, y: 8, w: 5, h: 2, color: "teal", locked: true, seats: 4 },
-  { id: "t2", label: "Rectangle 2", x: 4, y: 8, w: 6, h: 4, color: "terracotta", locked: true, seats: 6 },
-  { id: "t3", label: "Rectangle 3", x: 13, y: 14, w: 3, h: 3, color: "mustard", locked: false, seats: 4 },
-  { id: "t4", label: "Rectangle 4", x: 16, y: 6, w: 6, h: 4, color: "slate", locked: true, seats: 6 },
-  { id: "t5", label: "Rectangle 5", x: 4, y: 14, w: 8, h: 4, color: "plum", locked: false, seats: 8 },
-  { id: "t6", label: "Rectangle 1", x: 4, y: 19, w: 8, h: 3, color: "teal", locked: false, seats: 6 },
+  { id: "t1", label: "Rectangle 1", x: 10, y: 8, w: 5, h: 2, color: "teal", locked: true, seats: 4, group: "" },
+  { id: "t2", label: "Rectangle 2", x: 4, y: 8, w: 6, h: 4, color: "terracotta", locked: true, seats: 6, group: "" },
+  { id: "t3", label: "Rectangle 3", x: 13, y: 14, w: 3, h: 3, color: "mustard", locked: false, seats: 4, group: "" },
+  { id: "t4", label: "Rectangle 4", x: 16, y: 6, w: 6, h: 4, color: "slate", locked: true, seats: 6, group: "" },
+  { id: "t5", label: "Rectangle 5", x: 4, y: 14, w: 8, h: 4, color: "plum", locked: false, seats: 8, group: "" },
+  { id: "t6", label: "Rectangle 1", x: 4, y: 19, w: 8, h: 3, color: "teal", locked: false, seats: 6, group: "" },
 ];
 
 const LOCK_SVG =
@@ -138,6 +138,8 @@ const yInput = document.getElementById("prop-y");
 const wInput = document.getElementById("prop-w");
 const hInput = document.getElementById("prop-h");
 const seatsInput = document.getElementById("prop-seats");
+const groupInput = document.getElementById("prop-group");
+const groupSuggestions = document.getElementById("group-suggestions");
 const propStatusEl = document.getElementById("prop-status");
 const lockedChip = document.getElementById("locked-chip");
 const lockBtn = document.getElementById("lock-btn");
@@ -186,6 +188,7 @@ function normalizeTable(t) {
     color: COLORS[t.color] ? t.color : "teal",
     locked: Boolean(t.locked),
     seats: clampSeats(t.seats),
+    group: typeof t.group === "string" ? t.group.trim() : "",
   };
 }
 
@@ -506,6 +509,7 @@ function tableSummary(t) {
       " min · " + orderItemCount(order) + " items";
   }
   return t.label + " · " + t.seats + " seats · " +
+    (t.group ? t.group + " · " : "") +
     status.charAt(0).toUpperCase() + status.slice(1) + " · " + detail;
 }
 
@@ -632,6 +636,14 @@ function fillTableCard(el, t) {
     card.appendChild(fact);
   }
 
+  if (t.group) {
+    const groupTag = document.createElement("span");
+    groupTag.className = "table-group";
+    groupTag.textContent = t.group;
+    groupTag.title = "Group: " + t.group;
+    el.appendChild(groupTag);
+  }
+
   if (t.locked) {
     const badge = document.createElement("span");
     badge.className = "lock-badge";
@@ -643,7 +655,8 @@ function fillTableCard(el, t) {
 
 function buildTableEl(t, isActive) {
   const el = document.createElement("div");
-  el.className = "table" + (isActive ? " selected" : "");
+  el.className = "table" + (isActive ? " selected" : "") +
+    (isActive && mode === "layout" && !t.locked ? " has-handles" : "");
   el.dataset.id = t.id;
   el.style.width = t.w * cellSize + "px";
   el.style.height = t.h * cellSize + "px";
@@ -707,13 +720,27 @@ function renderProperties() {
   noSelectionEl.hidden = Boolean(t);
   propsBody.hidden = !t;
   if (!t) return;
-  if (document.activeElement !== nameInput) nameInput.value = t.label;
+  // Focus guard keeps typing intact, but a selection change must still
+  // refresh the inputs even if one of them happens to hold focus.
+  if (document.activeElement !== nameInput || nameInput.dataset.tableId !== t.id) {
+    nameInput.value = t.label;
+  }
+  nameInput.dataset.tableId = t.id;
   xInput.value = t.x;
   yInput.value = t.y;
   wInput.value = t.w;
   hInput.value = t.h;
-  if (document.activeElement !== seatsInput) seatsInput.value = t.seats;
-  propStatusEl.textContent = "Status: " + tableSummary(t).split(" · ").slice(2).join(" · ");
+  if (document.activeElement !== seatsInput || seatsInput.dataset.tableId !== t.id) {
+    seatsInput.value = t.seats;
+  }
+  seatsInput.dataset.tableId = t.id;
+  if (document.activeElement !== groupInput || groupInput.dataset.tableId !== t.id) {
+    groupInput.value = t.group;
+  }
+  groupInput.dataset.tableId = t.id;
+  refreshGroupSuggestions(t);
+  propStatusEl.textContent = "Status: " +
+    tableSummary(t).split(" · ").slice(t.group ? 3 : 2).join(" · ");
   for (const input of [xInput, yInput, wInput, hInput]) input.disabled = t.locked;
   lockedChip.hidden = !t.locked;
   lockBtn.textContent = t.locked ? "Unlock position" : "Lock position";
@@ -794,6 +821,7 @@ function addTable(x, y, w, h) {
     color: colorNames[tables.length % colorNames.length],
     locked: false,
     seats: 4,
+    group: "",
   };
   tables.push(t);
   selectedId = t.id;
@@ -1186,6 +1214,30 @@ bindNumberInput(xInput, "x");
 bindNumberInput(yInput, "y");
 bindNumberInput(wInput, "w", 1);
 bindNumberInput(hInput, "h", 1);
+let groupSuggestionsKey = null;
+function refreshGroupSuggestions(current) {
+  const groups = [...new Set(tables
+    .filter((t) => t.id !== current.id && t.group)
+    .map((t) => t.group))].sort((a, b) => a.localeCompare(b));
+  const key = groups.join("\n");
+  if (key === groupSuggestionsKey) return; // avoid closing an open datalist
+  groupSuggestionsKey = key;
+  groupSuggestions.innerHTML = "";
+  for (const g of groups) {
+    const opt = document.createElement("option");
+    opt.value = g;
+    groupSuggestions.appendChild(opt);
+  }
+}
+
+groupInput.addEventListener("input", () => {
+  const t = selected();
+  if (!t) return;
+  t.group = groupInput.value.trim();
+  save();
+  render();
+});
+
 seatsInput.addEventListener("change", () => {
   const t = selected();
   if (!t) return;
@@ -1342,6 +1394,10 @@ function renderOrderPanel() {
   orderBodyEl.appendChild(head);
   orderBodyEl.appendChild(makeEl("p", "panel-note order-seats",
     table.seats + (table.seats === 1 ? " seat" : " seats")));
+  if (table.group) {
+    orderBodyEl.appendChild(makeEl("p", "panel-note order-group",
+      "Group: " + table.group));
+  }
 
   if (order) {
     const opened = new Date(order.openedAt);

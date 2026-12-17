@@ -36,7 +36,11 @@ Two modes, toggled in the toolbar (last mode is remembered):
   panel, or key L). Locked tables cannot move or resize but can be
   renamed and recolored.
 - Properties panel: name, X/Y/Width/Height in cells, seats (1–20,
-  default 4), color, status summary, duplicate, delete. Keyboard:
+  default 4), group (free text for future zoning, e.g. "Indoor" /
+  "Terrace", with suggestions from groups already in use), color,
+  status summary, duplicate, delete. A non-empty group shows as a
+  small tag centered on the table's top edge, and read-only in the
+  Service panel. Keyboard:
   Delete, arrow keys, Ctrl+D. Deleting a table with an open order or a
   reservation asks for confirmation and discards both; "Clear all" also
   clears open orders and reservations.
@@ -90,8 +94,8 @@ Not yet: payment methods, split/merge/move table, kitchen display.
 Browser `localStorage`:
 
 - `cafe-manager-v1` — tables (id, label, x, y, w, h, color, locked,
-  seats); seeds 6 tables on first run. Older saves without `seats`
-  migrate to 4.
+  seats, group); seeds 6 tables on first run. Older saves without
+  `seats` migrate to 4, without `group` to empty.
 - `cafe-manager-reservations-v1` — reservations keyed by table id
   (at ISO datetime, guestName, guests).
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample
