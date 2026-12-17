@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261217g">
+<link rel="stylesheet" href="style.css?v=20261217h">
 </head>
 <body>
 <div id="app">
@@ -48,12 +48,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6z"/><path d="M9.5 8h6M9.5 12h6M9.5 16h4"/></svg>
       <span class="rail-label">Menu</span>
     </button>
-    <div class="rail-divider" aria-hidden="true"></div>
-    <div class="zoom-group" role="group" aria-label="Grid zoom">
-      <button type="button" id="zoom-in-btn" class="zoom-btn" aria-label="Zoom grid in" title="Zoom grid in">+</button>
-      <span id="zoom-label">24px/cell</span>
-      <button type="button" id="zoom-out-btn" class="zoom-btn" aria-label="Zoom grid out" title="Zoom grid out">−</button>
-    </div>
     <div class="rail-divider layout-only" aria-hidden="true"></div>
     <button type="button" id="clear-btn" class="danger-btn rail-btn layout-only" title="Delete all tables">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
@@ -87,12 +81,12 @@
             <span id="locked-chip" hidden>Locked</span>
           </div>
           <div class="prop-grid">
-            <label>X <input type="number" id="prop-x" step="1"></label>
-            <label>Y <input type="number" id="prop-y" step="1"></label>
-            <label>Width <input type="number" id="prop-w" step="1" min="1"></label>
-            <label>Height <input type="number" id="prop-h" step="1" min="1"></label>
+            <label>X (px) <input type="number" id="prop-x" step="8"></label>
+            <label>Y (px) <input type="number" id="prop-y" step="8"></label>
+            <label>Width (px) <input type="number" id="prop-w" step="8" min="32"></label>
+            <label>Height (px) <input type="number" id="prop-h" step="8" min="32"></label>
           </div>
-          <p class="prop-note">Position and size are in grid cells.</p>
+          <p class="prop-note">Position and size in px, snapped to the 8px grid (min 32×32).</p>
           <div class="prop-row">
             <label for="prop-seats">Seats</label>
             <input type="number" id="prop-seats" step="1" min="1" max="20">
@@ -129,7 +123,7 @@
 
   <footer id="status-line">
     <span id="status-count">0 tables · 0 locked</span>
-    <span id="status-view">View cell (0, 0)</span>
+    <span id="status-view">View (0, 0) px</span>
     <span id="status-hint"></span>
   </footer>
 </div>
@@ -147,6 +141,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261217g"></script>
+<script src="app.js?v=20261217h"></script>
 </body>
 </html>

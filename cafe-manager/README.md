@@ -11,7 +11,7 @@ with any static file server. UI language: English; prices in VND.
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge (icon + label buttons: mode toggle,
-tools, Add table, Menu, grid zoom, Clear all; compact on phones, where
+tools, Add table, Menu, Clear all; compact on phones, where
 the detail bottom sheet sits right of the rail). The right detail
 panel is wide (420px on desktop, a bottom sheet on phones) and can be
 collapsed to a slim tab on the right edge (bottom bar on phones) showing
@@ -23,19 +23,23 @@ Two modes, toggled in the toolbar (last mode is remembered):
 
 ### Layout mode — floor editing
 
-- Dot-grid canvas (bolder dots every 5 cells), grid zoom 16–40 px/cell.
+- Fixed 8px dot-grid canvas (bolder dots every 40px), no zoom. Table
+  position/size are stored in px, always multiples of 8, so rectangle
+  edges land exactly on grid dots. Minimum table size is 32×32.
 - Each rectangle object is a coffee table. Tools: Draw, Select, Pan.
-  Draw by dragging (snapped to 1-cell steps) or click to place a 4×3 table;
-  "Add table" places a new table inside the current view.
-- Move and resize tables with 8 handles, snapped to the grid (min 1×1).
-- Pan the viewport (Pan tool, Space+drag, middle mouse, mouse wheel;
-  Ctrl+wheel zooms the grid at the cursor). The Center button (or key C)
-  centers the view on the bounding box of all tables, zooming out if
-  needed, and reports how many tables are off-screen.
+  Draw by dragging (snapped to 8px, clamped to the 32×32 minimum) or
+  click to place a 128×80 table; "Add table" places a 128×80 table
+  inside the current view.
+- Move and resize tables with 8 handles, snapped to the 8px grid
+  (min 32×32); arrow keys nudge by 8px.
+- Pan the viewport (Pan tool, Space+drag, middle mouse, mouse wheel).
+  The Center button (or key C) centers the bounding box of all tables
+  in the visible area between rail and panel, and reports how many
+  tables are off-screen.
 - Right-click a table to lock/unlock its position (also in the properties
   panel, or key L). Locked tables cannot move or resize but can be
   renamed and recolored.
-- Properties panel: name, X/Y/Width/Height in cells, seats (1–20,
+- Properties panel: name, X/Y/Width/Height in px (step 8, min 32), seats (1–20,
   default 4), group (free text for future zoning, e.g. "Indoor" /
   "Terrace", with suggestions from groups already in use), color,
   status summary, duplicate, delete. A non-empty group shows as a
@@ -93,9 +97,12 @@ Not yet: payment methods, split/merge/move table, kitchen display.
 
 Browser `localStorage`:
 
-- `cafe-manager-v1` — tables (id, label, x, y, w, h, color, locked,
-  seats, group); seeds 6 tables on first run. Older saves without
-  `seats` migrate to 4, without `group` to empty.
+- `cafe-manager-v2` — tables (id, label, x, y, w, h in px on the 8px
+  grid, color, locked, seats, group); seeds an 8-table demo floor
+  (Indoor/Terrace/Bar groups) on first run. Demo reset: the previous
+  `cafe-manager-v1` cell-based layout is ignored, and open orders /
+  reservations from it are cleared once when the demo floor is seeded
+  (menu, mode and panel preferences are kept).
 - `cafe-manager-reservations-v1` — reservations keyed by table id
   (at ISO datetime, guestName, guests).
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample

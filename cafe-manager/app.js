@@ -3,7 +3,7 @@
 /* Cafe Manager — standalone static version.
    Canvas of coffee tables on a dot grid; state in localStorage. */
 
-const STORAGE_KEY = "cafe-manager-v1";
+const STORAGE_KEY = "cafe-manager-v2";
 const MENU_KEY = "cafe-manager-menu-v1";
 const ORDERS_KEY = "cafe-manager-orders-v1";
 const MODE_KEY = "cafe-manager-mode-v1";
@@ -57,9 +57,16 @@ function seedMenu() {
   ];
   return { categories: cats, items };
 }
-const CELL_MIN = 16;
-const CELL_MAX = 40;
-const CELL_DEFAULT = 24;
+/* Fixed 8px dot grid: table x/y/w/h are px, always multiples of GRID,
+   so rectangle edges land exactly on grid dots. No zoom. */
+const GRID = 8;
+const MIN_TABLE = 32;
+const DEFAULT_W = 128;
+const DEFAULT_H = 80;
+
+function snap(v) {
+  return Math.round(Number(v) / GRID) * GRID;
+}
 
 const COLORS = {
   teal: "#2a9d8f",
@@ -72,13 +79,17 @@ const COLORS = {
   blue: "#4a90d9",
 };
 
+/* Demo floor: 8 tables, px coords/sizes on the 8px grid, groups assigned
+   to show zoning. Table 8 is locked to show the lock badge. */
 const SEED_TABLES = [
-  { id: "t1", label: "Rectangle 1", x: 10, y: 8, w: 5, h: 2, color: "teal", locked: true, seats: 4, group: "" },
-  { id: "t2", label: "Rectangle 2", x: 4, y: 8, w: 6, h: 4, color: "terracotta", locked: true, seats: 6, group: "" },
-  { id: "t3", label: "Rectangle 3", x: 13, y: 14, w: 3, h: 3, color: "mustard", locked: false, seats: 4, group: "" },
-  { id: "t4", label: "Rectangle 4", x: 16, y: 6, w: 6, h: 4, color: "slate", locked: true, seats: 6, group: "" },
-  { id: "t5", label: "Rectangle 5", x: 4, y: 14, w: 8, h: 4, color: "plum", locked: false, seats: 8, group: "" },
-  { id: "t6", label: "Rectangle 1", x: 4, y: 19, w: 8, h: 3, color: "teal", locked: false, seats: 6, group: "" },
+  { id: "t1", label: "Table 1", x: 240, y: 208, w: 160, h: 96, color: "teal", locked: false, seats: 4, group: "Indoor" },
+  { id: "t2", label: "Table 2", x: 448, y: 208, w: 160, h: 96, color: "sage", locked: false, seats: 4, group: "Indoor" },
+  { id: "t3", label: "Table 3", x: 656, y: 208, w: 160, h: 96, color: "terracotta", locked: false, seats: 6, group: "Terrace" },
+  { id: "t4", label: "Table 4", x: 240, y: 352, w: 192, h: 96, color: "slate", locked: false, seats: 6, group: "Indoor" },
+  { id: "t5", label: "Table 5", x: 480, y: 352, w: 128, h: 96, color: "mustard", locked: false, seats: 2, group: "Indoor" },
+  { id: "t6", label: "Table 6", x: 656, y: 352, w: 160, h: 96, color: "rose", locked: false, seats: 4, group: "Terrace" },
+  { id: "t7", label: "Table 7", x: 240, y: 496, w: 128, h: 80, color: "plum", locked: false, seats: 2, group: "Bar" },
+  { id: "t8", label: "Table 8", x: 416, y: 496, w: 192, h: 80, color: "blue", locked: true, seats: 8, group: "Bar" },
 ];
 
 const LOCK_SVG =
@@ -91,16 +102,25 @@ const ICON_SVG = {
 };
 
 const HINTS = {
-  draw: "Drag to draw a table · click to place a 4×3 table",
+  draw: "Drag to draw a table · click to place a 128×80 table",
   select: "Drag a table to move it · drag empty space to pan · right-click a table to lock it",
-  pan: "Drag to pan · Ctrl+wheel zooms the grid",
+  pan: "Drag to pan · mouse wheel pans",
 };
 
 /* ---------------- State ---------------- */
+let freshSeed = false;
 let tables = loadTables();
 let menu = loadMenu();
 let orders = loadOrders();
 let reservations = loadReservations();
+if (freshSeed) {
+  // New demo floor (v2): old orders/reservations point at table ids that
+  // no longer exist — clear them once. Menu/mode/panel prefs are kept.
+  orders = {};
+  reservations = {};
+  saveOrders();
+  saveReservations();
+}
 let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
@@ -111,8 +131,7 @@ let pendingOptions = null;
 let editingItemId = null;
 let tool = "select";
 let layoutTool = "select";
-let cellSize = CELL_DEFAULT;
-let viewX = 0; // px offset of cell (0,0) from canvas top-left
+let viewX = 0; // px offset of world origin (0,0) from canvas top-left
 let viewY = 0;
 let spaceDown = false;
 let panelCollapsed = loadPanelCollapsed();
@@ -126,7 +145,6 @@ const tablesEl = document.getElementById("tables");
 const previewEl = document.getElementById("draw-preview");
 const centerBtn = document.getElementById("center-btn");
 const contextMenu = document.getElementById("context-menu");
-const zoomLabel = document.getElementById("zoom-label");
 const statusCount = document.getElementById("status-count");
 const statusView = document.getElementById("status-view");
 const statusHint = document.getElementById("status-hint");
@@ -166,6 +184,7 @@ function loadTables() {
       if (Array.isArray(parsed)) return parsed.map(normalizeTable).filter(Boolean);
     }
   } catch (e) { /* fall through to seed */ }
+  freshSeed = true;
   const seed = SEED_TABLES.map((t) => ({ ...t }));
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(seed)); } catch (e) { /* ignore */ }
   return seed;
@@ -181,10 +200,10 @@ function normalizeTable(t) {
   return {
     id: String(t.id || nextId()),
     label: String(t.label || "Table"),
-    x: Math.round(Number(t.x) || 0),
-    y: Math.round(Number(t.y) || 0),
-    w: Math.max(1, Math.round(Number(t.w) || 1)),
-    h: Math.max(1, Math.round(Number(t.h) || 1)),
+    x: snap(Number(t.x) || 0),
+    y: snap(Number(t.y) || 0),
+    w: Math.max(MIN_TABLE, snap(Number(t.w) || MIN_TABLE)),
+    h: Math.max(MIN_TABLE, snap(Number(t.h) || MIN_TABLE)),
     color: COLORS[t.color] ? t.color : "teal",
     locked: Boolean(t.locked),
     seats: clampSeats(t.seats),
@@ -422,15 +441,12 @@ function canvasSize() {
   return { w, h };
 }
 
-function cellToPx(cx, cy) {
-  return { px: viewX + cx * cellSize, py: viewY + cy * cellSize };
+function worldToPx(wx, wy) {
+  return { px: viewX + wx, py: viewY + wy };
 }
 
-function pxToCell(px, py) {
-  return {
-    cx: Math.floor((px - viewX) / cellSize),
-    cy: Math.floor((py - viewY) / cellSize),
-  };
+function pxToWorld(px, py) {
+  return { wx: px - viewX, wy: py - viewY };
 }
 
 function eventPos(e) {
@@ -438,10 +454,10 @@ function eventPos(e) {
   return { px: e.clientX - rect.left, py: e.clientY - rect.top };
 }
 
-function tableAtCell(cx, cy) {
+function tableAtPoint(wx, wy) {
   for (let i = tables.length - 1; i >= 0; i--) {
     const t = tables[i];
-    if (cx >= t.x && cx < t.x + t.w && cy >= t.y && cy < t.y + t.h) return t;
+    if (wx >= t.x && wx < t.x + t.w && wy >= t.y && wy < t.y + t.h) return t;
   }
   return null;
 }
@@ -462,10 +478,8 @@ function offscreenCount() {
   const { w, h } = canvasSize();
   let count = 0;
   for (const t of tables) {
-    const { px, py } = cellToPx(t.x, t.y);
-    const pw = t.w * cellSize;
-    const ph = t.h * cellSize;
-    if (px + pw <= 0 || py + ph <= 0 || px >= w || py >= h) count += 1;
+    const { px, py } = worldToPx(t.x, t.y);
+    if (px + t.w <= 0 || py + t.h <= 0 || px >= w || py >= h) count += 1;
   }
   return count;
 }
@@ -475,8 +489,8 @@ const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 /* Info-card density from the rendered pixel size of the rectangle. */
 function tableDensity(t) {
-  const w = t.w * cellSize;
-  const h = t.h * cellSize;
+  const w = t.w;
+  const h = t.h;
   if (w >= 120 && h >= 72) return "full";
   if (w >= 84 && h >= 56) return "medium";
   if (w >= 60 && h >= 40) return "compact";
@@ -658,22 +672,20 @@ function buildTableEl(t, isActive) {
   el.className = "table" + (isActive ? " selected" : "") +
     (isActive && mode === "layout" && !t.locked ? " has-handles" : "");
   el.dataset.id = t.id;
-  el.style.width = t.w * cellSize + "px";
-  el.style.height = t.h * cellSize + "px";
+  el.style.width = t.w + "px";
+  el.style.height = t.h + "px";
   fillTableCard(el, t);
   return el;
 }
 
 function render() {
-  canvas.style.setProperty("--cell", cellSize + "px");
   canvas.style.setProperty("--ox", viewX + "px");
   canvas.style.setProperty("--oy", viewY + "px");
   canvas.className = "tool-" + tool + (drag && drag.kind === "pan" ? " panning" : "");
-  zoomLabel.textContent = cellSize + "px/cell";
 
   tablesEl.innerHTML = "";
   for (const t of tables) {
-    const { px, py } = cellToPx(t.x, t.y);
+    const { px, py } = worldToPx(t.x, t.y);
     const isActive = mode === "service" ? t.id === serviceTableId : t.id === selectedId;
     const el = buildTableEl(t, isActive);
     el.style.left = px + "px";
@@ -682,11 +694,11 @@ function render() {
 
     if (mode === "layout" && t.id === selectedId && !t.locked) {
       const positions = {
-        nw: [px, py], n: [px + (t.w * cellSize) / 2, py], ne: [px + t.w * cellSize, py],
-        e: [px + t.w * cellSize, py + (t.h * cellSize) / 2],
-        se: [px + t.w * cellSize, py + t.h * cellSize],
-        s: [px + (t.w * cellSize) / 2, py + t.h * cellSize],
-        sw: [px, py + t.h * cellSize], w: [px, py + (t.h * cellSize) / 2],
+        nw: [px, py], n: [px + t.w / 2, py], ne: [px + t.w, py],
+        e: [px + t.w, py + t.h / 2],
+        se: [px + t.w, py + t.h],
+        s: [px + t.w / 2, py + t.h],
+        sw: [px, py + t.h], w: [px, py + t.h / 2],
       };
       for (const name of HANDLES) {
         const handle = document.createElement("div");
@@ -754,8 +766,8 @@ function renderStatus() {
   const reserved = tables.filter((t) => tableStatus(t) === "reserved").length;
   statusCount.textContent = tables.length + " tables · " + occupied +
     " occupied · " + reserved + " reserved";
-  const topLeft = pxToCell(0, 0);
-  statusView.textContent = "View cell (" + topLeft.cx + ", " + topLeft.cy + ")";
+  statusView.textContent = "View (" + Math.round(-viewX) + ", " +
+    Math.round(-viewY) + ") px";
   statusHint.textContent = mode === "service"
     ? "Click a table to open its order · drag empty space to pan"
     : HINTS[tool];
@@ -764,50 +776,42 @@ function renderStatus() {
   centerBtn.textContent = off > 0 ? "Center (" + off + " off-screen)" : "Center";
 }
 
-/* ---------------- View: pan / zoom / center ---------------- */
-function setCellSize(next, anchorPx, anchorPy) {
-  const clamped = Math.max(CELL_MIN, Math.min(CELL_MAX, Math.round(next)));
-  if (clamped === cellSize) return;
-  if (anchorPx != null) {
-    // Keep the cell under the anchor point stationary.
-    const cellX = (anchorPx - viewX) / cellSize;
-    const cellY = (anchorPy - viewY) / cellSize;
-    cellSize = clamped;
-    viewX = anchorPx - cellX * cellSize;
-    viewY = anchorPy - cellY * cellSize;
-  } else {
-    const { w, h } = canvasSize();
-    const cellX = (w / 2 - viewX) / cellSize;
-    const cellY = (h / 2 - viewY) / cellSize;
-    cellSize = clamped;
-    viewX = w / 2 - cellX * cellSize;
-    viewY = h / 2 - cellY * cellSize;
-  }
-  render();
+/* ---------------- View: pan / center (fixed 8px grid, no zoom) ---------------- */
+/* Visible area between the floating rail (left) and detail panel (right),
+   so Center puts the floor where it can actually be seen. */
+function visibleInsets() {
+  const { w } = canvasSize();
+  if (w <= 720) return { left: 76, right: 12, top: 12, bottom: 12 };
+  return {
+    left: 104,
+    right: panelCollapsed ? 56 : Math.min(420, w - 24) + 36,
+    top: 12,
+    bottom: 12,
+  };
 }
 
 function centerView() {
   const { w, h } = canvasSize();
   const box = boundingBox();
+  const ins = visibleInsets();
+  const visW = Math.max(0, w - ins.left - ins.right);
+  const visH = Math.max(0, h - ins.top - ins.bottom);
   if (!box) {
-    viewX = Math.round(w / 2);
-    viewY = Math.round(h / 2);
+    viewX = snap(ins.left + visW / 2);
+    viewY = snap(ins.top + visH / 2);
     render();
     return;
   }
-  // Zoom out if needed so the whole bounding box fits (with 1 cell padding).
-  const fitCell = Math.floor(Math.min(w / (box.w + 2), h / (box.h + 2)));
-  if (fitCell < cellSize) cellSize = Math.max(CELL_MIN, fitCell);
-  viewX = Math.round((w - box.w * cellSize) / 2 - box.minX * cellSize);
-  viewY = Math.round((h - box.h * cellSize) / 2 - box.minY * cellSize);
+  viewX = snap(ins.left + (visW - box.w) / 2 - box.minX);
+  viewY = snap(ins.top + (visH - box.h) / 2 - box.minY);
   render();
 }
 
 function anyTableOutsideFrame() {
   const { w, h } = canvasSize();
   return tables.some((t) => {
-    const { px, py } = cellToPx(t.x, t.y);
-    return px < 0 || py < 0 || px + t.w * cellSize > w || py + t.h * cellSize > h;
+    const { px, py } = worldToPx(t.x, t.y);
+    return px < 0 || py < 0 || px + t.w > w || py + t.h > h;
   });
 }
 
@@ -817,7 +821,9 @@ function addTable(x, y, w, h) {
   const t = {
     id: nextId(),
     label: "Table " + nextTableNumber(),
-    x, y, w: w || 4, h: h || 3,
+    x: snap(x), y: snap(y),
+    w: Math.max(MIN_TABLE, snap(w || DEFAULT_W)),
+    h: Math.max(MIN_TABLE, snap(h || DEFAULT_H)),
     color: colorNames[tables.length % colorNames.length],
     locked: false,
     seats: 4,
@@ -833,9 +839,14 @@ function addTable(x, y, w, h) {
 
 function addTableInView() {
   const { w, h } = canvasSize();
-  const center = pxToCell(w / 2, h / 2);
-  const cascade = (tables.length % 5) - 2;
-  addTable(center.cx - 2 + cascade, center.cy - 1 + cascade, 4, 3);
+  const ins = visibleInsets();
+  const center = pxToWorld(
+    ins.left + (w - ins.left - ins.right) / 2,
+    ins.top + (h - ins.top - ins.bottom) / 2
+  );
+  const cascade = ((tables.length % 5) - 2) * 16;
+  addTable(center.wx - DEFAULT_W / 2 + cascade,
+    center.wy - DEFAULT_H / 2 + cascade, DEFAULT_W, DEFAULT_H);
 }
 
 function duplicateSelected() {
@@ -845,8 +856,8 @@ function duplicateSelected() {
     ...t,
     id: nextId(),
     label: t.label + " (copy)",
-    x: t.x + 1,
-    y: t.y + 1,
+    x: t.x + 16,
+    y: t.y + 16,
     locked: false,
   };
   tables.push(copy);
@@ -898,7 +909,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
   if (e.target.closest && e.target.closest("#center-btn, #context-menu")) return;
   hideContextMenu();
   const { px, py } = eventPos(e);
-  const { cx, cy } = pxToCell(px, py);
+  const { wx, wy } = pxToWorld(px, py);
 
   if (e.button === 1 || tool === "pan" || spaceDown) {
     drag = { kind: "pan", startPx: px, startPy: py, startViewX: viewX, startViewY: viewY };
@@ -909,7 +920,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
 
   if (mode === "service") {
-    const hit = tableAtCell(cx, cy);
+    const hit = tableAtPoint(wx, wy);
     if (hit) {
       openTableOrder(hit.id);
     } else {
@@ -925,7 +936,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
   if (handleEl && sel && !sel.locked) {
     drag = {
       kind: "resize", handle: handleEl.dataset.handle,
-      startCellX: cx, startCellY: cy,
+      startPx: px, startPy: py,
       orig: { x: sel.x, y: sel.y, w: sel.w, h: sel.h },
     };
     e.preventDefault();
@@ -933,20 +944,20 @@ canvasWrap.addEventListener("pointerdown", (e) => {
   }
 
   if (tool === "draw") {
-    drag = { kind: "draw", startCellX: cx, startCellY: cy, curCellX: cx, curCellY: cy, moved: false };
+    drag = { kind: "draw", startX: snap(wx), startY: snap(wy), curX: snap(wx), curY: snap(wy), moved: false };
     updatePreview();
     e.preventDefault();
     return;
   }
 
   // Select tool
-  const hit = tableAtCell(cx, cy);
+  const hit = tableAtPoint(wx, wy);
   if (hit) {
     selectedId = hit.id;
     expandPanel();
     if (!hit.locked) {
       drag = {
-        kind: "move", startCellX: cx, startCellY: cy,
+        kind: "move", startPx: px, startPy: py,
         origX: hit.x, origY: hit.y, moved: false,
       };
     }
@@ -961,7 +972,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
 window.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const { px, py } = eventPos(e);
-  const { cx, cy } = pxToCell(px, py);
+  const { wx, wy } = pxToWorld(px, py);
   const sel = selected();
 
   if (drag.kind === "pan") {
@@ -969,29 +980,29 @@ window.addEventListener("pointermove", (e) => {
     viewY = drag.startViewY + (py - drag.startPy);
     render();
   } else if (drag.kind === "draw") {
-    drag.curCellX = cx;
-    drag.curCellY = cy;
-    if (cx !== drag.startCellX || cy !== drag.startCellY) drag.moved = true;
+    drag.curX = snap(wx);
+    drag.curY = snap(wy);
+    if (drag.curX !== drag.startX || drag.curY !== drag.startY) drag.moved = true;
     updatePreview();
   } else if (drag.kind === "move" && sel && !sel.locked) {
-    sel.x = drag.origX + (cx - drag.startCellX);
-    sel.y = drag.origY + (cy - drag.startCellY);
+    sel.x = drag.origX + snap(px - drag.startPx);
+    sel.y = drag.origY + snap(py - drag.startPy);
     drag.moved = true;
     render();
   } else if (drag.kind === "resize" && sel && !sel.locked) {
-    const dx = cx - drag.startCellX;
-    const dy = cy - drag.startCellY;
+    const dx = snap(px - drag.startPx);
+    const dy = snap(py - drag.startPy);
     const o = drag.orig;
     let { x, y, w, h } = o;
-    if (drag.handle.includes("e")) w = Math.max(1, o.w + dx);
-    if (drag.handle.includes("s")) h = Math.max(1, o.h + dy);
+    if (drag.handle.includes("e")) w = Math.max(MIN_TABLE, o.w + dx);
+    if (drag.handle.includes("s")) h = Math.max(MIN_TABLE, o.h + dy);
     if (drag.handle.includes("w")) {
-      const newW = Math.max(1, o.w - dx);
+      const newW = Math.max(MIN_TABLE, o.w - dx);
       x = o.x + (o.w - newW);
       w = newW;
     }
     if (drag.handle.includes("n")) {
-      const newH = Math.max(1, o.h - dy);
+      const newH = Math.max(MIN_TABLE, o.h - dy);
       y = o.y + (o.h - newH);
       h = newH;
     }
@@ -1005,13 +1016,10 @@ window.addEventListener("pointerup", () => {
   if (drag.kind === "draw") {
     previewEl.hidden = true;
     if (!drag.moved) {
-      addTable(drag.startCellX, drag.startCellY, 4, 3);
+      addTable(drag.startX, drag.startY, DEFAULT_W, DEFAULT_H);
     } else {
-      const x = Math.min(drag.startCellX, drag.curCellX);
-      const y = Math.min(drag.startCellY, drag.curCellY);
-      const w = Math.abs(drag.curCellX - drag.startCellX) + 1;
-      const h = Math.abs(drag.curCellY - drag.startCellY) + 1;
-      addTable(x, y, w, h);
+      const r = drawRect();
+      addTable(r.x, r.y, r.w, r.h);
     }
   } else if (drag.kind === "move" || drag.kind === "resize") {
     save();
@@ -1022,30 +1030,34 @@ window.addEventListener("pointerup", () => {
   drag = null;
 });
 
+/* Dragged rectangle on the 8px grid, clamped to the 32x32 minimum
+   (expanding away from the drag start corner). */
+function drawRect() {
+  let w = Math.abs(drag.curX - drag.startX);
+  let h = Math.abs(drag.curY - drag.startY);
+  let x = Math.min(drag.startX, drag.curX);
+  let y = Math.min(drag.startY, drag.curY);
+  if (w < MIN_TABLE) { w = MIN_TABLE; x = drag.curX < drag.startX ? drag.startX - MIN_TABLE : drag.startX; }
+  if (h < MIN_TABLE) { h = MIN_TABLE; y = drag.curY < drag.startY ? drag.startY - MIN_TABLE : drag.startY; }
+  return { x, y, w, h };
+}
+
 function updatePreview() {
   if (!drag || drag.kind !== "draw") return;
-  const x = Math.min(drag.startCellX, drag.curCellX);
-  const y = Math.min(drag.startCellY, drag.curCellY);
-  const w = Math.abs(drag.curCellX - drag.startCellX) + 1;
-  const h = Math.abs(drag.curCellY - drag.startCellY) + 1;
-  const { px, py } = cellToPx(x, y);
+  const r = drawRect();
+  const { px, py } = worldToPx(r.x, r.y);
   previewEl.hidden = false;
   previewEl.style.left = px + "px";
   previewEl.style.top = py + "px";
-  previewEl.style.width = w * cellSize + "px";
-  previewEl.style.height = h * cellSize + "px";
+  previewEl.style.width = r.w + "px";
+  previewEl.style.height = r.h + "px";
 }
 
 canvasWrap.addEventListener("wheel", (e) => {
   e.preventDefault();
-  const { px, py } = eventPos(e);
-  if (e.ctrlKey || e.metaKey) {
-    setCellSize(cellSize + (e.deltaY < 0 ? 2 : -2), px, py);
-  } else {
-    viewX -= e.deltaX;
-    viewY -= e.deltaY;
-    render();
-  }
+  viewX -= e.deltaX;
+  viewY -= e.deltaY;
+  render();
 }, { passive: false });
 
 /* ---------------- Context menu (right-click) ---------------- */
@@ -1053,8 +1065,8 @@ canvasWrap.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (mode !== "layout") { hideContextMenu(); return; }
   const { px, py } = eventPos(e);
-  const { cx, cy } = pxToCell(px, py);
-  const hit = tableAtCell(cx, cy);
+  const { wx, wy } = pxToWorld(px, py);
+  const hit = tableAtPoint(wx, wy);
   if (!hit) {
     hideContextMenu();
     return;
@@ -1069,7 +1081,7 @@ canvasWrap.addEventListener("contextmenu", (e) => {
   const meta = document.createElement("div");
   meta.className = "ctx-meta";
   meta.textContent =
-    hit.w + "×" + hit.h + " cells at (" + hit.x + ", " + hit.y + ") · " +
+    hit.w + "×" + hit.h + " px at (" + hit.x + ", " + hit.y + ") · " +
     hit.seats + " seats · " +
     (hit.locked ? "Position locked" : "Position unlocked");
   const btn = document.createElement("button");
@@ -1148,8 +1160,6 @@ function setTool(next) {
 }
 
 document.getElementById("add-table-btn").addEventListener("click", addTableInView);
-document.getElementById("zoom-in-btn").addEventListener("click", () => setCellSize(cellSize + 2));
-document.getElementById("zoom-out-btn").addEventListener("click", () => setCellSize(cellSize - 2));
 centerBtn.addEventListener("click", centerView);
 document.getElementById("clear-btn").addEventListener("click", () => {
   if (!tables.length) return;
@@ -1203,17 +1213,18 @@ function bindNumberInput(input, field, min) {
   input.addEventListener("change", () => {
     const t = selected();
     if (!t || t.locked) return;
-    const value = Math.round(Number(input.value));
+    const value = Number(input.value);
     if (!Number.isFinite(value)) { render(); return; }
-    t[field] = min != null ? Math.max(min, value) : value;
+    const snapped = snap(value);
+    t[field] = min != null ? Math.max(min, snapped) : snapped;
     save();
     render();
   });
 }
 bindNumberInput(xInput, "x");
 bindNumberInput(yInput, "y");
-bindNumberInput(wInput, "w", 1);
-bindNumberInput(hInput, "h", 1);
+bindNumberInput(wInput, "w", MIN_TABLE);
+bindNumberInput(hInput, "h", MIN_TABLE);
 let groupSuggestionsKey = null;
 function refreshGroupSuggestions(current) {
   const groups = [...new Set(tables
@@ -1286,10 +1297,10 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key.startsWith("Arrow")) {
     if (sel && !sel.locked) {
       e.preventDefault();
-      if (e.key === "ArrowLeft") sel.x -= 1;
-      if (e.key === "ArrowRight") sel.x += 1;
-      if (e.key === "ArrowUp") sel.y -= 1;
-      if (e.key === "ArrowDown") sel.y += 1;
+      if (e.key === "ArrowLeft") sel.x -= GRID;
+      if (e.key === "ArrowRight") sel.x += GRID;
+      if (e.key === "ArrowUp") sel.y -= GRID;
+      if (e.key === "ArrowDown") sel.y += GRID;
       save();
       render();
     }
@@ -2114,7 +2125,7 @@ window.CafeManager = {
   isPanelCollapsed: () => panelCollapsed,
   addTableInView,
   centerView,
-  getView: () => ({ viewX, viewY, cellSize }),
+  getView: () => ({ viewX, viewY, grid: GRID }),
   getMode: () => mode,
   setMode,
   openTableOrder,

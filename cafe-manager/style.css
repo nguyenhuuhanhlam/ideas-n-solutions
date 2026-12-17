@@ -64,7 +64,7 @@ html, body {
 
 .rail-divider { height: 1px; margin: 3px 2px; background: #e3dccb; flex-shrink: 0; }
 
-.tool-group, .zoom-group { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.tool-group { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 
 button {
   font: inherit;
@@ -100,15 +100,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .danger-btn { color: #b3261e; border-color: #e0b4b0; }
 .danger-btn:hover { background: #fbeae8; }
 
-.zoom-btn {
-  width: 100%;
-  min-height: 36px;
-  padding: 3px 0;
-  font-size: 19px;
-  line-height: 1;
-  border-radius: 10px;
-}
-#zoom-label { text-align: center; font-size: 10.5px; color: #5c5546; white-space: nowrap; }
 
 /* ---------- Layout ---------- */
 #main { position: fixed; inset: 0; }
@@ -124,14 +115,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   inset: 0;
   overflow: hidden;
   background-color: #fbf8f1;
-  /* dot grid: small dots every cell, bolder dots every 5 cells.
-     --cell / --ox / --oy are set from JS. */
+  /* Fixed 8px dot grid: small dots every 8px, bolder dots every 40px.
+     --ox / --oy (view offset) are set from JS; table edges are multiples
+     of 8px in world coords, so they land exactly on dots. */
   background-image:
-    radial-gradient(circle, rgba(90, 78, 55, 0.55) 1.6px, transparent 2.2px),
-    radial-gradient(circle, rgba(90, 78, 55, 0.28) 1px, transparent 1.5px);
-  background-size:
-    calc(var(--cell, 24px) * 5) calc(var(--cell, 24px) * 5),
-    var(--cell, 24px) var(--cell, 24px);
+    radial-gradient(circle, rgba(90, 78, 55, 0.5) 1.4px, transparent 2px),
+    radial-gradient(circle, rgba(90, 78, 55, 0.26) 0.9px, transparent 1.4px);
+  background-size: 40px 40px, 8px 8px;
   background-position:
     var(--ox, 0px) var(--oy, 0px),
     var(--ox, 0px) var(--oy, 0px);
@@ -505,8 +495,6 @@ body.panel-expanded #status-line { max-width: calc(100vw - 104px - 446px - 92px)
   .rail-btn { min-height: 46px; padding: 6px 1px 5px; }
   .rail-btn svg { width: 19px; height: 19px; }
   .rail-label { font-size: 9.5px; }
-  .zoom-btn { min-height: 38px; font-size: 17px; }
-  #zoom-label { font-size: 8.5px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
   /* Bottom sheet sits right of the rail so they never overlap. */
   #properties {
     top: auto;
