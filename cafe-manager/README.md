@@ -43,10 +43,12 @@ Two modes, toggled in the toolbar (last mode is remembered):
 - Properties panel: name, X/Y/Width/Height in px (step 8, min 32), seats (1–20,
   default 4), group (free text for future zoning, e.g. "Indoor" /
   "Terrace", with suggestions from groups already in use),
-  status summary, duplicate, delete. (No color picker: the table strip
-  shows status, see below.) A non-empty group shows as a
-  small tag centered on the table's top edge, and read-only in the
-  Service panel. Keyboard:
+  status summary, duplicate, delete. Each group also has a color
+  ("Group color" picker, enabled once the table has a group; one color
+  per group name, shared by all its tables — the table strip itself
+  shows status, see below). A non-empty group shows as a
+  small tag centered on the table's top edge in the group color, and
+  read-only (with a color dot) in the Service panel. Keyboard:
   Delete, arrow keys, Ctrl+D. Deleting a table with an open order, a
   paid bill or a reservation asks for confirmation and discards them;
   "Clear all" also clears open orders, paid bills and reservations.
@@ -116,6 +118,10 @@ Browser `localStorage`:
   `cafe-manager-v1` cell-based layout is ignored, and open orders /
   reservations from it are cleared once when the demo floor is seeded
   (menu, mode and panel preferences are kept).
+- `cafe-manager-group-colors-v1` — group colors keyed by group name
+  (hex). When absent, demo presets are seeded (Indoor teal, Terrace
+  plum, Bar blue); a group with no color set uses a neutral default
+  until the user picks one.
 - `cafe-manager-reservations-v1` — reservations keyed by table id
   (at ISO datetime, guestName, guests).
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample

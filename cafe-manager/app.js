@@ -10,6 +10,15 @@ const MODE_KEY = "cafe-manager-mode-v1";
 const PANEL_KEY = "cafe-manager-panel-v1";
 const RESERVATIONS_KEY = "cafe-manager-reservations-v1";
 const PAID_KEY = "cafe-manager-paid-v1";
+const GROUP_COLORS_KEY = "cafe-manager-group-colors-v1";
+const DEFAULT_GROUP_COLOR = "#8a7f63";
+/* Preset colors for the demo groups, chosen to stay clear of the status
+   colors (gray/orange/green/amber): teal, plum, blue. */
+const GROUP_COLOR_PRESETS = {
+  Indoor: "#2a7f76",
+  Terrace: "#7d4a6b",
+  Bar: "#3d5a99",
+};
 
 const SUGAR_LEVELS = [0, 30, 50, 70, 100];
 const ICE_LEVELS = [0, 30, 50, 70, 100];
@@ -104,6 +113,7 @@ let menu = loadMenu();
 let orders = loadOrders();
 let reservations = loadReservations();
 let paid = loadPaid();
+let groupColors = loadGroupColors();
 if (freshSeed) {
   // New demo floor (v2): old orders/reservations point at table ids that
   // no longer exist — clear them once. Menu/mode/panel prefs are kept.
@@ -151,6 +161,8 @@ const hInput = document.getElementById("prop-h");
 const seatsInput = document.getElementById("prop-seats");
 const groupInput = document.getElementById("prop-group");
 const groupSuggestions = document.getElementById("group-suggestions");
+const groupColorInput = document.getElementById("prop-group-color");
+const groupColorHint = document.getElementById("group-color-hint");
 const propStatusEl = document.getElementById("prop-status");
 const lockedChip = document.getElementById("locked-chip");
 const lockBtn = document.getElementById("lock-btn");
@@ -237,6 +249,50 @@ function loadOrders() {
 
 function saveOrders() {
   try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch (e) { /* ignore */ }
+}
+
+/* Group colors: one hex per group name, shared by every table in the
+   group. Applied to the group chip (and the Service panel dot) only —
+   strip/border/pill keep showing status. When the key is absent
+   entirely (first run, or existing demo users), seed the demo presets;
+   the user can change them any time. */
+function loadGroupColors() {
+  try {
+    const raw = localStorage.getItem(GROUP_COLORS_KEY);
+    if (raw === null) {
+      const presets = { ...GROUP_COLOR_PRESETS };
+      try { localStorage.setItem(GROUP_COLORS_KEY, JSON.stringify(presets)); } catch (e) { /* ignore */ }
+      return presets;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const clean = {};
+      for (const [name, hex] of Object.entries(parsed)) {
+        if (typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex)) {
+          clean[name] = hex.toLowerCase();
+        }
+      }
+      return clean;
+    }
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function saveGroupColors() {
+  try { localStorage.setItem(GROUP_COLORS_KEY, JSON.stringify(groupColors)); } catch (e) { /* ignore */ }
+}
+
+function groupColor(name) {
+  return (name && groupColors[name]) || DEFAULT_GROUP_COLOR;
+}
+
+/* Light tint of a hex color over the canvas background, for the chip fill. */
+function tintColor(hex, amount) {
+  const mix = (a, b) => Math.round(a + (b - a) * amount);
+  const n = parseInt(hex.slice(1), 16);
+  const bg = [0xfb, 0xf8, 0xf1];
+  const rgb = [mix(n >> 16 & 255, bg[0]), mix(n >> 8 & 255, bg[1]), mix(n & 255, bg[2])];
+  return "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
 /* Paid bills: kept per table after Close bill until cleared / new order. */
@@ -700,6 +756,11 @@ function fillTableCard(el, t) {
   if (t.group) {
     const groupTag = document.createElement("span");
     groupTag.className = "table-group";
+    const gc = groupColor(t.group);
+    groupTag.style.color = gc;
+    groupTag.style.borderColor = gc;
+    groupTag.style.background = tintColor(gc, 0.86);
+    groupTag.dataset.groupColor = gc;
     groupTag.textContent = t.group;
     groupTag.title = "Group: " + t.group;
     el.appendChild(groupTag);
@@ -797,6 +858,15 @@ function renderProperties() {
     groupInput.value = t.group;
   }
   groupInput.dataset.tableId = t.id;
+  groupColorInput.disabled = !t.group;
+  groupColorHint.textContent = t.group ? "" : "Set a group first";
+  if (document.activeElement !== groupColorInput ||
+      groupColorInput.dataset.tableId !== t.id ||
+      groupColorInput.dataset.group !== t.group) {
+    groupColorInput.value = groupColor(t.group);
+  }
+  groupColorInput.dataset.tableId = t.id;
+  groupColorInput.dataset.group = t.group;
   refreshGroupSuggestions(t);
   propStatusEl.textContent = "Status: " +
     tableSummary(t).split(" · ").slice(t.group ? 3 : 2).join(" · ");
@@ -1285,6 +1355,14 @@ groupInput.addEventListener("input", () => {
   render();
 });
 
+groupColorInput.addEventListener("input", () => {
+  const t = selected();
+  if (!t || !t.group) return;
+  groupColors[t.group] = groupColorInput.value.toLowerCase();
+  saveGroupColors();
+  render();
+});
+
 seatsInput.addEventListener("change", () => {
   const t = selected();
   if (!t) return;
@@ -1450,8 +1528,12 @@ function renderOrderPanel() {
   orderBodyEl.appendChild(makeEl("p", "panel-note order-seats",
     table.seats + (table.seats === 1 ? " seat" : " seats")));
   if (table.group) {
-    orderBodyEl.appendChild(makeEl("p", "panel-note order-group",
-      "Group: " + table.group));
+    const groupLine = makeEl("p", "panel-note order-group");
+    const dot = makeEl("span", "group-dot");
+    dot.style.background = groupColor(table.group);
+    groupLine.appendChild(dot);
+    groupLine.appendChild(document.createTextNode("Group: " + table.group));
+    orderBodyEl.appendChild(groupLine);
   }
 
   if (order) {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261217m">
+<link rel="stylesheet" href="style.css?v=20261217n">
 </head>
 <body>
 <div id="app">
@@ -87,6 +87,11 @@
             <input type="text" id="prop-group" list="group-suggestions" placeholder="e.g. Indoor, Terrace" autocomplete="off">
             <datalist id="group-suggestions"></datalist>
           </div>
+          <div class="prop-row">
+            <label for="prop-group-color">Group color</label>
+            <input type="color" id="prop-group-color" value="#8a7f63">
+            <span id="group-color-hint" class="prop-note group-color-hint"></span>
+          </div>
           <p id="prop-status" class="prop-status"></p>
           <div class="prop-actions">
             <button type="button" id="lock-btn">Lock position</button>
@@ -128,6 +133,6 @@
   </div>
 </div>
 
-<script src="app.js?v=20261217m"></script>
+<script src="app.js?v=20261217n"></script>
 </body>
 </html>

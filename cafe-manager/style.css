@@ -264,7 +264,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .table.density-compact .table-strip, .table.density-tiny .table-strip { width: 5px; }
 
 /* Group tag: small legend chip centered on the top edge, straddling the
-   status border. Solid canvas-colored background masks the border behind
+   status border. Border/text/background tint come from the group color
+   (inline style from JS); the solid tint masks the status border behind
    the text; the selection outline sits 8px outside, so no clash. */
 .table-group {
   position: absolute;
@@ -434,6 +435,19 @@ input:disabled { background: #efe9da; color: #8a8170; }
 #prop-seats { width: 84px; }
 #prop-group { flex: 1; min-width: 120px; }
 .order-group { margin: 2px 0 0; font-weight: 600; }
+#prop-group-color {
+  width: 48px; height: 30px; padding: 2px;
+  border: 1px solid #cfc6ae; border-radius: 8px;
+  background: #fff; cursor: pointer;
+}
+#prop-group-color:disabled { opacity: 0.45; cursor: default; }
+.group-color-hint { margin: 0; }
+.group-dot {
+  display: inline-block; width: 10px; height: 10px;
+  border-radius: 50%; margin-right: 6px;
+  border: 1px solid rgba(38, 34, 29, 0.25);
+  vertical-align: -1px;
+}
 .prop-status {
   font-size: 13px; font-weight: 600; color: #45403a;
   background: #f6f1e3; border: 1px solid #e3dccb; border-radius: 10px;
