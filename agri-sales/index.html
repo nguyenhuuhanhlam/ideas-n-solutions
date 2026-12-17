@@ -6,7 +6,7 @@
 <title>Bán hàng phân bón &amp; thuốc BVTV — Demo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261217b">
+<link rel="stylesheet" href="style.css?v=20261217d">
 <script>
 /* Giao diện Sáng/Tối/Hệ thống như Twenty: mặc định theo hệ điều hành. */
 (function () {
@@ -16,8 +16,6 @@
     try { pref = localStorage.getItem('agri-theme') || 'System'; } catch (e) {}
     var dark = pref === 'Dark' || (pref === 'System' && mq.matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    var sel = document.getElementById('theme-select');
-    if (sel) sel.value = pref;
   }
   window.__applyTheme = apply;
   if (mq.addEventListener) mq.addEventListener('change', apply);
@@ -28,17 +26,26 @@
 <body>
 <div id="app">
   <aside id="sidebar">
-    <div class="brand">
-      <div class="brand-mark">🌾</div>
-      <div class="brand-text">
-        <div class="brand-name">Nông Phát</div>
-        <div class="brand-sub">Phân bón &amp; BVTV · Demo</div>
-      </div>
-      <button id="btn-collapse" type="button" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">⇤</button>
+    <div class="sb-header">
+      <button class="workspace-btn" type="button" title="Nông Phát — Phân bón &amp; thuốc BVTV · Demo">
+        <span class="workspace-avatar">N</span>
+        <span class="brand-name ellipsis">Nông Phát</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <span class="sb-spacer"></span>
+      <button id="btn-search" class="sb-icon-btn" type="button" aria-label="Tìm kiếm" title="Tìm kiếm"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
+      <button id="btn-collapse" class="sb-icon-btn" type="button" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.5 4v16"/></svg></button>
     </div>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <button id="btn-reset" class="btn btn-ghost-light" type="button">↺ Khôi phục dữ liệu demo</button>
+      <button id="btn-settings" class="sb-item" type="button" title="Cài đặt"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg><span class="sb-label">Cài đặt</span></button>
+      <button id="btn-reset" class="sb-item" type="button" title="Khôi phục dữ liệu demo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v5h5"/></svg><span class="sb-label">Khôi phục dữ liệu demo</span></button>
+      <div class="sb-user" title="Tài khoản demo">
+        <span id="user-avatar"></span>
+        <span class="sb-user-text">
+          <span id="user-name" class="ellipsis"></span>
+          <select id="user-select" aria-label="Tài khoản demo"></select>
+        </span>
+      </div>
       <div class="sidebar-note">Dữ liệu mẫu hư cấu, lưu trên trình duyệt này.</div>
     </div>
   </aside>
@@ -47,21 +54,6 @@
     <header id="topbar">
       <button id="btn-menu" type="button" aria-label="Mở menu">☰</button>
       <div id="page-title">Tổng quan</div>
-      <div class="topbar-right">
-        <label class="theme-switch">
-          <span>Giao diện</span>
-          <select id="theme-select">
-            <option value="Light">Sáng</option>
-            <option value="Dark">Tối</option>
-            <option value="System">Hệ thống</option>
-          </select>
-        </label>
-        <label class="user-switch">
-          <span>Tài khoản demo</span>
-          <select id="user-select"></select>
-        </label>
-        <div id="user-badge"></div>
-      </div>
     </header>
     <main id="content"></main>
    </div>
@@ -70,22 +62,16 @@
 </div>
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="app.js?v=20261217b"></script>
+<script src="app.js?v=20261217d"></script>
 <script>
 (function () {
-  var sel = document.getElementById('theme-select');
   if (window.__applyTheme) window.__applyTheme();
-  sel.addEventListener('change', function () {
-    try { localStorage.setItem('agri-theme', sel.value); } catch (e) {}
-    window.__applyTheme();
-  });
   var btn = document.getElementById('btn-collapse');
   try {
     if (localStorage.getItem('agri-sidebar') === 'collapsed') document.body.classList.add('sidebar-collapsed');
   } catch (e) {}
   function syncBtn() {
     var c = document.body.classList.contains('sidebar-collapsed');
-    btn.textContent = c ? '⇥' : '⇤';
     btn.title = c ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
   }
   btn.addEventListener('click', function () {

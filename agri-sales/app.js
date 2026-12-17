@@ -618,7 +618,7 @@ function seedState() {
 
 /* ================= Trạng thái & lưu trữ ================= */
 var S = null;
-var UI = { module: 'dashboard', search: {}, filter: {}, orderDraft: null, receiptDraft: null };
+var UI = { module: 'dashboard', search: {}, filter: {}, orderDraft: null, receiptDraft: null, settingsPage: 'experience' };
 function loadState() {
   try {
     var raw = localStorage.getItem(LS_KEY);
@@ -722,7 +722,7 @@ var FIELD_ICONS = {
 };
 function fieldIcon(name) { return navIcon(FIELD_ICONS[name] || FIELD_ICONS.text); }
 
-var AVATAR_COLORS = ['#4762d5', '#30a46c', '#f76b15', '#8e4ec6', '#e5484d', '#0f766e', '#b54e08', '#3e63dd'];
+var AVATAR_COLORS = ['#737373', '#6b7280', '#78716c', '#64748b', '#71717a', '#6d6a63']; /* xám trung tính, ít màu */
 function avatar(name, shape, size) {
   size = size || 20;
   var words = String(name || '?').trim().split(/\s+/);
@@ -1194,18 +1194,27 @@ function panelEmployee(employeeId) {
 
 function render() {
   var user = currentUser();
-  if (!canSee(UI.module)) UI.module = 'dashboard';
-  $('#nav').innerHTML = MODULES.filter(function (m) { return canSee(m.id); }).map(function (m) {
-    return '<button class="nav-item' + (UI.module === m.id ? ' active' : '') + '" onclick="goModule(\'' + m.id + '\')">' +
-      '<span class="nav-ico">' + m.icon + '</span>' + esc(m.label) + '</button>';
-  }).join('');
+  if (UI.module !== 'settings' && !canSee(UI.module)) UI.module = 'dashboard';
+  var counts = {
+    sales: S.orders.length, stock: S.products.length, customers: S.customers.length,
+    suppliers: S.suppliers.length, promos: S.promos.length, employees: S.employees.length
+  };
+  $('#nav').innerHTML = '<div class="sb-section">Không gian làm việc</div>' +
+    MODULES.filter(function (m) { return canSee(m.id); }).map(function (m) {
+      return '<button class="nav-item' + (UI.module === m.id ? ' active' : '') + '" title="' + esc(m.label) +
+        '" onclick="goModule(\'' + m.id + '\')">' +
+        '<span class="nav-ico">' + m.icon + '</span><span class="nav-label">' + esc(m.label) + '</span>' +
+        (counts[m.id] != null ? '<span class="nav-count">' + counts[m.id] + '</span>' : '') + '</button>';
+    }).join('');
   var sel = $('#user-select');
   sel.innerHTML = S.employees.map(function (e) {
     return '<option value="' + e.id + '"' + (e.id === user.id ? ' selected' : '') + '>' + esc(e.name) + ' — ' + esc(ROLES[e.role]) + '</option>';
   }).join('');
-  $('#user-badge').textContent = ROLES[user.role];
+  $('#user-name').textContent = user.name;
+  $('#user-avatar').innerHTML = avatar(user.name, 'round', 24);
   var mod = MODULES.filter(function (m) { return m.id === UI.module; })[0];
-  $('#page-title').textContent = mod ? mod.label : '';
+  $('#page-title').textContent = UI.module === 'settings' ? 'Cài đặt' : (mod ? mod.label : '');
+  $('#btn-settings').classList.toggle('active', UI.module === 'settings');
   renderContent(false);
   renderPanel();
 }
@@ -1213,7 +1222,8 @@ function renderContent(keepFocus) {
   var activeId = keepFocus && document.activeElement ? document.activeElement.id : null;
   var views = {
     dashboard: viewDashboard, sales: viewSales, stock: viewStock, customers: viewCustomers,
-    suppliers: viewSuppliers, promos: viewPromos, employees: viewEmployees, reports: viewReports
+    suppliers: viewSuppliers, promos: viewPromos, employees: viewEmployees, reports: viewReports,
+    settings: viewSettings
   };
   $('#content').innerHTML = views[UI.module]();
   if (activeId) {
@@ -1225,6 +1235,94 @@ function goModule(id) {
   UI.module = id; UI.orderDraft = null; UI.receiptDraft = null; UI.menu = null;
   $('#sidebar').classList.remove('open');
   render();
+}
+
+
+/* ================= Cài đặt (kiểu Twenty: nav trái, section, Appearance ở Trải nghiệm) ================= */
+function setColorScheme(pref) {
+  try { localStorage.setItem('agri-theme', pref); } catch (e) {}
+  if (window.__applyTheme) window.__applyTheme();
+  renderContent(false);
+}
+function currentColorScheme() {
+  try { return localStorage.getItem('agri-theme') || 'System'; } catch (e) { return 'System'; }
+}
+function settingsSection(title, desc, body) {
+  return '<section class="settings-section"><h2>' + title + '</h2>' +
+    (desc ? '<p class="desc">' + desc + '</p>' : '') +
+    '<div class="settings-card">' + body + '</div></section>';
+}
+function settingsRow(title, sub, control) {
+  return '<div class="settings-row"><div class="grow"><div class="settings-row-title">' + title + '</div>' +
+    (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' + (control || '') + '</div>';
+}
+function appearanceOption(value, label) {
+  var seg = function (scheme) {
+    return '<span class="appearance-segment ' + scheme.toLowerCase() + '">' +
+      '<span class="appearance-content">Aa</span></span>';
+  };
+  return '<button class="appearance-option" role="radio" aria-checked="' +
+    (currentColorScheme() === value) + '" onclick="setColorScheme(\'' + value + '\')">' +
+    '<span class="appearance-preview">' +
+    (value === 'System' ? seg('Light') + seg('Dark') : seg(value)) +
+    '<span class="appearance-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="m4.5 12.5 5 5 10-11"/></svg></span></span>' +
+    '<span class="appearance-label">' + label + '</span></button>';
+}
+function viewSettings() {
+  var user = currentUser();
+  var pages = [
+    { group: 'Không gian làm việc', items: [['general', 'Chung'], ['members', 'Thành viên']] },
+    { group: 'Người dùng', items: [['profile', 'Hồ sơ'], ['experience', 'Trải nghiệm']] }
+  ];
+  var nav = pages.map(function (g) {
+    return '<div class="sb-section">' + g.group + '</div>' + g.items.map(function (it) {
+      return '<button class="sb-item' + (UI.settingsPage === it[0] ? ' active' : '') +
+        '" onclick="UI.settingsPage=\'' + it[0] + '\';renderContent(false)">' +
+        '<span class="sb-label">' + it[1] + '</span></button>';
+    }).join('');
+  }).join('');
+  var body = '';
+  if (UI.settingsPage === 'general') {
+    body = '<h1>Chung</h1>' +
+      settingsSection('Không gian làm việc', 'Tên và lĩnh vực hiển thị với đội của bạn.',
+        settingsRow('Tên công ty', 'Phân bón &amp; thuốc bảo vệ thực vật',
+          '<input class="input" style="width:200px" value="Nông Phát" readonly>') +
+        settingsRow('Dữ liệu', 'Dữ liệu mẫu hư cấu, lưu trên trình duyệt này', '')) +
+      settingsSection('Vùng nguy hiểm', 'Hành động không hoàn tác được cho không gian này.',
+        settingsRow('Khôi phục dữ liệu demo', 'Đưa toàn bộ dữ liệu mẫu về ban đầu',
+          '<button class="btn" style="color:var(--t-red)" onclick="document.getElementById(\'btn-reset\').click()">Khôi phục</button>'));
+  } else if (UI.settingsPage === 'members') {
+    body = '<h1>Thành viên</h1>' +
+      settingsSection('Thành viên không gian làm việc', 'Nhân viên có quyền truy cập demo này.',
+        S.employees.map(function (e) {
+          return settingsRow(esc(e.name), esc(e.territory || ''),
+            '<span class="settings-member">' + avatar(e.name, 'round', 26) +
+            badge(ROLES[e.role], 'gray') + '</span>');
+        }).join(''));
+  } else if (UI.settingsPage === 'profile') {
+    body = '<h1>Hồ sơ</h1>' +
+      settingsSection('Thông tin cá nhân', 'Tài khoản demo đang đăng nhập.',
+        settingsRow('Tên', '', '<input class="input" style="width:220px" value="' + esc(user.name) + '" readonly>') +
+        settingsRow('Vai trò', 'Đổi tài khoản ở cuối thanh bên', badge(ROLES[user.role], 'gray')) +
+        settingsRow('Địa bàn', '', '<span class="muted">' + esc(user.territory || '—') + '</span>'));
+  } else {
+    body = '<h1>Trải nghiệm</h1>' +
+      '<section class="settings-section"><h2>Giao diện</h2>' +
+      '<div class="appearance-choices" role="radiogroup" aria-label="Giao diện">' +
+      appearanceOption('Light', 'Sáng') +
+      appearanceOption('Dark', 'Tối') +
+      appearanceOption('System', 'Cài đặt hệ thống') +
+      '</div></section>' +
+      settingsSection('Giao diện làm việc', 'Cách mở và xem bản ghi.',
+        settingsRow('Mở bản ghi trong', 'Panel bên giữ nguyên vị trí trong danh sách',
+          '<select class="input" style="width:180px"><option>Panel bên</option></select>') +
+        settingsRow('Ngôn ngữ', '', '<select class="input" style="width:180px"><option>Tiếng Việt</option></select>') +
+        settingsRow('Định dạng ngày', '', '<select class="input" style="width:180px"><option>DD/MM/YYYY</option></select>'));
+  }
+  return '<div class="settings-wrap"><nav class="settings-nav">' + nav + '</nav>' +
+    '<div class="settings-body"><div class="settings-inner">' + body + '</div></div></div>';
 }
 
 /* ================= 1. Tổng quan ================= */
@@ -2350,6 +2448,12 @@ function init() {
     S.currentUserId = this.value;
     saveState(); render();
     toast('Đã chuyển sang tài khoản ' + currentUser().name + ' (' + ROLES[currentUser().role] + ').');
+  });
+  $('#btn-settings').addEventListener('click', function () { goModule('settings'); });
+  $('#btn-search').addEventListener('click', function () {
+    var input = document.querySelector('#content .search');
+    if (!input) { goModule('sales'); input = document.querySelector('#content .search'); }
+    if (input) { input.focus(); input.select(); }
   });
   $('#btn-reset').addEventListener('click', function () {
     openModal(modalHead('Khôi phục dữ liệu demo') +
