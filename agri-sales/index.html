@@ -6,7 +6,7 @@
 <title>Bán hàng phân bón &amp; thuốc BVTV — Demo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261217a">
+<link rel="stylesheet" href="style.css?v=20261217b">
 <script>
 /* Giao diện Sáng/Tối/Hệ thống như Twenty: mặc định theo hệ điều hành. */
 (function () {
@@ -43,6 +43,7 @@
     </div>
   </aside>
   <div id="main">
+   <div id="pane">
     <header id="topbar">
       <button id="btn-menu" type="button" aria-label="Mở menu">☰</button>
       <div id="page-title">Tổng quan</div>
@@ -63,11 +64,13 @@
       </div>
     </header>
     <main id="content"></main>
+   </div>
+   <div id="panel-root"></div>
   </div>
 </div>
 <div id="modal-root"></div>
 <div id="toast-root"></div>
-<script src="app.js?v=20261217a"></script>
+<script src="app.js?v=20261217b"></script>
 <script>
 (function () {
   var sel = document.getElementById('theme-select');
