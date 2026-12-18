@@ -30,8 +30,6 @@ const GROUP_COLOR_PRESETS = {
   Bar: "#3d5a99",
 };
 
-const SUGAR_LEVELS = [0, 30, 50, 70, 100];
-const ICE_LEVELS = [0, 30, 50, 70, 100];
 const TOPPINGS = [
   { name: "Pearl", price: 8000 },
   { name: "Jelly", price: 6000 },
@@ -47,33 +45,33 @@ function seedMenu() {
     { id: "cat-juice", name: "Juice & Smoothie" },
     { id: "cat-cake", name: "Cake & Snacks" },
   ];
-  const item = (id, name, categoryId, price, sizes, sugar, ice, toppings) => ({
+  const item = (id, name, categoryId, price, sizes, toppings) => ({
     id, name, categoryId, price,
     sizes: sizes ? { S: sizes[0], M: sizes[1], L: sizes[2] } : null,
-    modifiers: { sugar: Boolean(sugar), ice: Boolean(ice), toppings: Boolean(toppings) },
+    modifiers: { toppings: Boolean(toppings) },
   });
   const items = [
-    item("m-iced-black", "Iced Black Coffee", "cat-coffee", 25000, [25000, 30000, 35000], 1, 1, 1),
-    item("m-iced-milk", "Iced Milk Coffee", "cat-coffee", 29000, [29000, 34000, 39000], 1, 1, 1),
-    item("m-bac-xiu", "Bac Xiu", "cat-coffee", 32000, [32000, 37000, 42000], 1, 1, 1),
-    item("m-salt-coffee", "Salt Coffee", "cat-coffee", 35000, [35000, 40000, 45000], 1, 1, 1),
-    item("m-espresso", "Espresso", "cat-coffee", 30000, null, 1, 0, 0),
-    item("m-americano", "Americano", "cat-coffee", 35000, [35000, 40000, 45000], 1, 1, 1),
-    item("m-latte", "Latte", "cat-coffee", 45000, [45000, 50000, 55000], 1, 1, 1),
-    item("m-cappuccino", "Cappuccino", "cat-coffee", 45000, [45000, 50000, 55000], 1, 0, 0),
-    item("m-cold-brew", "Cold Brew", "cat-coffee", 45000, [45000, 50000, 55000], 1, 1, 1),
-    item("m-peach-tea", "Peach Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
-    item("m-lychee-tea", "Lychee Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
-    item("m-lemon-tea", "Lemon Tea", "cat-tea", 30000, [30000, 35000, 40000], 1, 1, 1),
-    item("m-milk-tea", "Milk Tea", "cat-tea", 35000, [35000, 40000, 45000], 1, 1, 1),
-    item("m-matcha", "Matcha Latte", "cat-tea", 45000, [45000, 50000, 55000], 1, 1, 1),
-    item("m-orange-juice", "Orange Juice", "cat-juice", 40000, [40000, 45000, 50000], 1, 1, 0),
-    item("m-avocado", "Avocado Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 1, 1, 0),
-    item("m-mango", "Mango Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 1, 1, 0),
-    item("m-croissant", "Croissant", "cat-cake", 30000, null, 0, 0, 0),
-    item("m-tiramisu", "Tiramisu", "cat-cake", 45000, null, 0, 0, 0),
-    item("m-cheesecake", "Cheesecake", "cat-cake", 45000, null, 0, 0, 0),
-    item("m-seeds", "Roasted Seeds", "cat-cake", 20000, null, 0, 0, 0),
+    item("m-iced-black", "Iced Black Coffee", "cat-coffee", 25000, [25000, 30000, 35000], 1),
+    item("m-iced-milk", "Iced Milk Coffee", "cat-coffee", 29000, [29000, 34000, 39000], 1),
+    item("m-bac-xiu", "Bac Xiu", "cat-coffee", 32000, [32000, 37000, 42000], 1),
+    item("m-salt-coffee", "Salt Coffee", "cat-coffee", 35000, [35000, 40000, 45000], 1),
+    item("m-espresso", "Espresso", "cat-coffee", 30000, null, 0),
+    item("m-americano", "Americano", "cat-coffee", 35000, [35000, 40000, 45000], 1),
+    item("m-latte", "Latte", "cat-coffee", 45000, [45000, 50000, 55000], 1),
+    item("m-cappuccino", "Cappuccino", "cat-coffee", 45000, [45000, 50000, 55000], 0),
+    item("m-cold-brew", "Cold Brew", "cat-coffee", 45000, [45000, 50000, 55000], 1),
+    item("m-peach-tea", "Peach Tea", "cat-tea", 35000, [35000, 40000, 45000], 1),
+    item("m-lychee-tea", "Lychee Tea", "cat-tea", 35000, [35000, 40000, 45000], 1),
+    item("m-lemon-tea", "Lemon Tea", "cat-tea", 30000, [30000, 35000, 40000], 1),
+    item("m-milk-tea", "Milk Tea", "cat-tea", 35000, [35000, 40000, 45000], 1),
+    item("m-matcha", "Matcha Latte", "cat-tea", 45000, [45000, 50000, 55000], 1),
+    item("m-orange-juice", "Orange Juice", "cat-juice", 40000, [40000, 45000, 50000], 0),
+    item("m-avocado", "Avocado Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 0),
+    item("m-mango", "Mango Smoothie", "cat-juice", 45000, [45000, 50000, 55000], 0),
+    item("m-croissant", "Croissant", "cat-cake", 30000, null, 0),
+    item("m-tiramisu", "Tiramisu", "cat-cake", 45000, null, 0),
+    item("m-cheesecake", "Cheesecake", "cat-cake", 45000, null, 0),
+    item("m-seeds", "Roasted Seeds", "cat-cake", 20000, null, 0),
   ];
   return { categories: cats, items };
 }
@@ -330,7 +328,20 @@ function loadMenu() {
     const raw = localStorage.getItem(MENU_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.items)) return parsed;
+      if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.items)) {
+        // Migration: sugar/ice levels were removed — strip them from
+        // stored menus, keep only the toppings modifier flag.
+        let changed = false;
+        for (const item of parsed.items) {
+          const mods = item.modifiers || {};
+          if ("sugar" in mods || "ice" in mods || !("toppings" in mods)) changed = true;
+          item.modifiers = { toppings: Boolean(mods.toppings) };
+        }
+        if (changed) {
+          try { localStorage.setItem(MENU_KEY, JSON.stringify(parsed)); } catch (e) { /* ignore */ }
+        }
+        return parsed;
+      }
     }
   } catch (e) { /* fall through to seed */ }
   const seed = seedMenu();
@@ -451,8 +462,9 @@ function snapshotSaleLine(line) {
     qty: Math.max(0, Math.round(Number(line.qty) || 0)),
     unitPrice: Number(line.unitPrice) || 0,
     size: line.size || null,
-    sugar: line.sugar == null ? null : line.sugar,
-    ice: line.ice == null ? null : line.ice,
+    // Legacy snapshot fields only; new lines have neither.
+    ...(line.sugar != null ? { sugar: line.sugar } : {}),
+    ...(line.ice != null ? { ice: line.ice } : {}),
     toppings: Array.isArray(line.toppings)
       ? line.toppings.map((t) => ({ name: String(t.name || ""), price: Number(t.price) || 0 }))
       : [],
@@ -560,8 +572,6 @@ function seedSampleSales() {
           itemId: item.id,
           name: item.name,
           size: item.sizes ? "M" : null,
-          sugar: item.modifiers.sugar ? 70 : null,
-          ice: item.modifiers.ice ? 100 : null,
           toppings: [],
           note: "",
           qty,
@@ -2069,8 +2079,7 @@ function ensureOrder(tableId) {
 
 function lineKey(line) {
   return [
-    line.itemId, line.size || "", line.sugar == null ? "" : line.sugar,
-    line.ice == null ? "" : line.ice,
+    line.itemId, line.size || "",
     line.toppings.map((t) => t.name).sort().join("+"),
     line.note || "",
   ].join("|");
@@ -2107,6 +2116,8 @@ function pruneOrder(tableId) {
 function lineOptionsSummary(line) {
   const parts = [];
   if (line.size) parts.push("Size " + line.size);
+  // Legacy lines saved before sugar/ice levels were removed keep their
+  // snapshot text; new lines never carry these fields.
   if (line.sugar != null) parts.push("Sugar " + line.sugar + "%");
   if (line.ice != null) parts.push("Ice " + line.ice + "%");
   for (const t of line.toppings) parts.push("+ " + t.name);
@@ -2301,7 +2312,7 @@ function renderOrderPanel() {
     orderBodyEl.appendChild(card);
 
     const actions = makeEl("div", "order-actions");
-    const checkInBtn = iconBtn("primary-btn", "calendarCheck", "Check in");
+    const checkInBtn = iconBtn("primary-btn action-center", "calendarCheck", "Check in");
     checkInBtn.id = "check-in-btn";
     checkInBtn.addEventListener("click", () => {
       delete reservations[table.id];
@@ -2310,11 +2321,11 @@ function renderOrderPanel() {
       render();
     });
     actions.appendChild(checkInBtn);
-    const editBtn = iconBtn(null, "pencil", "Edit reservation");
+    const editBtn = iconBtn("action-left", "pencil", "Edit reservation");
     editBtn.id = "edit-reservation-btn";
     editBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
     actions.appendChild(editBtn);
-    const cancelResBtn = iconBtn("danger-btn", "calendarX", "Cancel reservation");
+    const cancelResBtn = iconBtn("danger-btn action-right", "calendarX", "Cancel reservation");
     cancelResBtn.id = "cancel-reservation-btn";
     cancelResBtn.addEventListener("click", () => {
       if (window.confirm("Cancel the reservation for " + table.label + "?")) {
@@ -2333,7 +2344,7 @@ function renderOrderPanel() {
     orderBodyEl.appendChild(renderReceipt(table, paidRec, true));
 
     const actions = makeEl("div", "order-actions");
-    const newOrderBtn = iconBtn("primary-btn", "receiptPlus", "New order");
+    const newOrderBtn = iconBtn("primary-btn action-center", "receiptPlus", "New order");
     newOrderBtn.id = "new-order-btn";
     newOrderBtn.addEventListener("click", () => {
       delete paid[table.id];
@@ -2342,7 +2353,7 @@ function renderOrderPanel() {
       render();
     });
     actions.appendChild(newOrderBtn);
-    const clearBtn = iconBtn(null, "eraser", "Clear table");
+    const clearBtn = iconBtn("action-right", "eraser", "Clear table");
     clearBtn.id = "clear-table-btn";
     clearBtn.addEventListener("click", () => {
       delete paid[table.id];
@@ -2363,18 +2374,18 @@ function renderOrderPanel() {
   }
 
   const actions = makeEl("div", "order-actions");
-  const addBtn = iconBtn("primary-btn", "plus", "Add items");
+  const addBtn = iconBtn("primary-btn action-center", "plus", "Add items");
   addBtn.id = "add-items-btn";
   addBtn.addEventListener("click", () => { orderView = "add"; render(); });
   actions.appendChild(addBtn);
   if (status === "available") {
-    const reserveBtn = iconBtn(null, "calendarPlus", "Reserve table");
+    const reserveBtn = iconBtn("action-right", "calendarPlus", "Reserve table");
     reserveBtn.id = "reserve-table-btn";
     reserveBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
     actions.appendChild(reserveBtn);
   }
   if (order && order.items.length) {
-    const closeBtn = iconBtn("primary-btn", "receiptCheck", "Close bill");
+    const closeBtn = iconBtn("primary-btn action-left", "receiptCheck", "Close bill");
     closeBtn.id = "close-bill-btn";
     closeBtn.addEventListener("click", () => {
       if (window.confirm("Close bill for " + table.label + " — " + formatVND(orderTotal(order)) + "? Payment completed.")) {
@@ -2395,7 +2406,7 @@ function renderOrderPanel() {
       }
     });
     actions.appendChild(closeBtn);
-    const cancelBtn = iconBtn("danger-btn", "xCircle", "Cancel order");
+    const cancelBtn = iconBtn("danger-btn action-right", "xCircle", "Cancel order");
     cancelBtn.id = "cancel-order-btn";
     cancelBtn.addEventListener("click", () => {
       if (window.confirm("Cancel the order for " + table.label + " without payment?")) {
@@ -2459,7 +2470,7 @@ function renderReserveForm(table) {
   field("Guests", guestsInput);
 
   const actions = makeEl("div", "order-actions");
-  const saveBtn = iconBtn("primary-btn", "check", "Save reservation");
+  const saveBtn = iconBtn("primary-btn action-center", "check", "Save reservation");
   saveBtn.id = "reserve-save-btn";
   saveBtn.addEventListener("click", () => {
     const at = new Date(atInput.value);
@@ -2484,7 +2495,7 @@ function renderReserveForm(table) {
     render();
   });
   actions.appendChild(saveBtn);
-  const cancelBtn = iconBtn(null, "x", "Cancel");
+  const cancelBtn = iconBtn("action-right", "x", "Cancel");
   cancelBtn.id = "reserve-cancel-btn";
   cancelBtn.addEventListener("click", () => { orderView = "bill"; render(); });
   actions.appendChild(cancelBtn);
@@ -2496,7 +2507,7 @@ function itemDisplayPrice(item) {
 }
 
 function itemNeedsOptions(item) {
-  return Boolean(item.sizes || item.modifiers.sugar || item.modifiers.ice || item.modifiers.toppings);
+  return Boolean(item.sizes || (item.modifiers && item.modifiers.toppings));
 }
 
 function renderAddItems(table) {
@@ -2525,9 +2536,7 @@ function renderAddItems(table) {
     main.appendChild(makeEl("span", "menu-item-name clamp-2", item.name));
     const hintParts = [];
     if (item.sizes) hintParts.push("Size S/M/L");
-    if (item.modifiers.sugar) hintParts.push("Sugar");
-    if (item.modifiers.ice) hintParts.push("Ice");
-    if (item.modifiers.toppings) hintParts.push("Toppings");
+    if (item.modifiers && item.modifiers.toppings) hintParts.push("Toppings");
     main.appendChild(makeEl("span", "menu-item-hint",
       hintParts.length ? hintParts.join(" · ") : "Tap to add"));
     btn.appendChild(main);
@@ -2540,8 +2549,6 @@ function renderAddItems(table) {
         pendingItem = item;
         pendingOptions = {
           size: item.sizes ? "M" : null,
-          sugar: item.modifiers.sugar ? 70 : null,
-          ice: item.modifiers.ice ? 100 : null,
           toppings: [],
           note: "",
           qty: 1,
@@ -2551,7 +2558,7 @@ function renderAddItems(table) {
       } else {
         addOrderLine(table.id, {
           lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
-          itemId: item.id, name: item.name, size: null, sugar: null, ice: null,
+          itemId: item.id, name: item.name, size: null,
           toppings: [], note: "", qty: 1, unitPrice: item.price,
         });
         orderView = "bill";
@@ -2599,22 +2606,7 @@ function renderOptionsSheet(table) {
     orderBodyEl.appendChild(group);
   }
 
-  function levelGroup(title, levels, key) {
-    orderBodyEl.appendChild(makeEl("div", "options-label", title));
-    const group = makeEl("div", "segmented");
-    for (const level of levels) {
-      const btn = makeEl("button", "segment-btn" + (opts[key] === level ? " active" : ""), level + "%");
-      btn.type = "button";
-      btn.dataset[key] = String(level);
-      btn.addEventListener("click", () => { opts[key] = level; render(); });
-      group.appendChild(btn);
-    }
-    orderBodyEl.appendChild(group);
-  }
-  if (item.modifiers.sugar) levelGroup("Sugar level", SUGAR_LEVELS, "sugar");
-  if (item.modifiers.ice) levelGroup("Ice level", ICE_LEVELS, "ice");
-
-  if (item.modifiers.toppings) {
+  if (item.modifiers && item.modifiers.toppings) {
     orderBodyEl.appendChild(makeEl("div", "options-label", "Toppings"));
     const group = makeEl("div", "topping-list");
     for (const topping of TOPPINGS) {
@@ -2640,7 +2632,7 @@ function renderOptionsSheet(table) {
   const note = document.createElement("input");
   note.type = "text";
   note.id = "opt-note";
-  note.placeholder = "e.g. less sweet, no straw";
+  note.placeholder = "e.g. no straw, extra hot";
   note.value = opts.note;
   note.addEventListener("input", () => { opts.note = note.value; });
   orderBodyEl.appendChild(note);
@@ -2662,8 +2654,9 @@ function renderOptionsSheet(table) {
   qtyRow.appendChild(qtyBox);
   orderBodyEl.appendChild(qtyRow);
 
-  const addBtn = iconBtn("primary-btn options-add", "plus",
-    "Add to order · " + formatVND(pendingUnitPrice() * opts.qty));
+  const addLabel = "Add to order · " + formatVND(pendingUnitPrice() * opts.qty);
+  const addBtn = iconBtn("primary-btn options-add", "plus", addLabel);
+  addBtn.appendChild(makeEl("span", "options-add-text", addLabel));
   addBtn.id = "opt-add-btn";
   addBtn.addEventListener("click", () => {
     addOrderLine(table.id, {
@@ -2671,8 +2664,6 @@ function renderOptionsSheet(table) {
       itemId: item.id,
       name: item.name,
       size: opts.size,
-      sugar: opts.sugar,
-      ice: opts.ice,
       toppings: opts.toppings.map((name) => {
         const topping = TOPPINGS.find((t) => t.name === name);
         return { name, price: topping ? topping.price : 0 };
@@ -2741,11 +2732,7 @@ function renderMenuManager() {
       const priceText = item.sizes
         ? "S " + formatVND(item.sizes.S) + " · M " + formatVND(item.sizes.M) + " · L " + formatVND(item.sizes.L)
         : formatVND(item.price);
-      const mods = [
-        item.modifiers.sugar ? "Sugar" : null,
-        item.modifiers.ice ? "Ice" : null,
-        item.modifiers.toppings ? "Toppings" : null,
-      ].filter(Boolean).join(", ");
+      const mods = item.modifiers && item.modifiers.toppings ? "Toppings" : "";
       info.appendChild(makeEl("span", "menu-manager-meta", priceText + (mods ? " · " + mods : "")));
       row.appendChild(info);
       const edit = iconBtn("small-btn", "pencil", "Edit");
@@ -2860,7 +2847,7 @@ function renderMenuManager() {
 
   const modChecks = {};
   const modsRow = makeEl("div", "menu-mods-row");
-  for (const [key, label] of [["sugar", "Sugar"], ["ice", "Ice"], ["toppings", "Toppings"]]) {
+  for (const [key, label] of [["toppings", "Toppings"]]) {
     const wrap = makeEl("label", "menu-check");
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -2901,8 +2888,6 @@ function renderMenuManager() {
       price,
       sizes,
       modifiers: {
-        sugar: modChecks.sugar.checked,
-        ice: modChecks.ice.checked,
         toppings: modChecks.toppings.checked,
       },
     };

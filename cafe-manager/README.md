@@ -12,7 +12,7 @@ All action buttons use one soft icon system: stroke SVG icons (viewBox 24,
 round caps) in light cream rounded buttons with tooltips + aria-labels;
 primary actions are teal-filled, danger actions soft red tint, active
 tools soft teal tint. Text remains only on navigation tabs, option chips
-(size/sugar/ice/toppings), menu item rows, schedule cells and form labels.
+(size/toppings), menu item rows, schedule cells and form labels.
 
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
@@ -165,10 +165,14 @@ managers):
   (name/hint, price, plus badge) are vertically centered on the row,
   and tabs/segment chips have fixed heights with centered labels so
   siblings never shift up or down relative to each other.
-  Items with sizes/modifiers open
-  an options sheet (size S/M/L, sugar level, ice level, toppings with
-  extra prices, note, quantity, live line total); plain items are added
-  with one tap. Identical lines merge by quantity. Line prices are
+  Items with sizes/toppings open
+  an options sheet (size S/M/L, toppings with extra prices, note,
+  quantity, live line total); plain items (e.g. Espresso, cakes) are
+  added with one tap. Sugar/ice levels were removed — stored menus are
+  migrated on load (only the toppings flag remains) and old bills keep
+  their snapshot text. The main Add buttons ("Add items", "Add to
+  order", "New order", "Check in", "Save reservation") are always
+  horizontally centered in the panel; secondary actions flank them. Identical lines merge by quantity. Line prices are
   snapshotted when added, so later menu edits do not change open bills.
 - Occupied/reserved/available state is visible on the canvas info cards
   in both modes (see Layout mode).
@@ -179,7 +183,7 @@ The "Menu" button (both modes) opens the menu manager as a floating
 panel (minimizable to its header bar): items grouped by
 category (Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded), add /
 edit / delete items (name, category, base price, optional S/M/L prices,
-Sugar/Ice/Toppings modifier groups), add categories. A category that
+Toppings modifier group), add categories. A category that
 still has items cannot be deleted.
 
 ### Staff & weekly shift schedule
