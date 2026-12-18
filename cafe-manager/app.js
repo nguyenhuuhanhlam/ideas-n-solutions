@@ -2600,7 +2600,8 @@ function renderOptionsSheet(table) {
       radio.checked = opts.size === size;
       radio.addEventListener("change", () => { opts.size = size; render(); });
       label.appendChild(radio);
-      label.appendChild(makeEl("span", null, size + " · " + formatVND(item.sizes[size])));
+      label.appendChild(makeEl("span", "segment-size", size));
+      label.appendChild(makeEl("span", "segment-price", formatVND(item.sizes[size])));
       group.appendChild(label);
     }
     orderBodyEl.appendChild(group);
