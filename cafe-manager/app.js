@@ -108,6 +108,54 @@ const ICON_SVG = {
   cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.8 2.8 0 0 1 0 5.6H17M7.5 3.5c0 1.4 1.2 1.6 1.2 3M12 3.5c0 1.4 1.2 1.6 1.2 3"/></svg>',
 };
 
+/* Unified icon set: stroke icons, viewBox 24, round caps/joins.
+   Every action button is icon-only (title + aria-label carry the label). */
+const ICON_PATHS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M4.5 12.5l5 5L19.5 7"/>',
+  chevronLeft: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+  chevronRight: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+  arrowLeft: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  pencil: '<path d="M4 20l1.2-4.2L16.6 4.4a2.1 2.1 0 0 1 3 3L8.2 18.8z"/><path d="M14.8 6.2l3 3"/>',
+  trash: '<path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.6"/>',
+  crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="1.2"/>',
+  receiptCheck: '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9.3 13.2l2 2 3.4-4"/>',
+  receiptPlus: '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M12 9v6M9 12h6"/>',
+  xCircle: '<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+  calendarPlus: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13.5v5M9.5 16h5"/>',
+  calendarCheck: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.8l2 2 4-4.3"/>',
+  calendarX: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M10 14l4 4M14 14l-4 4"/>',
+  calendarDot: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15.5" r="1.6"/>',
+  layers: '<path d="M12 3.5l8.5 4.5L12 12.5 3.5 8z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/>',
+  eraser: '<path d="M6.5 20.5L3.8 17.8a2 2 0 0 1 0-2.8l9.4-9.4a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8l-7.4 7.9"/><path d="M21 20.5H9.5M5.5 11.5l7 7"/>',
+  folderPlus: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6M9 14h6"/>',
+  userPlus: '<circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.2 3-4.8 6-4.8 1.4 0 2.7.4 3.7 1.1M18.5 14.5v6M15.5 17.5h6"/>',
+  clockPlus: '<circle cx="11" cy="12" r="8"/><path d="M11 7.5V12l3 2M18.5 16.5v5M16 19h5"/>',
+  undo: '<path d="M8.5 5L4.5 9l4 4"/><path d="M4.5 9H13a6.5 6.5 0 0 1 0 13h-3"/>',
+};
+function iconSvg(name) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
+}
+/* Icon-only action button: label lives in title + aria-label. */
+function iconBtn(className, icon, label) {
+  const btn = makeEl("button", (className ? className + " " : "") + "icon-btn");
+  btn.type = "button";
+  btn.innerHTML = iconSvg(icon);
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  return btn;
+}
+function setBtnIcon(btn, icon, label) {
+  btn.innerHTML = iconSvg(icon);
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+
 const HINTS = {
   draw: "Drag to draw a table · click to place a 128×80 table",
   select: "Drag a table to move it · drag empty space to pan · right-click a table to lock it",
@@ -423,10 +471,10 @@ function renderPanelChrome() {
   panelTab.hidden = !panelCollapsed;
   const active = mode === "service" ? tableById(serviceTableId) : selected();
   panelTitleEl.textContent = mode === "service" ? "Order" : "Properties";
-  let tabText = mode === "service" ? "‹ Order" : "‹ Properties";
+  let tabText = mode === "service" ? "Order" : "Properties";
   let status = "";
   if (active) {
-    tabText = "‹ " + active.label;
+    tabText = active.label;
     status = tableStatus(active);
     const order = orderFor(active.id);
     const paidRec = paidFor(active.id);
@@ -441,7 +489,9 @@ function renderPanelChrome() {
       tabText += " · Available";
     }
   }
-  panelTab.textContent = tabText;
+  panelTab.innerHTML = iconSvg("chevronLeft") +
+    '<span class="panel-tab-text"></span>';
+  panelTab.querySelector(".panel-tab-text").textContent = tabText;
   panelTab.classList.toggle("occupied", status === "occupied");
   panelTab.classList.toggle("reserved", status === "reserved");
   panelTab.classList.toggle("available", status === "available");
@@ -890,7 +940,8 @@ function renderProperties() {
     tableSummary(t).split(" · ").slice(t.group ? 3 : 2).join(" · ");
   for (const input of [xInput, yInput, wInput, hInput]) input.disabled = t.locked;
   lockedChip.hidden = !t.locked;
-  lockBtn.textContent = t.locked ? "Unlock position" : "Lock position";
+  setBtnIcon(lockBtn, t.locked ? "unlock" : "lock",
+    t.locked ? "Unlock position" : "Lock position");
 }
 
 function renderStatus() {
@@ -908,7 +959,13 @@ function renderStatus() {
     : HINTS[tool];
   const off = offscreenCount();
   centerBtn.classList.toggle("has-offscreen", off > 0);
-  centerBtn.textContent = off > 0 ? "Center (" + off + " off-screen)" : "Center";
+  centerBtn.innerHTML = iconSvg("crosshair") +
+    (off > 0 ? '<span class="center-badge">' + off + "</span>" : "");
+  centerBtn.setAttribute("aria-label",
+    off > 0 ? "Center (" + off + " off-screen)" : "Center");
+  centerBtn.title = off > 0
+    ? "Center view (" + off + " table" + (off === 1 ? "" : "s") + " off-screen) (C)"
+    : "Center view on all tables (C)";
 }
 
 /* ---------------- View: pan / center (fixed 8px grid, no zoom) ---------------- */
@@ -1224,7 +1281,10 @@ canvasWrap.addEventListener("contextmenu", (e) => {
     (hit.locked ? "Position locked" : "Position unlocked");
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.textContent = hit.locked ? "Unlock position" : "Lock position";
+  btn.className = "ctx-action";
+  btn.innerHTML = iconSvg(hit.locked ? "unlock" : "lock") +
+    "<span>" + (hit.locked ? "Unlock position" : "Lock position") + "</span>";
+  btn.setAttribute("aria-label", hit.locked ? "Unlock position" : "Lock position");
   btn.addEventListener("click", () => {
     toggleLock(hit);
     hideContextMenu();
@@ -1285,9 +1345,8 @@ menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(!menuMinimized)
 function setMenuMinimized(next) {
   menuMinimized = next;
   menuDialog.classList.toggle("minimized", menuMinimized);
-  menuMinimizeBtn.textContent = menuMinimized ? "+" : "−";
-  menuMinimizeBtn.setAttribute("aria-label", menuMinimized ? "Expand menu manager" : "Minimize menu manager");
-  menuMinimizeBtn.title = menuMinimized ? "Expand" : "Minimize";
+  setBtnIcon(menuMinimizeBtn, menuMinimized ? "plus" : "minus",
+    menuMinimized ? "Expand menu manager" : "Minimize menu manager");
 }
 
 for (const btn of document.querySelectorAll(".tool-btn")) {
@@ -1575,9 +1634,7 @@ function renderReceipt(table, rec, isPaid) {
       qtyCell.appendChild(makeEl("div", "receipt-qty-plain", String(line.qty)));
     } else {
       const qtyBox = makeEl("div", "qty-box");
-      const minus = makeEl("button", "qty-btn qty-minus", "−");
-      minus.type = "button";
-      minus.setAttribute("aria-label", "Decrease quantity");
+      const minus = iconBtn("qty-btn qty-minus", "minus", "Decrease quantity");
       minus.addEventListener("click", () => {
         line.qty -= 1;
         if (line.qty <= 0) rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
@@ -1585,9 +1642,7 @@ function renderReceipt(table, rec, isPaid) {
         render();
       });
       const qty = makeEl("span", "qty-value", String(line.qty));
-      const plus = makeEl("button", "qty-btn qty-plus", "+");
-      plus.type = "button";
-      plus.setAttribute("aria-label", "Increase quantity");
+      const plus = iconBtn("qty-btn qty-plus", "plus", "Increase quantity");
       plus.addEventListener("click", () => { line.qty += 1; saveOrders(); render(); });
       qtyBox.appendChild(minus);
       qtyBox.appendChild(qty);
@@ -1604,9 +1659,7 @@ function renderReceipt(table, rec, isPaid) {
     row.appendChild(amountCell);
 
     if (!isPaid) {
-      const remove = makeEl("button", "line-remove", "✕");
-      remove.type = "button";
-      remove.setAttribute("aria-label", "Remove line");
+      const remove = iconBtn("line-remove", "x", "Remove line");
       remove.addEventListener("click", () => {
         rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
         pruneOrder(table.id);
@@ -1706,8 +1759,7 @@ function renderOrderPanel() {
     orderBodyEl.appendChild(card);
 
     const actions = makeEl("div", "order-actions");
-    const checkInBtn = makeEl("button", "primary-btn", "Check in");
-    checkInBtn.type = "button";
+    const checkInBtn = iconBtn("primary-btn", "calendarCheck", "Check in");
     checkInBtn.id = "check-in-btn";
     checkInBtn.addEventListener("click", () => {
       delete reservations[table.id];
@@ -1716,13 +1768,11 @@ function renderOrderPanel() {
       render();
     });
     actions.appendChild(checkInBtn);
-    const editBtn = makeEl("button", null, "Edit reservation");
-    editBtn.type = "button";
+    const editBtn = iconBtn(null, "pencil", "Edit reservation");
     editBtn.id = "edit-reservation-btn";
     editBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
     actions.appendChild(editBtn);
-    const cancelResBtn = makeEl("button", "danger-btn", "Cancel reservation");
-    cancelResBtn.type = "button";
+    const cancelResBtn = iconBtn("danger-btn", "calendarX", "Cancel reservation");
     cancelResBtn.id = "cancel-reservation-btn";
     cancelResBtn.addEventListener("click", () => {
       if (window.confirm("Cancel the reservation for " + table.label + "?")) {
@@ -1741,8 +1791,7 @@ function renderOrderPanel() {
     orderBodyEl.appendChild(renderReceipt(table, paidRec, true));
 
     const actions = makeEl("div", "order-actions");
-    const newOrderBtn = makeEl("button", "primary-btn", "New order");
-    newOrderBtn.type = "button";
+    const newOrderBtn = iconBtn("primary-btn", "receiptPlus", "New order");
     newOrderBtn.id = "new-order-btn";
     newOrderBtn.addEventListener("click", () => {
       delete paid[table.id];
@@ -1751,8 +1800,7 @@ function renderOrderPanel() {
       render();
     });
     actions.appendChild(newOrderBtn);
-    const clearBtn = makeEl("button", null, "Clear table");
-    clearBtn.type = "button";
+    const clearBtn = iconBtn(null, "eraser", "Clear table");
     clearBtn.id = "clear-table-btn";
     clearBtn.addEventListener("click", () => {
       delete paid[table.id];
@@ -1773,21 +1821,18 @@ function renderOrderPanel() {
   }
 
   const actions = makeEl("div", "order-actions");
-  const addBtn = makeEl("button", "primary-btn", "Add items");
-  addBtn.type = "button";
+  const addBtn = iconBtn("primary-btn", "plus", "Add items");
   addBtn.id = "add-items-btn";
   addBtn.addEventListener("click", () => { orderView = "add"; render(); });
   actions.appendChild(addBtn);
   if (status === "available") {
-    const reserveBtn = makeEl("button", null, "Reserve table");
-    reserveBtn.type = "button";
+    const reserveBtn = iconBtn(null, "calendarPlus", "Reserve table");
     reserveBtn.id = "reserve-table-btn";
     reserveBtn.addEventListener("click", () => { orderView = "reserve"; render(); });
     actions.appendChild(reserveBtn);
   }
   if (order && order.items.length) {
-    const closeBtn = makeEl("button", null, "Close bill");
-    closeBtn.type = "button";
+    const closeBtn = iconBtn("primary-btn", "receiptCheck", "Close bill");
     closeBtn.id = "close-bill-btn";
     closeBtn.addEventListener("click", () => {
       if (window.confirm("Close bill for " + table.label + " — " + formatVND(orderTotal(order)) + "? Payment completed.")) {
@@ -1807,8 +1852,7 @@ function renderOrderPanel() {
       }
     });
     actions.appendChild(closeBtn);
-    const cancelBtn = makeEl("button", "danger-btn", "Cancel order");
-    cancelBtn.type = "button";
+    const cancelBtn = iconBtn("danger-btn", "xCircle", "Cancel order");
     cancelBtn.id = "cancel-order-btn";
     cancelBtn.addEventListener("click", () => {
       if (window.confirm("Cancel the order for " + table.label + " without payment?")) {
@@ -1872,8 +1916,7 @@ function renderReserveForm(table) {
   field("Guests", guestsInput);
 
   const actions = makeEl("div", "order-actions");
-  const saveBtn = makeEl("button", "primary-btn", "Save reservation");
-  saveBtn.type = "button";
+  const saveBtn = iconBtn("primary-btn", "check", "Save reservation");
   saveBtn.id = "reserve-save-btn";
   saveBtn.addEventListener("click", () => {
     const at = new Date(atInput.value);
@@ -1898,8 +1941,7 @@ function renderReserveForm(table) {
     render();
   });
   actions.appendChild(saveBtn);
-  const cancelBtn = makeEl("button", null, "Cancel");
-  cancelBtn.type = "button";
+  const cancelBtn = iconBtn(null, "x", "Cancel");
   cancelBtn.id = "reserve-cancel-btn";
   cancelBtn.addEventListener("click", () => { orderView = "bill"; render(); });
   actions.appendChild(cancelBtn);
@@ -1915,8 +1957,7 @@ function itemNeedsOptions(item) {
 }
 
 function renderAddItems(table) {
-  const back = makeEl("button", "back-btn", "← Back to bill");
-  back.type = "button";
+  const back = iconBtn("back-btn", "arrowLeft", "Back to bill");
   back.addEventListener("click", () => { orderView = "bill"; render(); });
   orderBodyEl.appendChild(back);
 
@@ -1951,7 +1992,9 @@ function renderAddItems(table) {
       hintParts.length ? hintParts.join(" · ") : "Tap to add"));
     btn.appendChild(main);
     btn.appendChild(makeEl("span", "menu-item-price", formatVND(itemDisplayPrice(item))));
-    btn.appendChild(makeEl("span", "menu-item-plus", "+"));
+    const plusBadge = makeEl("span", "menu-item-plus");
+    plusBadge.innerHTML = iconSvg("plus");
+    btn.appendChild(plusBadge);
     btn.addEventListener("click", () => {
       if (itemNeedsOptions(item)) {
         pendingItem = item;
@@ -1995,8 +2038,7 @@ function renderOptionsSheet(table) {
   const item = pendingItem;
   const opts = pendingOptions;
 
-  const back = makeEl("button", "back-btn", "← Back to menu");
-  back.type = "button";
+  const back = iconBtn("back-btn", "arrowLeft", "Back to menu");
   back.addEventListener("click", () => { orderView = "add"; pendingItem = null; render(); });
   orderBodyEl.appendChild(back);
   orderBodyEl.appendChild(makeEl("h3", "options-title clamp-2", item.name));
@@ -2068,14 +2110,12 @@ function renderOptionsSheet(table) {
   const qtyRow = makeEl("div", "options-qty-row");
   qtyRow.appendChild(makeEl("span", "options-label inline", "Quantity"));
   const qtyBox = makeEl("div", "qty-box");
-  const minus = makeEl("button", "qty-btn", "−");
-  minus.type = "button";
+  const minus = iconBtn("qty-btn", "minus", "Decrease quantity");
   minus.id = "opt-qty-minus";
   minus.addEventListener("click", () => { opts.qty = Math.max(1, opts.qty - 1); render(); });
   const qtyValue = makeEl("span", "qty-value", String(opts.qty));
   qtyValue.id = "opt-qty-value";
-  const plus = makeEl("button", "qty-btn", "+");
-  plus.type = "button";
+  const plus = iconBtn("qty-btn", "plus", "Increase quantity");
   plus.id = "opt-qty-plus";
   plus.addEventListener("click", () => { opts.qty += 1; render(); });
   qtyBox.appendChild(minus);
@@ -2084,9 +2124,8 @@ function renderOptionsSheet(table) {
   qtyRow.appendChild(qtyBox);
   orderBodyEl.appendChild(qtyRow);
 
-  const addBtn = makeEl("button", "primary-btn options-add",
+  const addBtn = iconBtn("primary-btn options-add", "plus",
     "Add to order · " + formatVND(pendingUnitPrice() * opts.qty));
-  addBtn.type = "button";
   addBtn.id = "opt-add-btn";
   addBtn.addEventListener("click", () => {
     addOrderLine(table.id, {
@@ -2133,8 +2172,7 @@ function renderMenuManager() {
     const section = makeEl("div", "menu-cat");
     const head = makeEl("div", "menu-cat-head");
     head.appendChild(makeEl("h3", null, cat.name));
-    const delCat = makeEl("button", "danger-btn small-btn", "Delete category");
-    delCat.type = "button";
+    const delCat = iconBtn("danger-btn small-btn", "trash", "Delete category");
     delCat.dataset.deleteCategory = cat.id;
     delCat.addEventListener("click", () => {
       if (menu.items.some((i) => i.categoryId === cat.id)) {
@@ -2168,13 +2206,11 @@ function renderMenuManager() {
       ].filter(Boolean).join(", ");
       info.appendChild(makeEl("span", "menu-manager-meta", priceText + (mods ? " · " + mods : "")));
       row.appendChild(info);
-      const edit = makeEl("button", "small-btn", "Edit");
-      edit.type = "button";
+      const edit = iconBtn("small-btn", "pencil", "Edit");
       edit.dataset.editItem = item.id;
       edit.addEventListener("click", () => { editingItemId = item.id; renderMenuManager(); });
       row.appendChild(edit);
-      const del = makeEl("button", "danger-btn small-btn", "Delete");
-      del.type = "button";
+      const del = iconBtn("danger-btn small-btn", "trash", "Delete");
       del.dataset.deleteItem = item.id;
       del.addEventListener("click", () => {
         if (window.confirm("Delete “" + item.name + "” from the menu?")) {
@@ -2197,8 +2233,7 @@ function renderMenuManager() {
   newCatInput.type = "text";
   newCatInput.id = "new-category-name";
   newCatInput.placeholder = "New category name";
-  const addCatBtn = makeEl("button", null, "Add category");
-  addCatBtn.type = "button";
+  const addCatBtn = iconBtn(null, "folderPlus", "Add category");
   addCatBtn.id = "add-category-btn";
   addCatBtn.addEventListener("click", () => {
     const name = newCatInput.value.trim();
@@ -2295,8 +2330,8 @@ function renderMenuManager() {
   form.appendChild(modsRow);
 
   const formActions = makeEl("div", "menu-form-actions");
-  const saveBtn = makeEl("button", "primary-btn", editing ? "Save item" : "Add item");
-  saveBtn.type = "button";
+  const saveBtn = iconBtn("primary-btn", editing ? "check" : "plus",
+    editing ? "Save item" : "Add item");
   saveBtn.id = "menu-item-save";
   saveBtn.addEventListener("click", () => {
     const name = nameInput.value.trim();
@@ -2335,8 +2370,7 @@ function renderMenuManager() {
   });
   formActions.appendChild(saveBtn);
   if (editing) {
-    const cancelEdit = makeEl("button", null, "Cancel edit");
-    cancelEdit.type = "button";
+    const cancelEdit = iconBtn(null, "undo", "Cancel edit");
     cancelEdit.addEventListener("click", () => { editingItemId = null; renderMenuManager(); });
     formActions.appendChild(cancelEdit);
   }
@@ -2671,10 +2705,8 @@ function closeStaffManager() {
 function setStaffMinimized(next) {
   staffMinimized = next;
   staffDialog.classList.toggle("minimized", staffMinimized);
-  staffMinimizeBtn.textContent = staffMinimized ? "+" : "−";
-  staffMinimizeBtn.setAttribute("aria-label",
+  setBtnIcon(staffMinimizeBtn, staffMinimized ? "plus" : "minus",
     staffMinimized ? "Expand staff panel" : "Minimize staff panel");
-  staffMinimizeBtn.title = staffMinimized ? "Expand" : "Minimize";
 }
 
 function roleDot(role) {
@@ -2734,8 +2766,7 @@ function renderScheduleTab() {
   const todayKey = dateKey(new Date());
 
   const nav = makeEl("div", "schedule-nav");
-  const prevBtn = makeEl("button", "small-btn", "‹ Prev");
-  prevBtn.type = "button";
+  const prevBtn = iconBtn("small-btn", "chevronLeft", "Previous week");
   prevBtn.id = "schedule-prev-btn";
   prevBtn.addEventListener("click", () => {
     scheduleWeekStart = addDays(scheduleWeekStart, -7);
@@ -2744,8 +2775,7 @@ function renderScheduleTab() {
   });
   nav.appendChild(prevBtn);
   nav.appendChild(makeEl("span", "schedule-week-label", weekLabel(scheduleWeekStart)));
-  const nextBtn = makeEl("button", "small-btn", "Next ›");
-  nextBtn.type = "button";
+  const nextBtn = iconBtn("small-btn", "chevronRight", "Next week");
   nextBtn.id = "schedule-next-btn";
   nextBtn.addEventListener("click", () => {
     scheduleWeekStart = addDays(scheduleWeekStart, 7);
@@ -2753,8 +2783,7 @@ function renderScheduleTab() {
     renderStaffManager();
   });
   nav.appendChild(nextBtn);
-  const todayBtn = makeEl("button", "small-btn", "Today");
-  todayBtn.type = "button";
+  const todayBtn = iconBtn("small-btn", "calendarDot", "Today");
   todayBtn.id = "schedule-today-btn";
   todayBtn.addEventListener("click", () => {
     scheduleWeekStart = mondayOf(new Date());
@@ -2764,8 +2793,7 @@ function renderScheduleTab() {
   nav.appendChild(todayBtn);
 
   const actions = makeEl("span", "schedule-actions");
-  const copyBtn = makeEl("button", "small-btn", "Copy previous week");
-  copyBtn.type = "button";
+  const copyBtn = iconBtn("small-btn", "layers", "Copy previous week");
   copyBtn.id = "schedule-copy-btn";
   copyBtn.addEventListener("click", () => {
     const prevStart = addDays(scheduleWeekStart, -7);
@@ -2788,8 +2816,7 @@ function renderScheduleTab() {
     renderStatus();
   });
   actions.appendChild(copyBtn);
-  const clearBtn = makeEl("button", "danger-btn small-btn", "Clear week");
-  clearBtn.type = "button";
+  const clearBtn = iconBtn("danger-btn small-btn", "eraser", "Clear week");
   clearBtn.id = "schedule-clear-btn";
   clearBtn.addEventListener("click", () => {
     if (!weekHasAssignments(scheduleWeekStart)) return;
@@ -2840,7 +2867,9 @@ function renderScheduleTab() {
         DAY_NAMES[d] + " " + date.getDate() + " " + shift.name);
       const members = assignmentsFor(key, shift.id).map(staffById).filter(Boolean);
       if (!members.length) {
-        cell.appendChild(makeEl("span", "cell-empty", "+"));
+        const emptyIcon = makeEl("span", "cell-empty");
+        emptyIcon.innerHTML = iconSvg("plus");
+        cell.appendChild(emptyIcon);
       } else {
         for (const person of members) cell.appendChild(staffChip(person));
       }
@@ -2962,14 +2991,12 @@ function renderStaffTab() {
     activeWrap.appendChild(makeEl("span", null, "Active"));
     row.appendChild(activeWrap);
 
-    const edit = makeEl("button", "small-btn", "Edit");
-    edit.type = "button";
+    const edit = iconBtn("small-btn", "pencil", "Edit");
     edit.dataset.editStaff = person.id;
     edit.addEventListener("click", () => { editingStaffId = person.id; renderStaffManager(); });
     row.appendChild(edit);
 
-    const del = makeEl("button", "danger-btn small-btn", "Delete");
-    del.type = "button";
+    const del = iconBtn("danger-btn small-btn", "trash", "Delete");
     del.dataset.deleteStaff = person.id;
     del.addEventListener("click", () => {
       if (!window.confirm("Delete staff member “" + person.name +
@@ -3037,8 +3064,8 @@ function renderStaffTab() {
   form.appendChild(activeWrap);
 
   const formActions = makeEl("div", "menu-form-actions");
-  const saveBtn = makeEl("button", "primary-btn", editing ? "Save staff" : "Add staff");
-  saveBtn.type = "button";
+  const saveBtn = iconBtn("primary-btn", editing ? "check" : "userPlus",
+    editing ? "Save staff" : "Add staff");
   saveBtn.id = "staff-save-btn";
   saveBtn.addEventListener("click", () => {
     const name = nameInput.value.trim();
@@ -3063,8 +3090,7 @@ function renderStaffTab() {
   });
   formActions.appendChild(saveBtn);
   if (editing) {
-    const cancel = makeEl("button", null, "Cancel edit");
-    cancel.type = "button";
+    const cancel = iconBtn(null, "undo", "Cancel edit");
     cancel.addEventListener("click", () => { editingStaffId = null; renderStaffManager(); });
     formActions.appendChild(cancel);
   }
@@ -3126,8 +3152,7 @@ function renderShiftsTab() {
     startInput.addEventListener("change", () => applyEdit(startInput.id));
     endInput.addEventListener("change", () => applyEdit(endInput.id));
 
-    const del = makeEl("button", "danger-btn small-btn", "Delete");
-    del.type = "button";
+    const del = iconBtn("danger-btn small-btn", "trash", "Delete");
     del.dataset.deleteShift = shift.id;
     del.disabled = shifts.length <= 1;
     del.title = shifts.length <= 1 ? "At least one shift is required" : "Delete shift";
@@ -3172,8 +3197,7 @@ function renderShiftsTab() {
   endInput.value = "06:00";
   field("End", endInput);
 
-  const addBtn = makeEl("button", "primary-btn", "Add shift");
-  addBtn.type = "button";
+  const addBtn = iconBtn("primary-btn", "clockPlus", "Add shift");
   addBtn.id = "add-shift-btn";
   addBtn.addEventListener("click", () => {
     const name = nameInput.value.trim();

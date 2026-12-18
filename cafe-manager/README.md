@@ -8,6 +8,12 @@ with any static file server. UI language: English; prices in VND.
 
 ## Current state
 
+All action buttons use one soft icon system: stroke SVG icons (viewBox 24,
+round caps) in light cream rounded buttons with tooltips + aria-labels;
+primary actions are teal-filled, danger actions soft red tint, active
+tools soft teal tint. Text remains only on navigation tabs, option chips
+(size/sugar/ice/toppings), menu item rows, schedule cells and form labels.
+
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge, 36px wide, icon-only buttons with
