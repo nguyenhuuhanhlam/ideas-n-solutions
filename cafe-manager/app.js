@@ -142,6 +142,9 @@ const ICON_PATHS = {
   logout: '<path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
   backspace: '<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
   chart: '<path d="M4 4v16h16"/><path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/>',
+  receipt: '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>',
+  book: '<path d="M6 3.5h13v17H6z"/><path d="M9.5 8h6M9.5 12h6M9.5 16h4"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 15.2c2.3.2 3.9 1.6 4.4 4"/>',
   download: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11"/><path d="M4.5 19.5h15"/>',
   reset: '<path d="M4.5 9a8 8 0 1 1-1 6"/><path d="M4 4v5h5"/>',
 };
@@ -212,6 +215,15 @@ let spaceDown = false;
 let panelCollapsed = loadPanelCollapsed();
 let menuMinimized = false;
 let staffMinimized = false;
+/* Panel manager: each panel is open | minimized | closed (detail is
+   open | minimized, persisted via panelCollapsed). On phone/tablet a
+   minimized panel becomes a floating dock icon and only one panel is
+   open at a time; desktop keeps the edge tab / header-only dialogs. */
+const panelStates = {
+  detail: panelCollapsed ? "minimized" : "open",
+  menu: "closed", staff: "closed", report: "closed",
+};
+let lastViewportClass = null;
 let staffTab = "schedule"; // schedule | staff | shifts
 let scheduleWeekStart = mondayOf(new Date());
 let selectedCell = null; // { dateKey, shiftId }
@@ -271,6 +283,7 @@ const reportsModal = document.getElementById("reports-modal");
 const reportsDialog = document.getElementById("reports-dialog");
 const reportsBody = document.getElementById("reports-body");
 const reportsMinimizeBtn = document.getElementById("reports-minimize-btn");
+const panelDock = document.getElementById("panel-dock");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -709,24 +722,178 @@ function savePanelCollapsed() {
   try { localStorage.setItem(PANEL_KEY, JSON.stringify({ collapsed: panelCollapsed })); } catch (e) { /* ignore */ }
 }
 
-function expandPanel() {
-  if (!panelCollapsed) return;
-  panelCollapsed = false;
+/* ---------------- Panel manager (phone / tablet / desktop) ----------------
+   Breakpoints: phone <=720px (or short landscape <=950x500, e.g. iPhone
+   sideways), tablet 721-1100px, desktop >1100px. Body classes vp-phone /
+   vp-tablet / vp-desktop (+ vp-short) drive all panel CSS. */
+function viewportClass() {
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  if (w <= 720 || (h <= 500 && w <= 950)) return "phone";
+  if (w <= 1100) return "tablet";
+  return "desktop";
+}
+function isCompactViewport() { return viewportClass() !== "desktop"; }
+
+function updateViewportClass() {
+  const vp = viewportClass();
+  document.body.classList.toggle("vp-phone", vp === "phone");
+  document.body.classList.toggle("vp-tablet", vp === "tablet");
+  document.body.classList.toggle("vp-desktop", vp === "desktop");
+  document.body.classList.toggle("vp-short", (window.innerHeight || 0) <= 500);
+  const changed = vp !== lastViewportClass;
+  lastViewportClass = vp;
+  return changed;
+}
+
+const PANEL_META = {
+  detail: { icon: "receipt", label: "Order panel" },
+  menu: { icon: "book", label: "Menu manager" },
+  staff: { icon: "users", label: "Staff panel" },
+  report: { icon: "chart", label: "End-of-day report" },
+};
+
+function panelDom(name) {
+  if (name === "menu") return { wrap: menuModal, dialog: menuDialog, btn: menuMinimizeBtn, expandLabel: "Expand menu manager", minimizeLabel: "Minimize menu manager" };
+  if (name === "staff") return { wrap: staffModal, dialog: staffDialog, btn: staffMinimizeBtn, expandLabel: "Expand staff panel", minimizeLabel: "Minimize staff panel" };
+  if (name === "report") return { wrap: reportsModal, dialog: reportsDialog, btn: reportsMinimizeBtn, expandLabel: "Expand report panel", minimizeLabel: "Minimize report panel" };
+  return null;
+}
+
+/* Reflect one panel's state in the DOM for the current breakpoint.
+   Compact + minimized = hidden panel, dock icon instead (renderDock).
+   Desktop + minimized = header-only dialog / detail edge tab. */
+function applyPanelDom(name) {
+  const state = panelStates[name];
+  const compact = isCompactViewport();
+  if (name === "detail") {
+    panelCollapsed = state !== "open";
+    document.body.classList.toggle("panel-collapsed", panelCollapsed);
+    document.body.classList.toggle("panel-expanded", !panelCollapsed);
+    panelEl.hidden = panelCollapsed;
+    panelTab.hidden = !(panelCollapsed && !compact);
+    setBtnIcon(panelCollapseBtn, compact ? "minus" : "chevronRight",
+      compact ? "Minimize panel" : "Collapse panel");
+  } else {
+    const dom = panelDom(name);
+    dom.wrap.hidden = !(state === "open" || (state === "minimized" && !compact));
+    dom.dialog.classList.toggle("minimized", state === "minimized");
+    setBtnIcon(dom.btn, state === "minimized" && !compact ? "plus" : "minus",
+      state === "minimized" && !compact ? dom.expandLabel : dom.minimizeLabel);
+    if (name === "menu") menuMinimized = state === "minimized";
+    if (name === "staff") staffMinimized = state === "minimized";
+    if (name === "report") reportMinimized = state === "minimized";
+  }
+  document.body.classList.toggle("modal-open",
+    ["menu", "staff", "report"].some((n) => panelStates[n] === "open"));
+}
+
+function applyAllPanels() {
+  for (const name of Object.keys(panelStates)) applyPanelDom(name);
+  renderDock();
+}
+
+/* Compact viewports keep a single panel open: opening one minimizes
+   whichever other panel was open (selection/form state is retained). */
+function minimizeOtherPanels(except) {
+  if (!isCompactViewport()) return;
+  for (const name of Object.keys(panelStates)) {
+    if (name !== except && panelStates[name] === "open") {
+      panelStates[name] = "minimized";
+      if (name === "detail") savePanelCollapsedSoon();
+      applyPanelDom(name);
+    }
+  }
+}
+function savePanelCollapsedSoon() {
+  panelCollapsed = panelStates.detail !== "open";
   savePanelCollapsed();
+}
+
+function openPanel(name) {
+  minimizeOtherPanels(name);
+  panelStates[name] = "open";
+  if (name === "detail") savePanelCollapsedSoon();
+  applyPanelDom(name);
+  renderDock();
+}
+function minimizePanel(name) {
+  panelStates[name] = "minimized";
+  if (name === "detail") savePanelCollapsedSoon();
+  applyPanelDom(name);
+  renderDock();
+}
+function closePanel(name) {
+  if (name === "detail") { minimizePanel(name); return; }
+  panelStates[name] = "closed";
+  applyPanelDom(name);
+  renderDock();
+}
+function restorePanel(name) {
+  if (name === "detail") { expandPanel(); render(); }
+  else if (name === "menu") openMenuManager();
+  else if (name === "staff") openStaffManager();
+  else if (name === "report") openReport();
+}
+
+/* Minimized-panel dock: floating icon stack (phone bottom-right, tablet
+   right edge). Only minimized panels appear; empty dock stays hidden. */
+function shortTableLabel(label) {
+  const m = /^table\s*(\d+)$/i.exec((label || "").trim());
+  if (m) return "T" + m[1];
+  const words = (label || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  return words.map((w) => w[0].toUpperCase()).join("").slice(0, 3);
+}
+function renderDock() {
+  if (!panelDock) return;
+  const compact = isCompactViewport();
+  const minimized = compact
+    ? Object.keys(panelStates).filter((name) =>
+        panelStates[name] === "minimized" &&
+        (name !== "report" || isManager()))
+    : [];
+  panelDock.innerHTML = "";
+  panelDock.hidden = minimized.length === 0;
+  document.body.classList.toggle("has-dock", minimized.length > 0);
+  for (const name of minimized) {
+    const meta = PANEL_META[name];
+    const btn = makeEl("button", "dock-btn");
+    btn.type = "button";
+    btn.dataset.panel = name;
+    let label = "Restore " + meta.label.toLowerCase();
+    btn.innerHTML = iconSvg(meta.icon);
+    if (name === "detail") {
+      const active = mode === "service" ? tableById(serviceTableId) : selected();
+      if (active) {
+        const status = tableStatus(active);
+        btn.appendChild(makeEl("span", "dock-chip", shortTableLabel(active.label)));
+        btn.appendChild(makeEl("span", "dock-dot " + status));
+        label = "Restore " + (mode === "service" ? "order" : "properties") +
+          " panel — " + active.label + " (" + status + ")";
+      }
+    }
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    btn.addEventListener("click", () => restorePanel(name));
+    panelDock.appendChild(btn);
+  }
+}
+
+function expandPanel() {
+  openPanel("detail");
 }
 
 function collapsePanel() {
-  panelCollapsed = true;
-  savePanelCollapsed();
+  minimizePanel("detail");
   render();
 }
 
-/* Floating panel chrome: title, collapsed tab (table name + order total). */
+/* Floating panel chrome: title, collapsed tab (table name + order total)
+   on desktop, dock icon on phone/tablet. */
 function renderPanelChrome() {
-  document.body.classList.toggle("panel-collapsed", panelCollapsed);
-  document.body.classList.toggle("panel-expanded", !panelCollapsed);
-  panelEl.hidden = panelCollapsed;
-  panelTab.hidden = !panelCollapsed;
+  updateViewportClass();
+  applyPanelDom("detail");
   const active = mode === "service" ? tableById(serviceTableId) : selected();
   panelTitleEl.textContent = mode === "service" ? "Order" : "Properties";
   let tabText = mode === "service" ? "Order" : "Properties";
@@ -754,6 +921,7 @@ function renderPanelChrome() {
   panelTab.classList.toggle("reserved", status === "reserved");
   panelTab.classList.toggle("available", status === "available");
   panelTab.classList.toggle("paid", status === "paid");
+  renderDock();
 }
 
 /* ---------------- Money / order helpers ---------------- */
@@ -1211,9 +1379,14 @@ function renderStatus() {
   const occupied = tables.filter((t) => tableStatus(t) === "occupied").length;
   const reserved = tables.filter((t) => tableStatus(t) === "reserved").length;
   const paidCount = tables.filter((t) => tableStatus(t) === "paid").length;
-  statusCount.textContent = tables.length + " tables · " + occupied +
-    " occupied · " + reserved + " reserved" +
-    (paidCount ? " · " + paidCount + " paid" : "");
+  statusCount.textContent = viewportClass() === "phone" &&
+      (window.innerHeight || 0) > 500
+    ? tables.length + " tables · " + occupied + " occupied" +
+      (reserved ? " · " + reserved + " reserved" : "") +
+      (paidCount ? " · " + paidCount + " paid" : "")
+    : tables.length + " tables · " + occupied +
+      " occupied · " + reserved + " reserved" +
+      (paidCount ? " · " + paidCount + " paid" : "");
   renderDutyStatus();
   statusView.textContent = "View (" + Math.round(-viewX) + ", " +
     Math.round(-viewY) + ") px";
@@ -1236,7 +1409,15 @@ function renderStatus() {
    so Center puts the floor where it can actually be seen. */
 function visibleInsets() {
   const { w } = canvasSize();
-  if (w <= 720) return { left: 52, right: 12, top: 12, bottom: 12 };
+  const vp = viewportClass();
+  if (vp === "phone") {
+    return (window.innerHeight || 0) <= 500
+      ? { left: 60, right: panelCollapsed ? 64 : 356, top: 12, bottom: 12 }
+      : { left: 60, right: 12, top: 12, bottom: 12 };
+  }
+  if (vp === "tablet") {
+    return { left: 60, right: panelCollapsed ? 64 : 384, top: 12, bottom: 12 };
+  }
   return {
     left: 60,
     right: panelCollapsed ? 56 : Math.min(420, w - 24) + 36,
@@ -1598,12 +1779,12 @@ document.getElementById("reports-close-btn").addEventListener("click", closeRepo
 reportsModal.addEventListener("pointerdown", (e) => {
   if (e.target === reportsModal) closeReport();
 });
-reportsMinimizeBtn.addEventListener("click", () => setReportMinimized(!reportMinimized));
+reportsMinimizeBtn.addEventListener("click", () => setReportMinimized(panelStates.report !== "minimized"));
 document.getElementById("staff-close-btn").addEventListener("click", closeStaffManager);
 staffModal.addEventListener("pointerdown", (e) => {
   if (e.target === staffModal) closeStaffManager();
 });
-staffMinimizeBtn.addEventListener("click", () => setStaffMinimized(!staffMinimized));
+staffMinimizeBtn.addEventListener("click", () => setStaffMinimized(panelStates.staff !== "minimized"));
 document.getElementById("logout-btn").addEventListener("click", logout);
 document.getElementById("menu-close-btn").addEventListener("click", closeMenuManager);
 menuModal.addEventListener("pointerdown", (e) => {
@@ -1611,12 +1792,54 @@ menuModal.addEventListener("pointerdown", (e) => {
 });
 panelCollapseBtn.addEventListener("click", collapsePanel);
 panelTab.addEventListener("click", () => { expandPanel(); render(); });
-menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(!menuMinimized));
+
+/* Phone bottom sheets: tap the handle, or swipe down on the handle /
+   sheet header, to minimize the panel into the dock. */
+function attachSheetSwipe(el, name) {
+  if (!el) return;
+  let startY = null;
+  let swiped = false;
+  el.addEventListener("pointerdown", (e) => {
+    if (viewportClass() !== "phone") return;
+    if (e.target.closest("button, input, select, textarea, a") &&
+        !e.target.closest(".sheet-handle")) return;
+    startY = e.clientY;
+    swiped = false;
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (startY == null) return;
+    if (e.clientY - startY > 56) {
+      swiped = true;
+      startY = null;
+      minimizePanel(name);
+      if (name === "detail") render();
+    }
+  });
+  const end = () => {
+    startY = null;
+    if (swiped) setTimeout(() => { swiped = false; }, 350);
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("click", (e) => {
+    if (swiped) { swiped = false; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+for (const handle of document.querySelectorAll("[data-sheet-handle]")) {
+  const name = handle.dataset.sheetHandle;
+  handle.addEventListener("click", () => {
+    minimizePanel(name);
+    if (name === "detail") render();
+  });
+  attachSheetSwipe(handle, name);
+}
+attachSheetSwipe(document.querySelector("#properties .panel-head"), "detail");
+attachSheetSwipe(document.querySelector("#menu-dialog .dialog-head"), "menu");
+attachSheetSwipe(document.querySelector("#staff-dialog .dialog-head"), "staff");
+attachSheetSwipe(document.querySelector("#reports-dialog .dialog-head"), "report");
+menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(panelStates.menu !== "minimized"));
 function setMenuMinimized(next) {
-  menuMinimized = next;
-  menuDialog.classList.toggle("minimized", menuMinimized);
-  setBtnIcon(menuMinimizeBtn, menuMinimized ? "plus" : "minus",
-    menuMinimized ? "Expand menu manager" : "Minimize menu manager");
+  if (next) minimizePanel("menu"); else openPanel("menu");
 }
 
 for (const btn of document.querySelectorAll(".tool-btn")) {
@@ -1755,6 +1978,10 @@ window.addEventListener("keydown", (e) => {
     closeMenuManager();
     return;
   }
+  if (e.key === "Escape" && !staffModal.hidden) {
+    closeStaffManager();
+    return;
+  }
   if (typing) return;
 
   if (mode === "service") {
@@ -1807,7 +2034,10 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   if (e.code === "Space") spaceDown = false;
 });
-window.addEventListener("resize", render);
+window.addEventListener("resize", () => {
+  if (updateViewportClass()) applyAllPanels();
+  render();
+});
 
 /* ---------------- Orders (Service mode) ---------------- */
 function makeEl(tag, className, text) {
@@ -2449,14 +2679,12 @@ function renderOptionsSheet(table) {
 
 /* ---------------- Menu manager ---------------- */
 function openMenuManager() {
-  menuModal.hidden = false;
-  setMenuMinimized(false);
+  openPanel("menu");
   renderMenuManager();
 }
 
 function closeMenuManager() {
-  menuModal.hidden = true;
-  setMenuMinimized(false);
+  closePanel("menu");
   editingItemId = null;
   render();
 }
@@ -2950,7 +3178,7 @@ function applyPermissions() {
     if (badge) badge.hidden = manager;
   }
   if (!manager) {
-    reportsModal.hidden = true;
+    if (panelStates.report !== "closed") closePanel("report");
     if (mode === "layout") {
       mode = "service";
       tool = "select";
@@ -2987,9 +3215,9 @@ function logout() {
   pinError = false;
   mode = "service";
   tool = "select";
-  menuModal.hidden = true;
-  staffModal.hidden = true;
-  reportsModal.hidden = true;
+  closePanel("menu");
+  closePanel("staff");
+  closePanel("report");
   hideContextMenu();
   render();
   renderLogin();
@@ -3221,22 +3449,17 @@ function renderDutyStatus() {
 
 /* ---------------- Staff panel ---------------- */
 function openStaffManager() {
-  staffModal.hidden = false;
-  setStaffMinimized(false);
+  openPanel("staff");
   renderStaffManager();
 }
 
 function closeStaffManager() {
-  staffModal.hidden = true;
-  setStaffMinimized(false);
+  closePanel("staff");
   render();
 }
 
 function setStaffMinimized(next) {
-  staffMinimized = next;
-  staffDialog.classList.toggle("minimized", staffMinimized);
-  setBtnIcon(staffMinimizeBtn, staffMinimized ? "plus" : "minus",
-    staffMinimized ? "Expand staff panel" : "Minimize staff panel");
+  if (next) minimizePanel("staff"); else openPanel("staff");
 }
 
 function roleDot(role) {
@@ -3793,22 +4016,17 @@ if (anyTableOutsideFrame()) centerView();
 /* ---------------- End-of-day report (manager only) ---------------- */
 function openReport() {
   if (!requireManager()) return;
-  reportsModal.hidden = false;
-  setReportMinimized(false);
+  openPanel("report");
   renderReport();
 }
 
 function closeReport() {
-  reportsModal.hidden = true;
-  setReportMinimized(false);
+  closePanel("report");
   render();
 }
 
 function setReportMinimized(next) {
-  reportMinimized = next;
-  reportsDialog.classList.toggle("minimized", reportMinimized);
-  setBtnIcon(reportsMinimizeBtn, reportMinimized ? "plus" : "minus",
-    reportMinimized ? "Expand report panel" : "Minimize report panel");
+  if (next) minimizePanel("report"); else openPanel("report");
 }
 
 /* Inclusive local-date range for the current preset. reportFilters.date
@@ -4315,6 +4533,10 @@ window.CafeManager = {
   selectTable: (id) => { selectedId = id; expandPanel(); render(); },
   minuteTick,
   isPanelCollapsed: () => panelCollapsed,
+  getPanelStates: () => ({ ...panelStates }),
+  getViewportClass: viewportClass,
+  minimizePanel,
+  restorePanel,
   addTableInView,
   centerView,
   getView: () => ({ viewX, viewY, grid: GRID }),

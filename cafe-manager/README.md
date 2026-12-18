@@ -17,14 +17,39 @@ tools soft teal tint. Text remains only on navigation tabs, option chips
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge, 36px wide, icon-only buttons with
-tooltips (mode toggle,
-tools, Add table, Menu, Staff, Reports, Clear all; same 36px on phones, where
-the detail bottom sheet sits right of the rail). The right detail
-panel is wide (420px on desktop, a bottom sheet on phones) and can be
-collapsed to a slim tab on the right edge (bottom bar on phones) showing
-the table name and open-order total; selecting/clicking a table expands
-it again. Item lists in the panel are single-column full-width rows, with
+tooltips (mode toggle, tools, Add table, Menu, Staff, Reports, Clear
+all). Item lists in the panel are single-column full-width rows, with
 item names wrapping to at most 2 lines.
+
+### Panels on phone / tablet / desktop
+
+Panel presentation adapts to the viewport (detail, Menu, Staff and
+Report panels each are open / minimized / closed; detail collapse is
+persisted in `cafe-manager-panel-v1`):
+
+- **Desktop (>1100px)** — unchanged: 420px detail panel on the right,
+  collapsing to a slim edge tab with the table name + open-order total;
+  Menu/Staff/Report float centered and minimize to their header bar.
+- **Tablet (721–1100px, e.g. iPad portrait)** — detail is a 360px
+  right drawer; Menu/Staff/Report are centered modal sheets
+  (max 880px / 94vw, 88dvh). Minimized panels shrink to a floating
+  **icon dock** on the right edge (40px buttons); tapping an icon
+  restores that panel. Only one panel is open at a time — opening a
+  modal minimizes the detail panel into the dock (its icon carries the
+  table chip, e.g. "T3", plus a status-color dot), and vice versa.
+- **Phone (≤720px, e.g. iPhone)** — one panel at a time as a
+  full-width bottom sheet (detail max 78dvh; Menu/Staff/Report max
+  92dvh) with a drag handle: tap the handle or swipe down on the
+  handle/header to minimize into the dock (44px icons, bottom-right
+  above the safe area). The rail widens to 44px with 40px buttons,
+  panel header buttons are 44px, and the status line truncates (view /
+  hint hidden) so it never collides with the dock or sheet.
+  Landscape phones (short height) use a 340px right drawer for detail
+  and centered modal sheets for the rest.
+
+Resizing / rotating across breakpoints re-places panels without losing
+panel state, table selection or form input. The Report dock icon never
+appears for non-manager staff.
 
 ### Login & permissions (simulated)
 

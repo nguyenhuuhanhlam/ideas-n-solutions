@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261218f">
+<link rel="stylesheet" href="style.css?v=20261218g">
 </head>
 <body>
 <div id="app">
@@ -68,57 +68,6 @@
       <div id="context-menu" hidden></div>
     </section>
 
-    <aside id="properties" class="floating-panel" aria-label="Detail panel">
-      <div class="panel-head">
-        <span id="panel-title">Properties</span>
-        <button type="button" id="panel-collapse-btn" class="icon-btn small-btn" aria-label="Collapse panel" title="Collapse panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
-      </div>
-      <div id="panel-body">
-      <div id="layout-panel">
-        <h2>Properties</h2>
-        <p id="no-selection">No table selected. Click a table, or use Draw / Add table to create one.</p>
-        <div id="props-body" hidden>
-          <div class="prop-row">
-            <label for="prop-name">Name</label>
-            <input type="text" id="prop-name" autocomplete="off">
-            <span id="locked-chip" hidden>Locked</span>
-          </div>
-          <div class="prop-grid">
-            <label>X (px) <input type="number" id="prop-x" step="8"></label>
-            <label>Y (px) <input type="number" id="prop-y" step="8"></label>
-            <label>Width (px) <input type="number" id="prop-w" step="8" min="32"></label>
-            <label>Height (px) <input type="number" id="prop-h" step="8" min="32"></label>
-          </div>
-          <p class="prop-note">Position and size in px, snapped to the 8px grid (min 32×32).</p>
-          <div class="prop-row">
-            <label for="prop-group">Group</label>
-            <input type="text" id="prop-group" list="group-suggestions" placeholder="e.g. Indoor, Terrace" autocomplete="off">
-            <datalist id="group-suggestions"></datalist>
-          </div>
-          <div class="prop-row">
-            <label for="prop-group-color">Group color</label>
-            <input type="color" id="prop-group-color" value="#8a7f63">
-            <span id="group-color-hint" class="prop-note group-color-hint"></span>
-          </div>
-          <p id="prop-status" class="prop-status"></p>
-          <div class="prop-actions">
-            <button type="button" id="lock-btn" class="icon-btn" aria-label="Lock position" title="Lock position"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
-            <button type="button" id="duplicate-btn" class="icon-btn" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-            <button type="button" id="delete-btn" class="danger-btn icon-btn" aria-label="Delete table" title="Delete table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg></button>
-          </div>
-        </div>
-      </div>
-
-      <div id="order-panel" hidden>
-        <div id="order-empty">
-          <h2>Service</h2>
-          <p class="panel-note">Click a table to open its order.</p>
-        </div>
-        <div id="order-body" hidden></div>
-      </div>
-      </div>
-    </aside>
-    <button type="button" id="panel-tab" hidden aria-label="Expand panel" title="Expand panel"></button>
   </main>
 
   <footer id="status-line">
@@ -130,8 +79,62 @@
   </footer>
 </div>
 
+  <aside id="properties" class="floating-panel" aria-label="Detail panel">
+    <button type="button" class="sheet-handle" data-sheet-handle="detail" aria-label="Minimize panel" title="Minimize panel"><span></span></button>
+    <div class="panel-head">
+      <span id="panel-title">Properties</span>
+      <button type="button" id="panel-collapse-btn" class="icon-btn small-btn" aria-label="Collapse panel" title="Collapse panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
+    </div>
+    <div id="panel-body">
+    <div id="layout-panel">
+      <h2>Properties</h2>
+      <p id="no-selection">No table selected. Click a table, or use Draw / Add table to create one.</p>
+      <div id="props-body" hidden>
+        <div class="prop-row">
+          <label for="prop-name">Name</label>
+          <input type="text" id="prop-name" autocomplete="off">
+          <span id="locked-chip" hidden>Locked</span>
+        </div>
+        <div class="prop-grid">
+          <label>X (px) <input type="number" id="prop-x" step="8"></label>
+          <label>Y (px) <input type="number" id="prop-y" step="8"></label>
+          <label>Width (px) <input type="number" id="prop-w" step="8" min="32"></label>
+          <label>Height (px) <input type="number" id="prop-h" step="8" min="32"></label>
+        </div>
+        <p class="prop-note">Position and size in px, snapped to the 8px grid (min 32×32).</p>
+        <div class="prop-row">
+          <label for="prop-group">Group</label>
+          <input type="text" id="prop-group" list="group-suggestions" placeholder="e.g. Indoor, Terrace" autocomplete="off">
+          <datalist id="group-suggestions"></datalist>
+        </div>
+        <div class="prop-row">
+          <label for="prop-group-color">Group color</label>
+          <input type="color" id="prop-group-color" value="#8a7f63">
+          <span id="group-color-hint" class="prop-note group-color-hint"></span>
+        </div>
+        <p id="prop-status" class="prop-status"></p>
+        <div class="prop-actions">
+          <button type="button" id="lock-btn" class="icon-btn" aria-label="Lock position" title="Lock position"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+          <button type="button" id="duplicate-btn" class="icon-btn" aria-label="Duplicate" title="Duplicate"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+          <button type="button" id="delete-btn" class="danger-btn icon-btn" aria-label="Delete table" title="Delete table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="order-panel" hidden>
+      <div id="order-empty">
+        <h2>Service</h2>
+        <p class="panel-note">Click a table to open its order.</p>
+      </div>
+      <div id="order-body" hidden></div>
+    </div>
+    </div>
+  </aside>
+  <button type="button" id="panel-tab" hidden aria-label="Expand panel" title="Expand panel"></button>
+
 <div id="menu-modal" hidden>
   <div id="menu-dialog" role="dialog" aria-modal="false" aria-label="Menu manager">
+    <button type="button" class="sheet-handle" data-sheet-handle="menu" aria-label="Minimize menu manager" title="Minimize"><span></span></button>
     <div class="dialog-head">
       <h2>Menu</h2>
       <div class="dialog-head-actions">
@@ -145,6 +148,7 @@
 
 <div id="staff-modal" hidden>
   <div id="staff-dialog" role="dialog" aria-modal="false" aria-label="Staff and shift schedule">
+    <button type="button" class="sheet-handle" data-sheet-handle="staff" aria-label="Minimize staff panel" title="Minimize"><span></span></button>
     <div class="dialog-head">
       <h2>Staff</h2>
       <div class="dialog-head-actions">
@@ -158,6 +162,7 @@
 
 <div id="reports-modal" hidden>
   <div id="reports-dialog" role="dialog" aria-modal="false" aria-label="End-of-day report">
+    <button type="button" class="sheet-handle" data-sheet-handle="report" aria-label="Minimize report panel" title="Minimize"><span></span></button>
     <div class="dialog-head">
       <h2>End-of-day report</h2>
       <div class="dialog-head-actions">
@@ -180,8 +185,10 @@
   </div>
 </div>
 
+<div id="panel-dock" hidden aria-label="Minimized panels"></div>
+
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=20261218f"></script>
+<script src="app.js?v=20261218g"></script>
 </body>
 </html>

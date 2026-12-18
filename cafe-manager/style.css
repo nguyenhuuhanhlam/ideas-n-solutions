@@ -1494,3 +1494,214 @@ button:focus-visible {
   .report-bill-chevron { grid-area: chev; }
   .report-bill-detail { padding-left: 12px; }
 }
+
+/* ---------- Panel manager: dock + phone/tablet presentation ----------
+   Body classes vp-phone (<=720px or short landscape), vp-tablet
+   (721-1100px), vp-desktop (>1100px) are set from JS. Desktop rules
+   above are unchanged; minimized panels become dock icons below. */
+.sheet-handle { display: none; }
+#panel-dock { display: none; }
+body.vp-phone #panel-dock,
+body.vp-tablet #panel-dock {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dock-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 253, 248, 0.98);
+  border: 1px solid #e4ddcf;
+  color: #5a5344;
+  box-shadow: 0 10px 26px rgba(38, 34, 29, 0.24);
+}
+.dock-btn svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.dock-chip {
+  position: absolute; top: -7px; left: -7px;
+  background: #26221d; color: #fffdf8;
+  font-size: 10px; font-weight: 700; line-height: 1;
+  padding: 3px 6px; border-radius: 999px;
+}
+.dock-dot {
+  position: absolute; right: -3px; bottom: -3px;
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid #fffdf8; background: #9aa0a6;
+}
+.dock-dot.occupied { background: #e07b24; }
+.dock-dot.reserved { background: #e8a51c; }
+.dock-dot.paid { background: #2e9e62; }
+.dock-dot.available { background: #9aa0a6; }
+
+/* ----- Phone: one panel at a time, bottom sheets, dock bottom-right ----- */
+body.vp-phone #toolbar { width: 44px; top: 8px; left: 8px; padding: 2px; gap: 4px; }
+body.vp-phone .rail-btn { width: 40px; height: 40px; border-radius: 11px; }
+body.vp-phone .rail-btn svg { width: 19px; height: 19px; }
+body.vp-phone .brand svg { width: 20px; height: 20px; }
+
+body.vp-phone .sheet-handle {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% + 32px);
+  height: 30px;
+  margin: 0 -16px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: rgba(255, 253, 248, 0.98);
+  cursor: grab;
+  touch-action: none;
+}
+body.vp-phone .sheet-handle span {
+  width: 46px; height: 5px; border-radius: 999px; background: #d8cfb8;
+}
+body.vp-phone #properties {
+  top: auto; left: 0; right: 0; bottom: 0;
+  width: auto;
+  max-height: 78dvh;
+  z-index: 64;
+  border-radius: 22px 22px 0 0;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+body.vp-phone .panel-head { top: 30px; padding-top: 4px; }
+body.vp-phone #menu-modal,
+body.vp-phone #staff-modal,
+body.vp-phone #reports-modal {
+  padding: 0;
+  align-items: flex-end;
+  justify-content: stretch;
+}
+body.vp-phone #menu-modal { z-index: 65; }
+body.vp-phone #staff-modal { z-index: 66; }
+body.vp-phone #reports-modal { z-index: 67; }
+body.vp-phone #menu-dialog,
+body.vp-phone #staff-dialog,
+body.vp-phone #reports-dialog {
+  width: 100vw;
+  max-height: 92dvh;
+  border-radius: 22px 22px 0 0;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+body.vp-phone .dialog-head {
+  position: sticky;
+  top: 30px;
+  z-index: 3;
+  padding: 4px 0 10px;
+  background: rgba(255, 253, 248, 0.98);
+}
+body.vp-phone .dialog-head-actions .icon-btn,
+body.vp-phone #panel-collapse-btn { width: 44px; height: 44px; border-radius: 12px; }
+body.vp-phone .category-tab,
+body.vp-phone .segment-btn { min-height: 40px; }
+body.vp-phone .staff-tab { min-height: 44px; }
+
+body.vp-phone #panel-dock {
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+body.vp-phone #status-line {
+  left: 60px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 128px);
+  font-size: 12px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+body.vp-phone #status-view,
+body.vp-phone #status-hint { display: none; }
+body.vp-phone #status-duty { display: none; }
+body.vp-phone.vp-short #status-duty { display: block; max-width: 140px; }
+body.vp-phone.panel-expanded #status-line,
+body.vp-phone.modal-open #status-line { display: none; }
+body.vp-phone #center-btn,
+body.vp-phone.panel-expanded #center-btn,
+body.vp-phone.panel-collapsed #center-btn {
+  top: 10px; right: 10px; bottom: auto;
+  width: 44px; height: 44px;
+}
+body.vp-phone #toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+body.vp-phone #context-menu { max-width: calc(100vw - 72px); }
+
+/* Phone landscape (short height): detail becomes a right drawer,
+   menu/staff/report become centered modal sheets. */
+body.vp-phone.vp-short .sheet-handle { display: none; }
+body.vp-phone.vp-short #properties {
+  top: 8px; right: 8px; bottom: 8px; left: auto;
+  width: 340px;
+  max-height: none;
+  border-radius: 16px;
+  padding-bottom: 16px;
+}
+body.vp-phone.vp-short .panel-head { top: 0; padding-top: 12px; }
+body.vp-phone.vp-short #menu-modal,
+body.vp-phone.vp-short #staff-modal,
+body.vp-phone.vp-short #reports-modal {
+  padding: 8px;
+  align-items: center;
+  justify-content: center;
+}
+body.vp-phone.vp-short #menu-dialog { width: min(560px, 94vw); }
+body.vp-phone.vp-short #staff-dialog,
+body.vp-phone.vp-short #reports-dialog { width: min(880px, 94vw); }
+body.vp-phone.vp-short #menu-dialog,
+body.vp-phone.vp-short #staff-dialog,
+body.vp-phone.vp-short #reports-dialog {
+  max-height: 94dvh;
+  border-radius: 16px;
+  padding: 0 16px 16px;
+}
+body.vp-phone.vp-short .dialog-head { top: 0; padding-top: 12px; }
+body.vp-phone.vp-short.panel-expanded #panel-dock { right: 356px; }
+body.vp-phone.vp-short #status-line { max-width: calc(100vw - 420px); }
+body.vp-phone.vp-short.panel-collapsed #status-line { max-width: calc(100vw - 128px); }
+
+/* ----- Tablet: detail drawer, centered modal sheets, dock right edge ----- */
+body.vp-tablet #toolbar { width: 40px; padding: 3px; }
+body.vp-tablet .rail-btn { width: 34px; height: 34px; }
+body.vp-tablet #properties { width: 360px; }
+body.vp-tablet #menu-modal,
+body.vp-tablet #staff-modal,
+body.vp-tablet #reports-modal {
+  padding: 16px;
+  align-items: center;
+  justify-content: center;
+}
+body.vp-tablet #menu-dialog { width: min(560px, 94vw); max-height: 88dvh; }
+body.vp-tablet #staff-dialog,
+body.vp-tablet #reports-dialog { width: min(880px, 94vw); max-height: 88dvh; }
+body.vp-tablet .dialog-head-actions .icon-btn,
+body.vp-tablet #panel-collapse-btn { width: 36px; height: 36px; }
+body.vp-tablet #panel-dock {
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+body.vp-tablet .dock-btn { width: 40px; height: 40px; border-radius: 13px; }
+body.vp-tablet.panel-expanded #panel-dock { right: 384px; }
+body.vp-tablet.panel-expanded #status-line { max-width: calc(100vw - 60px - 384px - 70px); }
+body.vp-tablet.panel-expanded #center-btn { right: 384px; }
+body.vp-tablet #status-line { left: 64px; }
+body.vp-tablet #status-hint { display: none; }
+body.vp-tablet #status-line {
+  flex-wrap: nowrap; white-space: nowrap; overflow: hidden;
+}
+body.vp-tablet #status-duty { max-width: 180px; }
+body.vp-phone.vp-short.panel-expanded #center-btn { right: 356px; }
+body.vp-tablet.panel-expanded #status-view { display: none; }
