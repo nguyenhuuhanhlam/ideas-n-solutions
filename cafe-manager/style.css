@@ -549,16 +549,30 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 
 /* ---------- Order panel ---------- */
 .panel-note { color: #5c5546; font-size: 13px; line-height: 1.5; }
-.order-head { display: flex; align-items: center; gap: 10px; }
-.order-head h2 { font-size: 16px; margin: 0; }
+/* Compact order header: [Back] Table · ● Group .... [Status] on one row. */
+.order-head { display: flex; align-items: center; gap: 8px; }
+.order-title {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+}
+.order-head h2 {
+  font-size: 16px; margin: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.order-head .order-group {
+  display: inline-flex; align-items: center; flex-shrink: 0; margin: 0;
+  font-size: 12.5px; font-weight: 600; color: #5c5546; white-space: nowrap;
+}
+.order-head .group-dot { margin-right: 5px; }
 .order-status {
+  flex-shrink: 0;
   font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 9px;
 }
 .order-status.available { background: #e8eaed; color: #5f6368; }
 .order-status.occupied { background: #fdeeda; color: #9a4d12; }
 .order-status.reserved { background: #fbe7bd; color: #7a5505; }
 .order-status.paid { background: #dcefe4; color: #1e6b4a; }
-.order-opened, .order-paid { margin: 4px 0 10px; }
+.order-opened, .order-paid { margin: 3px 0 8px; }
 
 /* Paper receipt slip (open order + paid bill). */
 .receipt {
@@ -695,30 +709,39 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 }
 
 .order-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-.back-btn { margin-bottom: 10px; }
+/* Back sits in the order header row, no extra vertical space. */
+.back-btn { margin: 0; }
 
-/* ---------- Add items ---------- */
-.category-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.category-tab.active { background: #26221d; color: #fff; border-color: #26221d; }
-.menu-item-list { display: flex; flex-direction: column; gap: 8px; }
-.menu-item-row {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  padding: 11px 12px; text-align: left; height: auto;
-  border-radius: 12px;
+/* ---------- Add items (compact: more rows per screen) ---------- */
+/* One scrollable tab strip instead of wrapping to two rows. */
+.category-tabs {
+  display: flex; flex-wrap: nowrap; gap: 5px;
+  margin: 8px 0; padding-bottom: 2px;
+  overflow-x: auto; scrollbar-width: none;
 }
-.menu-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.menu-item-name { font-weight: 600; font-size: 15px; line-height: 1.35; }
-.menu-item-hint { font-size: 12px; color: #8a8170; line-height: 1.35; }
-.menu-item-price { font-size: 14px; color: #2a7f76; font-weight: 700; white-space: nowrap; }
+.category-tabs::-webkit-scrollbar { display: none; }
+.category-tab { flex-shrink: 0; padding: 5px 12px; font-size: 13.5px; }
+.category-tab.active { background: #26221d; color: #fff; border-color: #26221d; }
+.menu-item-list { display: flex; flex-direction: column; gap: 5px; }
+.menu-item-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 46px;
+  padding: 6px 10px; text-align: left; height: auto;
+  border-radius: 10px;
+}
+.menu-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.menu-item-name { font-weight: 600; font-size: 14.5px; line-height: 1.25; }
+.menu-item-hint { font-size: 11.5px; color: #8a8170; line-height: 1.25; }
+.menu-item-price { font-size: 13.5px; color: #2a7f76; font-weight: 700; white-space: nowrap; }
 .menu-item-plus {
-  flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
-  background: #2a7f76; color: #fff; font-size: 20px; line-height: 30px;
+  flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: #2a7f76; color: #fff; font-size: 18px; line-height: 26px;
   text-align: center; font-weight: 600;
 }
 
 /* ---------- Options sheet ---------- */
-.options-title { font-size: 16px; margin: 0 0 6px; }
-.options-label { font-size: 13px; font-weight: 700; color: #5c5546; margin: 14px 0 6px; }
+.options-title { font-size: 15px; margin: 8px 0 2px; }
+.options-label { font-size: 13px; font-weight: 700; color: #5c5546; margin: 10px 0 5px; }
 .options-label.inline { margin: 0; }
 .segmented { display: flex; flex-wrap: wrap; gap: 6px; }
 .segment {
@@ -1122,7 +1145,7 @@ button:focus-visible {
 .order-actions .icon-btn svg, .prop-actions .icon-btn svg { width: 19px; height: 19px; }
 .menu-form-actions { align-items: center; }
 .options-add { width: 46px; height: 40px; border-radius: 12px; margin-top: 16px; }
-.back-btn { margin-bottom: 10px; }
+.back-btn { margin: 0; }
 
 /* Receipt stepper / remove in the same family (paper-friendly). */
 .qty-btn {
@@ -1176,6 +1199,7 @@ button:focus-visible {
   background: #fffdf8;
   color: #5a5344;
 }
+.category-tab { padding: 5px 12px; }
 .category-tab.active, .segment-btn.active {
   background: #e2efec;
   border-color: #bcd8d2;
@@ -1608,6 +1632,10 @@ body.vp-phone .dialog-head-actions .icon-btn,
 body.vp-phone #panel-collapse-btn { width: 44px; height: 44px; border-radius: 12px; }
 body.vp-phone .category-tab,
 body.vp-phone .segment-btn { min-height: 40px; }
+/* Compact order panel keeps comfortable touch targets on phone. */
+body.vp-phone .back-btn { width: 40px; height: 40px; border-radius: 11px; }
+body.vp-phone .category-tabs { margin: 6px 0; }
+body.vp-phone .menu-item-row { min-height: 46px; padding: 6px 10px; }
 body.vp-phone .staff-tab { min-height: 44px; }
 
 body.vp-phone #panel-dock {

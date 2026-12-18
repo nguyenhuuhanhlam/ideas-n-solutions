@@ -2235,8 +2235,32 @@ function renderOrderPanel() {
   const paidRec = paidFor(table.id);
   const reservation = reservationFor(table.id);
   const status = tableStatus(table);
+  // Compact header: [Back] Table name · ● Group .... [Status pill].
+  // Back shares this row in the add-items / options views instead of
+  // taking its own row, so more menu items fit on screen.
   const head = makeEl("div", "order-head");
-  head.appendChild(makeEl("h2", null, table.label));
+  if (orderView === "add") {
+    const back = iconBtn("back-btn", "arrowLeft", "Back to bill");
+    back.addEventListener("click", () => { orderView = "bill"; render(); });
+    head.appendChild(back);
+  } else if (orderView === "options" && pendingItem) {
+    const back = iconBtn("back-btn", "arrowLeft", "Back to menu");
+    back.addEventListener("click", () => {
+      orderView = "add"; pendingItem = null; render();
+    });
+    head.appendChild(back);
+  }
+  const title = makeEl("div", "order-title");
+  title.appendChild(makeEl("h2", null, table.label));
+  if (table.group) {
+    const groupLine = makeEl("span", "order-group");
+    const dot = makeEl("span", "group-dot");
+    dot.style.background = groupColor(table.group);
+    groupLine.appendChild(dot);
+    groupLine.appendChild(document.createTextNode(table.group));
+    title.appendChild(groupLine);
+  }
+  head.appendChild(title);
   const statusText = status === "occupied" ? "Occupied"
     : status === "paid" ? "Paid"
     : status === "reserved" && reservation
@@ -2244,21 +2268,14 @@ function renderOrderPanel() {
       : "Available";
   head.appendChild(makeEl("span", "order-status " + status, statusText));
   orderBodyEl.appendChild(head);
-  if (table.group) {
-    const groupLine = makeEl("p", "panel-note order-group");
-    const dot = makeEl("span", "group-dot");
-    dot.style.background = groupColor(table.group);
-    groupLine.appendChild(dot);
-    groupLine.appendChild(document.createTextNode("Group: " + table.group));
-    orderBodyEl.appendChild(groupLine);
-  }
 
-  if (order) {
+  // Opened/paid note only on the bill view; add/options stay compact.
+  if (order && orderView !== "add" && orderView !== "options") {
     const opened = new Date(order.openedAt);
     orderBodyEl.appendChild(makeEl("p", "panel-note order-opened",
       "Opened " + formatTime(opened) + " · " + elapsedMinutes(order) + " min"));
   }
-  if (status === "paid" && paidRec) {
+  if (status === "paid" && paidRec && orderView !== "add" && orderView !== "options") {
     orderBodyEl.appendChild(makeEl("p", "panel-note order-paid",
       "Paid " + formatTime(new Date(paidRec.paidAt)) +
       " · opened " + formatTime(new Date(paidRec.openedAt))));
@@ -2483,10 +2500,7 @@ function itemNeedsOptions(item) {
 }
 
 function renderAddItems(table) {
-  const back = iconBtn("back-btn", "arrowLeft", "Back to bill");
-  back.addEventListener("click", () => { orderView = "bill"; render(); });
-  orderBodyEl.appendChild(back);
-
+  // Back button lives in the order header (see renderOrderPanel).
   if (!menu.categories.some((c) => c.id === activeCategoryId)) {
     activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
   }
@@ -2564,9 +2578,7 @@ function renderOptionsSheet(table) {
   const item = pendingItem;
   const opts = pendingOptions;
 
-  const back = iconBtn("back-btn", "arrowLeft", "Back to menu");
-  back.addEventListener("click", () => { orderView = "add"; pendingItem = null; render(); });
-  orderBodyEl.appendChild(back);
+  // Back button lives in the order header (see renderOrderPanel).
   orderBodyEl.appendChild(makeEl("h3", "options-title clamp-2", item.name));
 
   if (item.sizes) {

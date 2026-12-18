@@ -157,7 +157,12 @@ managers):
   Occupied tables cannot be reserved. Status line counts
   `N tables · M occupied · R reserved` (plus `· P paid` when any table
   is paid).
-- "Add items": category tabs + single-column item rows. Items with sizes/modifiers open
+- "Add items": compact panel — the Back button sits in the header row
+  with the table name, group and status pill (same in the options
+  sheet), category tabs form one horizontally scrollable strip, and
+  item rows are tight (~46px, still ≥44px touch height on phone)
+  so more drinks fit per screen. Single-column item rows.
+  Items with sizes/modifiers open
   an options sheet (size S/M/L, sugar level, ice level, toppings with
   extra prices, note, quantity, live line total); plain items are added
   with one tap. Identical lines merge by quantity. Line prices are
