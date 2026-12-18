@@ -618,8 +618,7 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #444;
 }
 .receipt-col-qty { text-align: center; }
-.receipt-col-amount { text-align: right; padding-right: 20px; }
-.receipt-paid .receipt-col-amount { padding-right: 0; }
+.receipt-col-amount { text-align: right; }
 
 .order-lines { display: flex; flex-direction: column; }
 .receipt-line {
@@ -634,13 +633,12 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 .receipt-qty { text-align: center; }
 .receipt-qty-plain { font-weight: 700; font-size: 14px; line-height: 28px; }
 .order-line-unit { font-size: 11px; color: #777; margin-top: 3px; white-space: nowrap; }
-.receipt-amount { text-align: right; padding-right: 20px; }
-.receipt-paid .receipt-amount { padding-right: 0; }
+.receipt-amount { text-align: right; }
 .order-line-total {
   font-weight: 700; font-size: 13px; line-height: 28px; white-space: nowrap;
 }
 .line-remove {
-  position: absolute; top: 5px; right: -4px;
+  position: absolute; bottom: 1px; right: -4px;
   width: 24px; height: 24px; padding: 0;
   font-size: 12px; line-height: 1;
   color: #a39a86; border-color: transparent; background: transparent;
@@ -705,8 +703,6 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   }
   .receipt .qty-btn { width: 26px; height: 26px; }
   .receipt .qty-value { min-width: 16px; }
-  .receipt-amount, .receipt-col-amount { padding-right: 17px; }
-  .receipt-paid .receipt-amount, .receipt-paid .receipt-col-amount { padding-right: 0; }
   .receipt-shop { font-size: 15px; }
   .receipt-stamp { top: 48px; font-size: 17px; }
 }
