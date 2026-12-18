@@ -94,7 +94,7 @@ const SEED_TABLES = [
 const LOCK_SVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z"/></svg>';
 const ICON_SVG = {
-  users: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1M18.5 14.9c1.6.8 2.5 2.5 2.5 5.1"/></svg>',
+  receipt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/></svg>',
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
   cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.8 2.8 0 0 1 0 5.6H17M7.5 3.5c0 1.4 1.2 1.6 1.2 3M12 3.5c0 1.4 1.2 1.6 1.2 3"/></svg>',
@@ -158,7 +158,6 @@ const xInput = document.getElementById("prop-x");
 const yInput = document.getElementById("prop-y");
 const wInput = document.getElementById("prop-w");
 const hInput = document.getElementById("prop-h");
-const seatsInput = document.getElementById("prop-seats");
 const groupInput = document.getElementById("prop-group");
 const groupSuggestions = document.getElementById("group-suggestions");
 const groupColorInput = document.getElementById("prop-group-color");
@@ -607,7 +606,7 @@ function tableSummary(t) {
   if (status === "reserved" && reservation) {
     detail = "Reserved " + formatTime(new Date(reservation.at)) +
       (reservation.guestName ? " · " + reservation.guestName : "") +
-      " · " + reservation.guests + " guests · " + reservationTimingText(reservation);
+      " · " + reservationTimingText(reservation);
   } else if (status === "occupied" && order) {
     detail = formatVND(orderTotal(order)) + " · " + elapsedMinutes(order) +
       " min · " + orderItemCount(order) + " items";
@@ -615,13 +614,15 @@ function tableSummary(t) {
     detail = formatVND(paidRec.total) + " · paid " +
       formatTime(new Date(paidRec.paidAt));
   }
-  return t.label + " · " + t.seats + " seats · " +
+  return t.label + " · " +
     (t.group ? t.group + " · " : "") +
     status.charAt(0).toUpperCase() + status.slice(1) + " · " + detail;
 }
 
 /* Option B "Info card": left strip + border both carry the status color,
-   name + seats header, status pill, info line — all inside the rectangle.
+   name + order-count header, status pill, info line — inside the rectangle.
+   Order count = total item quantity of the open order / paid bill; shown
+   only for Occupied/Paid (never a "0"), and dropped at tiny density.
    Rebuilt in place by minuteTick (canvas only, never steals panel focus). */
 function fillTableCard(el, t) {
   const status = tableStatus(t);
@@ -665,13 +666,15 @@ function fillTableCard(el, t) {
   label.textContent = density === "compact" || density === "tiny"
     ? abbreviatedLabel(t.label) : t.label;
   head.appendChild(label);
-  if (density === "full") {
-    const seats = document.createElement("span");
-    seats.className = "table-seats";
-    seats.title = t.seats + " seats";
-    seats.innerHTML = ICON_SVG.users;
-    seats.appendChild(document.createTextNode(String(t.seats)));
-    head.appendChild(seats);
+  const itemCount = status === "occupied" && order ? orderItemCount(order)
+    : status === "paid" && paidRec ? orderItemCount(paidRec) : 0;
+  if (itemCount > 0 && density !== "tiny") {
+    const count = document.createElement("span");
+    count.className = "table-order-count";
+    count.title = itemCount + (itemCount === 1 ? " item" : " items") + " ordered";
+    count.innerHTML = ICON_SVG.receipt;
+    count.appendChild(document.createTextNode(String(itemCount)));
+    head.appendChild(count);
   }
   if (density === "tiny") {
     const dot = document.createElement("span");
@@ -703,10 +706,9 @@ function fillTableCard(el, t) {
       info.textContent = "Ready";
     } else if (status === "reserved" && reservation) {
       if (density === "full") {
-        const parts = [];
-        if (reservation.guestName) parts.push(reservation.guestName);
-        parts.push(reservation.guests + (reservation.guests === 1 ? " guest" : " guests"));
-        info.appendChild(document.createTextNode(parts.join(" · ") + " · "));
+        if (reservation.guestName) {
+          info.appendChild(document.createTextNode(reservation.guestName + " · "));
+        }
         const timing = document.createElement("span");
         timing.className = "table-timing" +
           (reservationDiffMinutes(reservation) < 0 ? " warn" : "");
@@ -722,9 +724,6 @@ function fillTableCard(el, t) {
         elapsed.className = "table-elapsed" + (long ? " warn" : "");
         elapsed.textContent = elapsedMinutes(order) + " min";
         info.appendChild(elapsed);
-        const count = orderItemCount(order);
-        info.appendChild(document.createTextNode(
-          " · " + count + (count === 1 ? " item" : " items")));
       } else {
         info.textContent = formatVND(orderTotal(order));
       }
@@ -850,10 +849,6 @@ function renderProperties() {
   yInput.value = t.y;
   wInput.value = t.w;
   hInput.value = t.h;
-  if (document.activeElement !== seatsInput || seatsInput.dataset.tableId !== t.id) {
-    seatsInput.value = t.seats;
-  }
-  seatsInput.dataset.tableId = t.id;
   if (document.activeElement !== groupInput || groupInput.dataset.tableId !== t.id) {
     groupInput.value = t.group;
   }
@@ -1202,7 +1197,6 @@ canvasWrap.addEventListener("contextmenu", (e) => {
   meta.className = "ctx-meta";
   meta.textContent =
     hit.w + "×" + hit.h + " px at (" + hit.x + ", " + hit.y + ") · " +
-    hit.seats + " seats · " +
     (hit.locked ? "Position locked" : "Position unlocked");
   const btn = document.createElement("button");
   btn.type = "button";
@@ -1363,14 +1357,6 @@ groupColorInput.addEventListener("input", () => {
   render();
 });
 
-seatsInput.addEventListener("change", () => {
-  const t = selected();
-  if (!t) return;
-  t.seats = clampSeats(seatsInput.value);
-  save();
-  render();
-});
-
 lockBtn.addEventListener("click", () => toggleLock(selected()));
 document.getElementById("duplicate-btn").addEventListener("click", duplicateSelected);
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
@@ -1525,8 +1511,6 @@ function renderOrderPanel() {
       : "Available";
   head.appendChild(makeEl("span", "order-status " + status, statusText));
   orderBodyEl.appendChild(head);
-  orderBodyEl.appendChild(makeEl("p", "panel-note order-seats",
-    table.seats + (table.seats === 1 ? " seat" : " seats")));
   if (table.group) {
     const groupLine = makeEl("p", "panel-note order-group");
     const dot = makeEl("span", "group-dot");
@@ -1801,7 +1785,7 @@ function renderReserveForm(table) {
   guestsInput.min = "1";
   guestsInput.max = "99";
   guestsInput.step = "1";
-  guestsInput.value = existing ? existing.guests : table.seats;
+  guestsInput.value = existing ? existing.guests : (table.seats || 2);
   field("Guests", guestsInput);
 
   const actions = makeEl("div", "order-actions");
@@ -1824,7 +1808,7 @@ function renderReserveForm(table) {
       at: at.toISOString(),
       guestName,
       guests: Number.isFinite(guestsRaw) && guestsRaw > 0
-        ? Math.max(1, Math.min(99, guestsRaw)) : table.seats,
+        ? Math.max(1, Math.min(99, guestsRaw)) : (table.seats || 2),
     };
     saveReservations();
     orderView = "bill";

@@ -183,7 +183,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   white-space: nowrap;
   min-width: 0;
 }
-.table-seats {
+.table-order-count {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -192,7 +192,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: #6f675a;
   flex: none;
 }
-.table-seats svg, .status-pill svg, .table-fact svg {
+.table-order-count svg, .status-pill svg, .table-fact svg {
   width: 13px; height: 13px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 2.2;
   stroke-linecap: round; stroke-linejoin: round;
@@ -301,7 +301,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 0 5px;
 }
 
-/* Lock badge: bottom-right corner, clear of the seats count (top-right). */
+/* Lock badge: bottom-right corner, clear of the order count (top-right). */
 .lock-badge {
   position: absolute;
   bottom: -9px;
@@ -432,7 +432,6 @@ input:disabled { background: #efe9da; color: #8a8170; }
 }
 .prop-grid input { width: 100%; }
 .prop-note { font-size: 12px; color: #8a8170; margin: 6px 0 12px; }
-#prop-seats { width: 84px; }
 #prop-group { flex: 1; min-width: 120px; }
 .order-group { margin: 2px 0 0; font-weight: 600; }
 #prop-group-color {
@@ -547,7 +546,6 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   margin-bottom: 12px;
 }
 .reserve-field input { width: 100%; }
-.order-seats { margin: 4px 0 0; }
 
 /* ---------- Order panel ---------- */
 .panel-note { color: #5c5546; font-size: 13px; line-height: 1.5; }

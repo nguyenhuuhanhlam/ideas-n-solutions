@@ -40,8 +40,8 @@ Two modes, toggled in the toolbar (last mode is remembered):
 - Right-click a table to lock/unlock its position (also in the properties
   panel, or key L). Locked tables cannot move or resize but can be
   renamed.
-- Properties panel: name, X/Y/Width/Height in px (step 8, min 32), seats (1–20,
-  default 4), group (free text for future zoning, e.g. "Indoor" /
+- Properties panel: name, X/Y/Width/Height in px (step 8, min 32),
+  group (free text for future zoning, e.g. "Indoor" /
   "Terrace", with suggestions from groups already in use),
   status summary, duplicate, delete. Each group also has a color
   ("Group color" picker, enabled once the table has a group; one color
@@ -55,11 +55,13 @@ Two modes, toggled in the toolbar (last mode is remembered):
 - Tables are "info cards": the left strip and the border both carry the
   status color — gray = Available (empty), orange = Occupied (guests
   present, not yet paid), green = Paid (payment completed), amber
-  dashed = Reserved — and the inside shows name + seats,
-  a status pill and an info line (`Ready`, `Linh · 4 guests · in 45 min`,
-  `94.000 ₫ · 32 min · 3 items`, `94.000 ₫ · paid 21:32`). Small tables adapt by rendered size:
-  medium drops the seats count, compact shows name + status icon + key
-  fact, tiny shows an abbreviated name + status dot. A reservation
+  dashed = Reserved — and the inside shows the name, an order count
+  (receipt icon + total item quantity, Occupied/Paid only — no count on
+  Available/Reserved), a status pill and an info line (`Ready`,
+  `Linh · in 45 min`, `94.000 ₫ · 32 min`, `94.000 ₫ · paid 21:32`).
+  Small tables adapt by rendered size: medium keeps the order count,
+  compact shows abbreviated name + order count + status icon + key fact,
+  tiny shows an abbreviated name + status dot (count dropped). A reservation
   starting within 15 minutes (or late) gets a solid amber border and a
   glow ring; an order open over 60 minutes shows its elapsed time in red.
   The lock badge sits at the bottom-right corner.
@@ -68,7 +70,7 @@ Two modes, toggled in the toolbar (last mode is remembered):
 
 - Click/tap a table to open its order panel; tables cannot be moved or
   resized. Pan and Center still work.
-- Order panel: table status (Available/Reserved/Occupied/Paid), seats,
+- Order panel: table status (Available/Reserved/Occupied/Paid),
   opened time and elapsed minutes, line items with options, quantity +/−,
   remove line, total in VND, "Add items", "Close bill", "Cancel order".
   Removing the last line clears the order. "Close bill" completes
@@ -80,8 +82,8 @@ Two modes, toggled in the toolbar (last mode is remembered):
   so a paid table with a future reservation shows Paid until cleared;
   reserving is only offered from Available.
 - Reservations: an Available table can be reserved ("Reserve table":
-  date & time defaulting to the next hour, guest name, guests defaulting
-  to the seat count; one active reservation per table). A Reserved table
+  date & time defaulting to the next hour, guest name, guests;
+  one active reservation per table). A Reserved table
   shows the reservation details with "Check in" (clears the reservation
   and opens ordering), "Edit reservation" and "Cancel reservation".
   Occupied tables cannot be reserved. Status line counts
@@ -112,7 +114,7 @@ kitchen display.
 Browser `localStorage`:
 
 - `cafe-manager-v2` — tables (id, label, x, y, w, h in px on the 8px
-  grid, locked, seats, group; a legacy `color` field may remain in old
+  grid, locked, group; legacy `seats` / `color` fields may remain in old
   data and is ignored); seeds an 8-table demo floor
   (Indoor/Terrace/Bar groups) on first run. Demo reset: the previous
   `cafe-manager-v1` cell-based layout is ignored, and open orders /
