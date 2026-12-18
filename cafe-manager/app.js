@@ -11,6 +11,14 @@ const PANEL_KEY = "cafe-manager-panel-v1";
 const RESERVATIONS_KEY = "cafe-manager-reservations-v1";
 const PAID_KEY = "cafe-manager-paid-v1";
 const GROUP_COLORS_KEY = "cafe-manager-group-colors-v1";
+const STAFF_KEY = "cafe-manager-staff-v1";
+const SHIFTS_KEY = "cafe-manager-shifts-v1";
+const SCHEDULE_KEY = "cafe-manager-schedule-v1";
+const CURRENT_STAFF_KEY = "cafe-manager-current-staff-v1";
+const STAFF_ROLES = ["Barista", "Cashier", "Server", "Manager"];
+const ROLE_COLORS = {
+  Barista: "#2a7f76", Cashier: "#3d5a99", Server: "#b7791f", Manager: "#7d4a6b",
+};
 const DEFAULT_GROUP_COLOR = "#8a7f63";
 /* Preset colors for the demo groups, chosen to stay clear of the status
    colors (gray/orange/green/amber): teal, plum, blue. */
@@ -114,6 +122,10 @@ let orders = loadOrders();
 let reservations = loadReservations();
 let paid = loadPaid();
 let groupColors = loadGroupColors();
+let staff = loadStaff();
+let shifts = loadShifts();
+let schedule = loadSchedule();
+let currentStaffId = loadCurrentStaff();
 if (freshSeed) {
   // New demo floor (v2): old orders/reservations point at table ids that
   // no longer exist — clear them once. Menu/mode/panel prefs are kept.
@@ -139,6 +151,11 @@ let viewY = 0;
 let spaceDown = false;
 let panelCollapsed = loadPanelCollapsed();
 let menuMinimized = false;
+let staffMinimized = false;
+let staffTab = "schedule"; // schedule | staff | shifts
+let scheduleWeekStart = mondayOf(new Date());
+let selectedCell = null; // { dateKey, shiftId }
+let editingStaffId = null;
 let idCounter = 0;
 
 /* ---------------- DOM ---------------- */
@@ -177,6 +194,12 @@ const panelCollapseBtn = document.getElementById("panel-collapse-btn");
 const panelTab = document.getElementById("panel-tab");
 const menuDialog = document.getElementById("menu-dialog");
 const menuMinimizeBtn = document.getElementById("menu-minimize-btn");
+const staffModal = document.getElementById("staff-modal");
+const staffDialog = document.getElementById("staff-dialog");
+const staffManagerBody = document.getElementById("staff-manager-body");
+const staffMinimizeBtn = document.getElementById("staff-minimize-btn");
+const statusDuty = document.getElementById("status-duty");
+const currentStaffSelect = document.getElementById("current-staff-select");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -877,6 +900,7 @@ function renderStatus() {
   statusCount.textContent = tables.length + " tables · " + occupied +
     " occupied · " + reserved + " reserved" +
     (paidCount ? " · " + paidCount + " paid" : "");
+  renderDutyStatus();
   statusView.textContent = "View (" + Math.round(-viewX) + ", " +
     Math.round(-viewY) + ") px";
   statusHint.textContent = mode === "service"
@@ -1240,6 +1264,17 @@ function setMode(next) {
 }
 
 document.getElementById("menu-btn").addEventListener("click", openMenuManager);
+document.getElementById("staff-btn").addEventListener("click", openStaffManager);
+document.getElementById("staff-close-btn").addEventListener("click", closeStaffManager);
+staffModal.addEventListener("pointerdown", (e) => {
+  if (e.target === staffModal) closeStaffManager();
+});
+staffMinimizeBtn.addEventListener("click", () => setStaffMinimized(!staffMinimized));
+currentStaffSelect.addEventListener("change", () => {
+  currentStaffId = currentStaffSelect.value || null;
+  saveCurrentStaff();
+  renderStatus();
+});
 document.getElementById("menu-close-btn").addEventListener("click", closeMenuManager);
 menuModal.addEventListener("pointerdown", (e) => {
   if (e.target === menuModal) closeMenuManager();
@@ -1469,6 +1504,10 @@ function addOrderLine(tableId, line) {
     saveReservations();
   }
   const order = ensureOrder(tableId);
+  if (order.items.length === 0 && !order.openedBy) {
+    const op = currentOperator();
+    if (op) order.openedBy = op;
+  }
   const existing = order.items.find((l) => lineKey(l) === lineKey(line));
   if (existing) existing.qty += line.qty;
   else order.items.push(line);
@@ -1509,6 +1548,10 @@ function renderReceipt(table, rec, isPaid) {
     table.label + (table.group ? " · " + table.group : "")));
   head.appendChild(makeEl("div", "receipt-meta",
     formatDateTime(new Date(rec.openedAt))));
+  if (rec.openedBy && rec.openedBy.name) {
+    head.appendChild(makeEl("div", "receipt-meta receipt-served-by",
+      "Served by " + rec.openedBy.name));
+  }
   slip.appendChild(head);
 
   const cols = makeEl("div", "receipt-cols");
@@ -1593,6 +1636,10 @@ function renderReceipt(table, rec, isPaid) {
   if (isPaid) {
     foot.appendChild(makeEl("div", "receipt-paid-at",
       "Paid " + formatDateTime(new Date(rec.paidAt))));
+    if (rec.closedBy && rec.closedBy.name) {
+      foot.appendChild(makeEl("div", "receipt-closed-by",
+        "Closed by " + rec.closedBy.name));
+    }
   }
   foot.appendChild(makeEl("div", "receipt-barcode"));
   slip.appendChild(foot);
@@ -1750,6 +1797,8 @@ function renderOrderPanel() {
           paidAt: new Date().toISOString(),
           items: order.items,
           total: orderTotal(order),
+          openedBy: order.openedBy || null,
+          closedBy: currentOperator(),
         };
         delete orders[table.id];
         savePaid();
@@ -2295,6 +2344,857 @@ function renderMenuManager() {
   menuManagerBody.appendChild(form);
 }
 
+/* ---------------- Staff, shifts & weekly schedule ---------------- */
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function seedStaff() {
+  return [
+    { id: "s-an", name: "An", role: "Manager", phone: "0901 234 501", active: true },
+    { id: "s-binh", name: "Bình", role: "Barista", phone: "0901 234 502", active: true },
+    { id: "s-chi", name: "Chi", role: "Cashier", phone: "0901 234 503", active: true },
+    { id: "s-dung", name: "Dũng", role: "Server", phone: "0901 234 504", active: true },
+    { id: "s-ha", name: "Hà", role: "Barista", phone: "0901 234 505", active: true },
+    { id: "s-linh", name: "Linh", role: "Server", phone: "0901 234 506", active: true },
+  ];
+}
+
+function loadStaff() {
+  try {
+    const raw = localStorage.getItem(STAFF_KEY);
+    if (raw == null) {
+      const seeded = seedStaff();
+      try { localStorage.setItem(STAFF_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((s) => s && s.id && s.name).map((s) => ({
+        id: String(s.id),
+        name: String(s.name),
+        role: STAFF_ROLES.includes(s.role) ? s.role : "Server",
+        phone: s.phone ? String(s.phone) : "",
+        active: s.active !== false,
+      }));
+    }
+  } catch (e) { /* fall through */ }
+  return [];
+}
+
+function saveStaff() {
+  try { localStorage.setItem(STAFF_KEY, JSON.stringify(staff)); } catch (e) { /* ignore */ }
+}
+
+function seedShifts() {
+  return [
+    { id: "shift-morning", name: "Morning", start: "06:00", end: "14:00" },
+    { id: "shift-afternoon", name: "Afternoon", start: "14:00", end: "22:00" },
+  ];
+}
+
+function isTimeText(v) {
+  return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}
+
+function loadShifts() {
+  try {
+    const raw = localStorage.getItem(SHIFTS_KEY);
+    if (raw == null) {
+      const seeded = seedShifts();
+      try { localStorage.setItem(SHIFTS_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const clean = parsed.filter((s) => s && s.id && s.name &&
+        isTimeText(s.start) && isTimeText(s.end)).map((s) => ({
+        id: String(s.id), name: String(s.name), start: s.start, end: s.end,
+      }));
+      if (clean.length) return clean;
+    }
+  } catch (e) { /* fall through */ }
+  return seedShifts();
+}
+
+function saveShifts() {
+  try { localStorage.setItem(SHIFTS_KEY, JSON.stringify(shifts)); } catch (e) { /* ignore */ }
+}
+
+/* Local-date helpers (schedule keys are local YYYY-MM-DD, weeks Mon–Sun). */
+function dateKey(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+}
+
+function parseDateKey(key) {
+  const [y, m, d] = String(key).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function addDays(date, n) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() + n);
+  return d;
+}
+
+function mondayOf(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const offset = (d.getDay() + 6) % 7; // Mon = 0
+  d.setDate(d.getDate() - offset);
+  return d;
+}
+
+/* Demo rota for the current week: two people per shift, rotating so
+   everyone gets days off and nobody works both shifts on one day. */
+function seedSchedule() {
+  const out = {};
+  const active = staff.filter((s) => s.active);
+  if (!active.length || !shifts.length) return out;
+  const monday = mondayOf(new Date());
+  const perShift = active.length >= shifts.length * 2 ? 2 : 1;
+  for (let d = 0; d < 7; d++) {
+    const key = dateKey(addDays(monday, d));
+    out[key] = {};
+    const assignedToday = new Set();
+    shifts.forEach((shift, si) => {
+      const ids = [];
+      for (let k = 0; k < perShift; k++) {
+        const person = active[(d + si * perShift + k) % active.length];
+        if (person && !assignedToday.has(person.id)) {
+          ids.push(person.id);
+          assignedToday.add(person.id);
+        }
+      }
+      out[key][shift.id] = ids;
+    });
+  }
+  return out;
+}
+
+function loadSchedule() {
+  try {
+    const raw = localStorage.getItem(SCHEDULE_KEY);
+    if (raw == null) {
+      const seeded = seedSchedule();
+      try { localStorage.setItem(SCHEDULE_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const clean = {};
+      for (const [key, day] of Object.entries(parsed)) {
+        if (!day || typeof day !== "object" || Array.isArray(day)) continue;
+        clean[key] = {};
+        for (const [shiftId, ids] of Object.entries(day)) {
+          if (Array.isArray(ids)) {
+            clean[key][shiftId] = ids.filter((id) => typeof id === "string");
+          }
+        }
+      }
+      return clean;
+    }
+  } catch (e) { /* fall through */ }
+  return {};
+}
+
+function saveSchedule() {
+  try { localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule)); } catch (e) { /* ignore */ }
+}
+
+function loadCurrentStaff() {
+  try {
+    const raw = localStorage.getItem(CURRENT_STAFF_KEY);
+    if (raw) {
+      const person = staff.find((s) => s.id === raw);
+      if (person && person.active) return raw;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function saveCurrentStaff() {
+  try {
+    if (currentStaffId) localStorage.setItem(CURRENT_STAFF_KEY, currentStaffId);
+    else localStorage.removeItem(CURRENT_STAFF_KEY);
+  } catch (e) { /* ignore */ }
+}
+
+function staffById(id) {
+  return staff.find((s) => s.id === id) || null;
+}
+
+function shiftById(id) {
+  return shifts.find((s) => s.id === id) || null;
+}
+
+/* Snapshot {id, name} for bill attribution; null when nobody selected. */
+function currentOperator() {
+  const person = currentStaffId ? staffById(currentStaffId) : null;
+  return person && person.active ? { id: person.id, name: person.name } : null;
+}
+
+function timeToMinutes(text) {
+  const [h, m] = String(text).split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/* Overnight shifts (end <= start) run past midnight. */
+function shiftDurationMinutes(shift) {
+  let mins = timeToMinutes(shift.end) - timeToMinutes(shift.start);
+  if (mins <= 0) mins += 24 * 60;
+  return mins;
+}
+
+function assignmentsFor(key, shiftId) {
+  const day = schedule[key];
+  return day && Array.isArray(day[shiftId]) ? day[shiftId] : [];
+}
+
+/* Shifts covering `now`, with the schedule date their assignment sits on
+   (an overnight shift in its early-morning part belongs to yesterday). */
+function onDutyNow(now) {
+  const at = now || new Date();
+  const mins = at.getHours() * 60 + at.getMinutes();
+  const result = [];
+  for (const shift of shifts) {
+    const start = timeToMinutes(shift.start);
+    const end = timeToMinutes(shift.end);
+    let assignDate = null;
+    if (end > start) {
+      if (mins >= start && mins < end) assignDate = dateKey(at);
+    } else if (mins >= start) {
+      assignDate = dateKey(at);
+    } else if (mins < end) {
+      assignDate = dateKey(addDays(at, -1));
+    }
+    if (assignDate) {
+      const members = assignmentsFor(assignDate, shift.id)
+        .map(staffById).filter(Boolean);
+      result.push({ shift, dateKey: assignDate, members });
+    }
+  }
+  return result;
+}
+
+function weeklyHours(weekStart) {
+  const hours = {};
+  for (const person of staff) hours[person.id] = 0;
+  for (let d = 0; d < 7; d++) {
+    const key = dateKey(addDays(weekStart, d));
+    for (const shift of shifts) {
+      for (const id of assignmentsFor(key, shift.id)) {
+        if (id in hours) hours[id] += shiftDurationMinutes(shift) / 60;
+      }
+    }
+  }
+  return hours;
+}
+
+function formatHours(h) {
+  return String(Math.round(h * 100) / 100) + "h";
+}
+
+/* Status pill: who is on duty now + current-operator select. The select
+   options are rebuilt only when their signature changes, so the minute
+   tick never disrupts an open dropdown. */
+function renderDutyStatus() {
+  if (currentStaffId) {
+    const person = staffById(currentStaffId);
+    if (!person || !person.active) {
+      currentStaffId = null;
+      saveCurrentStaff();
+    }
+  }
+  const duty = onDutyNow();
+  if (!duty.length) {
+    statusDuty.textContent = "No shift now";
+  } else {
+    statusDuty.textContent = duty.map((d) => {
+      const names = d.members.map((m) => m.name);
+      const shown = names.length > 3
+        ? names.slice(0, 3).join(", ") + " +" + (names.length - 3)
+        : names.join(", ");
+      return d.shift.name + ": " + (shown || "no staff");
+    }).join(" · ");
+  }
+
+  const onDutyIds = [];
+  for (const d of duty) {
+    for (const m of d.members) {
+      if (m.active && !onDutyIds.includes(m.id)) onDutyIds.push(m.id);
+    }
+  }
+  const activeIds = staff.filter((s) => s.active).map((s) => s.id);
+  const sig = onDutyIds.join(",") + "|" + activeIds.join(",") + "|" +
+    staff.map((s) => s.id + ":" + s.name).join(",");
+  if (currentStaffSelect.dataset.sig !== sig) {
+    currentStaffSelect.dataset.sig = sig;
+    currentStaffSelect.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "—";
+    currentStaffSelect.appendChild(none);
+    const addGroup = (label, ids) => {
+      if (!ids.length) return;
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (const id of ids) {
+        const person = staffById(id);
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = person.name + " (" + person.role + ")";
+        group.appendChild(opt);
+      }
+      currentStaffSelect.appendChild(group);
+    };
+    addGroup("On duty", onDutyIds);
+    addGroup("Other staff", activeIds.filter((id) => !onDutyIds.includes(id)));
+  }
+  const wanted = currentStaffId || "";
+  if (currentStaffSelect.value !== wanted) currentStaffSelect.value = wanted;
+}
+
+/* ---------------- Staff panel ---------------- */
+function openStaffManager() {
+  staffModal.hidden = false;
+  setStaffMinimized(false);
+  renderStaffManager();
+}
+
+function closeStaffManager() {
+  staffModal.hidden = true;
+  setStaffMinimized(false);
+  render();
+}
+
+function setStaffMinimized(next) {
+  staffMinimized = next;
+  staffDialog.classList.toggle("minimized", staffMinimized);
+  staffMinimizeBtn.textContent = staffMinimized ? "+" : "−";
+  staffMinimizeBtn.setAttribute("aria-label",
+    staffMinimized ? "Expand staff panel" : "Minimize staff panel");
+  staffMinimizeBtn.title = staffMinimized ? "Expand" : "Minimize";
+}
+
+function roleDot(role) {
+  const dot = makeEl("span", "role-dot");
+  dot.style.background = ROLE_COLORS[role] || "#8a7f63";
+  return dot;
+}
+
+function staffChip(person) {
+  const chip = makeEl("span", "staff-chip" + (person.active ? "" : " inactive"));
+  chip.style.background = tintColor(ROLE_COLORS[person.role] || "#8a7f63", 0.82);
+  chip.appendChild(roleDot(person.role));
+  chip.appendChild(document.createTextNode(person.name));
+  return chip;
+}
+
+function weekLabel(weekStart) {
+  const end = addDays(weekStart, 6);
+  const sameMonth = weekStart.getMonth() === end.getMonth() &&
+    weekStart.getFullYear() === end.getFullYear();
+  if (sameMonth) {
+    return weekStart.getDate() + "–" + end.getDate() + " " +
+      MONTH_NAMES[end.getMonth()] + " " + end.getFullYear();
+  }
+  const startText = weekStart.getDate() + " " + MONTH_NAMES[weekStart.getMonth()] +
+    (weekStart.getFullYear() !== end.getFullYear() ? " " + weekStart.getFullYear() : "");
+  return startText + " – " + end.getDate() + " " +
+    MONTH_NAMES[end.getMonth()] + " " + end.getFullYear();
+}
+
+function renderStaffManager() {
+  staffManagerBody.innerHTML = "";
+  const tabs = makeEl("div", "staff-tabs");
+  for (const [key, label] of [["schedule", "Schedule"], ["staff", "Staff"], ["shifts", "Shifts"]]) {
+    const btn = makeEl("button", "staff-tab" + (staffTab === key ? " active" : ""), label);
+    btn.type = "button";
+    btn.dataset.staffTab = key;
+    btn.setAttribute("aria-pressed", String(staffTab === key));
+    btn.addEventListener("click", () => { staffTab = key; renderStaffManager(); });
+    tabs.appendChild(btn);
+  }
+  staffManagerBody.appendChild(tabs);
+  if (staffTab === "staff") renderStaffTab();
+  else if (staffTab === "shifts") renderShiftsTab();
+  else renderScheduleTab();
+}
+
+function weekHasAssignments(weekStart) {
+  for (let d = 0; d < 7; d++) {
+    const day = schedule[dateKey(addDays(weekStart, d))];
+    if (day && Object.values(day).some((ids) => ids && ids.length)) return true;
+  }
+  return false;
+}
+
+function renderScheduleTab() {
+  const todayKey = dateKey(new Date());
+
+  const nav = makeEl("div", "schedule-nav");
+  const prevBtn = makeEl("button", "small-btn", "‹ Prev");
+  prevBtn.type = "button";
+  prevBtn.id = "schedule-prev-btn";
+  prevBtn.addEventListener("click", () => {
+    scheduleWeekStart = addDays(scheduleWeekStart, -7);
+    selectedCell = null;
+    renderStaffManager();
+  });
+  nav.appendChild(prevBtn);
+  nav.appendChild(makeEl("span", "schedule-week-label", weekLabel(scheduleWeekStart)));
+  const nextBtn = makeEl("button", "small-btn", "Next ›");
+  nextBtn.type = "button";
+  nextBtn.id = "schedule-next-btn";
+  nextBtn.addEventListener("click", () => {
+    scheduleWeekStart = addDays(scheduleWeekStart, 7);
+    selectedCell = null;
+    renderStaffManager();
+  });
+  nav.appendChild(nextBtn);
+  const todayBtn = makeEl("button", "small-btn", "Today");
+  todayBtn.type = "button";
+  todayBtn.id = "schedule-today-btn";
+  todayBtn.addEventListener("click", () => {
+    scheduleWeekStart = mondayOf(new Date());
+    selectedCell = null;
+    renderStaffManager();
+  });
+  nav.appendChild(todayBtn);
+
+  const actions = makeEl("span", "schedule-actions");
+  const copyBtn = makeEl("button", "small-btn", "Copy previous week");
+  copyBtn.type = "button";
+  copyBtn.id = "schedule-copy-btn";
+  copyBtn.addEventListener("click", () => {
+    const prevStart = addDays(scheduleWeekStart, -7);
+    if (!weekHasAssignments(prevStart)) {
+      window.alert("Previous week has no assignments to copy.");
+      return;
+    }
+    if (weekHasAssignments(scheduleWeekStart) &&
+        !window.confirm("Replace this week's schedule with a copy of the previous week?")) {
+      return;
+    }
+    for (let d = 0; d < 7; d++) {
+      const from = schedule[dateKey(addDays(prevStart, d))] || {};
+      const copy = {};
+      for (const [shiftId, ids] of Object.entries(from)) copy[shiftId] = ids.slice();
+      schedule[dateKey(addDays(scheduleWeekStart, d))] = copy;
+    }
+    saveSchedule();
+    renderStaffManager();
+    renderStatus();
+  });
+  actions.appendChild(copyBtn);
+  const clearBtn = makeEl("button", "danger-btn small-btn", "Clear week");
+  clearBtn.type = "button";
+  clearBtn.id = "schedule-clear-btn";
+  clearBtn.addEventListener("click", () => {
+    if (!weekHasAssignments(scheduleWeekStart)) return;
+    if (!window.confirm("Clear all assignments for " + weekLabel(scheduleWeekStart) + "?")) return;
+    for (let d = 0; d < 7; d++) delete schedule[dateKey(addDays(scheduleWeekStart, d))];
+    saveSchedule();
+    renderStaffManager();
+    renderStatus();
+  });
+  actions.appendChild(clearBtn);
+  nav.appendChild(actions);
+  staffManagerBody.appendChild(nav);
+
+  const scroll = makeEl("div", "schedule-scroll");
+  const grid = makeEl("table", "schedule-grid");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  headRow.appendChild(makeEl("th", "schedule-corner", "Shift"));
+  for (let d = 0; d < 7; d++) {
+    const date = addDays(scheduleWeekStart, d);
+    const th = makeEl("th", dateKey(date) === todayKey ? "today" : null,
+      DAY_NAMES[d] + " " + date.getDate());
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  grid.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  for (const shift of shifts) {
+    const row = document.createElement("tr");
+    const th = makeEl("th", "schedule-shift-head");
+    th.appendChild(makeEl("div", "schedule-shift-name", shift.name));
+    th.appendChild(makeEl("div", "schedule-shift-time",
+      shift.start + "–" + shift.end));
+    row.appendChild(th);
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(scheduleWeekStart, d);
+      const key = dateKey(date);
+      const td = document.createElement("td");
+      if (key === todayKey) td.className = "today";
+      const cell = makeEl("button", "schedule-cell" +
+        (selectedCell && selectedCell.dateKey === key &&
+         selectedCell.shiftId === shift.id ? " selected" : ""));
+      cell.type = "button";
+      cell.dataset.date = key;
+      cell.dataset.shift = shift.id;
+      cell.setAttribute("aria-label",
+        DAY_NAMES[d] + " " + date.getDate() + " " + shift.name);
+      const members = assignmentsFor(key, shift.id).map(staffById).filter(Boolean);
+      if (!members.length) {
+        cell.appendChild(makeEl("span", "cell-empty", "+"));
+      } else {
+        for (const person of members) cell.appendChild(staffChip(person));
+      }
+      cell.addEventListener("click", () => {
+        selectedCell = { dateKey: key, shiftId: shift.id };
+        renderStaffManager();
+      });
+      td.appendChild(cell);
+      row.appendChild(td);
+    }
+    tbody.appendChild(row);
+  }
+  grid.appendChild(tbody);
+  scroll.appendChild(grid);
+  staffManagerBody.appendChild(scroll);
+
+  const hours = weeklyHours(scheduleWeekStart);
+  const summary = makeEl("div", "schedule-summary");
+  summary.appendChild(makeEl("span", "schedule-summary-label", "Weekly hours:"));
+  for (const person of staff) {
+    if (!person.active && !hours[person.id]) continue;
+    const item = makeEl("span", "summary-item");
+    item.appendChild(roleDot(person.role));
+    item.appendChild(document.createTextNode(
+      person.name + " · " + formatHours(hours[person.id] || 0)));
+    summary.appendChild(item);
+  }
+  staffManagerBody.appendChild(summary);
+
+  if (selectedCell && shiftById(selectedCell.shiftId)) {
+    staffManagerBody.appendChild(renderCellEditor(selectedCell));
+  } else {
+    staffManagerBody.appendChild(makeEl("p", "panel-note",
+      "Click a cell to assign staff to that shift."));
+  }
+}
+
+function renderCellEditor(cell) {
+  const shift = shiftById(cell.shiftId);
+  const date = parseDateKey(cell.dateKey);
+  const dayName = DAY_NAMES[(date.getDay() + 6) % 7];
+  const editor = makeEl("div", "cell-editor");
+  editor.appendChild(makeEl("div", "cell-editor-title",
+    dayName + " " + date.getDate() + " " + MONTH_NAMES[date.getMonth()] +
+    " · " + shift.name + " " + shift.start + "–" + shift.end));
+
+  const assigned = assignmentsFor(cell.dateKey, cell.shiftId);
+  // Active staff are assignable; inactive staff already on the cell stay
+  // listed (checked) so they can be removed, but cannot be re-added.
+  const listed = staff.filter((s) => s.active || assigned.includes(s.id));
+  if (!listed.length) {
+    editor.appendChild(makeEl("p", "panel-note", "No active staff. Add staff in the Staff tab."));
+  }
+  const list = makeEl("div", "cell-editor-list");
+  for (const person of listed) {
+    const label = makeEl("label", "cell-editor-item" + (person.active ? "" : " inactive"));
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "cell-assign-box";
+    box.dataset.staffId = person.id;
+    box.checked = assigned.includes(person.id);
+    box.addEventListener("change", () => {
+      if (!schedule[cell.dateKey]) schedule[cell.dateKey] = {};
+      const ids = assignmentsFor(cell.dateKey, cell.shiftId).slice();
+      const at = ids.indexOf(person.id);
+      if (box.checked && at === -1) ids.push(person.id);
+      if (!box.checked && at !== -1) ids.splice(at, 1);
+      schedule[cell.dateKey][cell.shiftId] = ids;
+      saveSchedule();
+      renderStaffManager();
+      renderStatus();
+      const again = staffManagerBody.querySelector(
+        '.cell-assign-box[data-staff-id="' + person.id + '"]');
+      if (again) again.focus();
+    });
+    label.appendChild(box);
+    label.appendChild(roleDot(person.role));
+    label.appendChild(makeEl("span", null,
+      person.name + " · " + person.role + (person.active ? "" : " (inactive)")));
+    list.appendChild(label);
+  }
+  editor.appendChild(list);
+  return editor;
+}
+
+function renderStaffTab() {
+  if (!staff.length) {
+    staffManagerBody.appendChild(makeEl("p", "panel-note", "No staff yet."));
+  }
+  for (const person of staff) {
+    const row = makeEl("div", "staff-row" + (person.active ? "" : " inactive"));
+    row.dataset.staffId = person.id;
+    row.appendChild(roleDot(person.role));
+    const info = makeEl("div", "staff-info");
+    info.appendChild(makeEl("span", "staff-name", person.name));
+    info.appendChild(makeEl("span", "staff-meta",
+      person.role + (person.phone ? " · " + person.phone : "") +
+      (person.active ? "" : " · Inactive")));
+    row.appendChild(info);
+
+    const activeWrap = makeEl("label", "menu-check staff-active-wrap");
+    const activeBox = document.createElement("input");
+    activeBox.type = "checkbox";
+    activeBox.className = "staff-active-toggle";
+    activeBox.dataset.staffId = person.id;
+    activeBox.checked = person.active;
+    activeBox.setAttribute("aria-label", "Active: " + person.name);
+    activeBox.addEventListener("change", () => {
+      person.active = activeBox.checked;
+      if (!person.active && currentStaffId === person.id) {
+        currentStaffId = null;
+        saveCurrentStaff();
+      }
+      saveStaff();
+      renderStaffManager();
+      renderStatus();
+    });
+    activeWrap.appendChild(activeBox);
+    activeWrap.appendChild(makeEl("span", null, "Active"));
+    row.appendChild(activeWrap);
+
+    const edit = makeEl("button", "small-btn", "Edit");
+    edit.type = "button";
+    edit.dataset.editStaff = person.id;
+    edit.addEventListener("click", () => { editingStaffId = person.id; renderStaffManager(); });
+    row.appendChild(edit);
+
+    const del = makeEl("button", "danger-btn small-btn", "Delete");
+    del.type = "button";
+    del.dataset.deleteStaff = person.id;
+    del.addEventListener("click", () => {
+      if (!window.confirm("Delete staff member “" + person.name +
+          "”? Their shift assignments will be removed.")) return;
+      staff = staff.filter((s) => s.id !== person.id);
+      for (const day of Object.values(schedule)) {
+        for (const shiftId of Object.keys(day)) {
+          day[shiftId] = day[shiftId].filter((id) => id !== person.id);
+        }
+      }
+      if (currentStaffId === person.id) {
+        currentStaffId = null;
+        saveCurrentStaff();
+      }
+      if (editingStaffId === person.id) editingStaffId = null;
+      saveStaff();
+      saveSchedule();
+      renderStaffManager();
+      renderStatus();
+    });
+    row.appendChild(del);
+    staffManagerBody.appendChild(row);
+  }
+
+  const editing = editingStaffId ? staffById(editingStaffId) : null;
+  const form = makeEl("div", "menu-form staff-form");
+  form.appendChild(makeEl("h3", null, editing ? "Edit staff" : "Add staff"));
+  function field(labelText, input) {
+    const wrap = makeEl("label", "menu-field");
+    wrap.appendChild(makeEl("span", null, labelText));
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+    return input;
+  }
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.id = "staff-name";
+  nameInput.value = editing ? editing.name : "";
+  field("Name", nameInput);
+
+  const roleSelect = document.createElement("select");
+  roleSelect.id = "staff-role";
+  for (const role of STAFF_ROLES) {
+    const opt = document.createElement("option");
+    opt.value = role;
+    opt.textContent = role;
+    if (editing && editing.role === role) opt.selected = true;
+    roleSelect.appendChild(opt);
+  }
+  field("Role", roleSelect);
+
+  const phoneInput = document.createElement("input");
+  phoneInput.type = "tel";
+  phoneInput.id = "staff-phone";
+  phoneInput.value = editing ? editing.phone : "";
+  field("Phone", phoneInput);
+
+  const activeWrap = makeEl("label", "menu-check");
+  const activeInput = document.createElement("input");
+  activeInput.type = "checkbox";
+  activeInput.id = "staff-active";
+  activeInput.checked = editing ? editing.active : true;
+  activeWrap.appendChild(activeInput);
+  activeWrap.appendChild(makeEl("span", null, "Active"));
+  form.appendChild(activeWrap);
+
+  const formActions = makeEl("div", "menu-form-actions");
+  const saveBtn = makeEl("button", "primary-btn", editing ? "Save staff" : "Add staff");
+  saveBtn.type = "button";
+  saveBtn.id = "staff-save-btn";
+  saveBtn.addEventListener("click", () => {
+    const name = nameInput.value.trim();
+    if (!name) { window.alert("Staff name is required."); return; }
+    const data = {
+      name, role: roleSelect.value,
+      phone: phoneInput.value.trim(), active: activeInput.checked,
+    };
+    if (editing) {
+      Object.assign(editing, data);
+      if (!editing.active && currentStaffId === editing.id) {
+        currentStaffId = null;
+        saveCurrentStaff();
+      }
+    } else {
+      staff.push({ id: "s-" + Date.now().toString(36) + "-" + (++idCounter), ...data });
+    }
+    editingStaffId = null;
+    saveStaff();
+    renderStaffManager();
+    renderStatus();
+  });
+  formActions.appendChild(saveBtn);
+  if (editing) {
+    const cancel = makeEl("button", null, "Cancel edit");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { editingStaffId = null; renderStaffManager(); });
+    formActions.appendChild(cancel);
+  }
+  form.appendChild(formActions);
+  staffManagerBody.appendChild(form);
+}
+
+function renderShiftsTab() {
+  staffManagerBody.appendChild(makeEl("p", "panel-note",
+    "Shift times edit inline. A shift whose end is not after its start runs overnight past midnight."));
+  for (const shift of shifts) {
+    const row = makeEl("div", "shift-row");
+    row.dataset.shiftId = shift.id;
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "shift-name-input";
+    nameInput.id = "shift-name-" + shift.id;
+    nameInput.value = shift.name;
+    nameInput.setAttribute("aria-label", "Shift name");
+    row.appendChild(nameInput);
+
+    const startInput = document.createElement("input");
+    startInput.type = "time";
+    startInput.className = "shift-start-input";
+    startInput.id = "shift-start-" + shift.id;
+    startInput.value = shift.start;
+    startInput.setAttribute("aria-label", "Shift start");
+    row.appendChild(startInput);
+    row.appendChild(makeEl("span", "shift-dash", "–"));
+    const endInput = document.createElement("input");
+    endInput.type = "time";
+    endInput.className = "shift-end-input";
+    endInput.id = "shift-end-" + shift.id;
+    endInput.value = shift.end;
+    endInput.setAttribute("aria-label", "Shift end");
+    row.appendChild(endInput);
+
+    row.appendChild(makeEl("span", "shift-duration",
+      formatHours(shiftDurationMinutes(shift) / 60)));
+
+    const applyEdit = (focusId) => {
+      const name = nameInput.value.trim();
+      if (!name || !isTimeText(startInput.value) || !isTimeText(endInput.value)) {
+        window.alert("Enter a shift name and valid start/end times.");
+        renderStaffManager();
+        return;
+      }
+      shift.name = name;
+      shift.start = startInput.value;
+      shift.end = endInput.value;
+      saveShifts();
+      renderStaffManager();
+      renderStatus();
+      const again = document.getElementById(focusId);
+      if (again) again.focus();
+    };
+    nameInput.addEventListener("change", () => applyEdit(nameInput.id));
+    startInput.addEventListener("change", () => applyEdit(startInput.id));
+    endInput.addEventListener("change", () => applyEdit(endInput.id));
+
+    const del = makeEl("button", "danger-btn small-btn", "Delete");
+    del.type = "button";
+    del.dataset.deleteShift = shift.id;
+    del.disabled = shifts.length <= 1;
+    del.title = shifts.length <= 1 ? "At least one shift is required" : "Delete shift";
+    del.addEventListener("click", () => {
+      if (shifts.length <= 1) return;
+      if (!window.confirm("Delete shift “" + shift.name +
+          "”? Its schedule assignments will be removed.")) return;
+      shifts = shifts.filter((s) => s.id !== shift.id);
+      for (const day of Object.values(schedule)) delete day[shift.id];
+      if (selectedCell && selectedCell.shiftId === shift.id) selectedCell = null;
+      saveShifts();
+      saveSchedule();
+      renderStaffManager();
+      renderStatus();
+    });
+    row.appendChild(del);
+    staffManagerBody.appendChild(row);
+  }
+
+  const form = makeEl("div", "menu-form shift-form");
+  form.appendChild(makeEl("h3", null, "Add shift"));
+  function field(labelText, input) {
+    const wrap = makeEl("label", "menu-field");
+    wrap.appendChild(makeEl("span", null, labelText));
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+    return input;
+  }
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.id = "new-shift-name";
+  nameInput.placeholder = "e.g. Evening";
+  field("Name", nameInput);
+  const startInput = document.createElement("input");
+  startInput.type = "time";
+  startInput.id = "new-shift-start";
+  startInput.value = "22:00";
+  field("Start", startInput);
+  const endInput = document.createElement("input");
+  endInput.type = "time";
+  endInput.id = "new-shift-end";
+  endInput.value = "06:00";
+  field("End", endInput);
+
+  const addBtn = makeEl("button", "primary-btn", "Add shift");
+  addBtn.type = "button";
+  addBtn.id = "add-shift-btn";
+  addBtn.addEventListener("click", () => {
+    const name = nameInput.value.trim();
+    if (!name || !isTimeText(startInput.value) || !isTimeText(endInput.value)) {
+      window.alert("Enter a shift name and valid start/end times.");
+      return;
+    }
+    shifts.push({
+      id: "shift-" + Date.now().toString(36) + "-" + (++idCounter),
+      name, start: startInput.value, end: endInput.value,
+    });
+    saveShifts();
+    renderStaffManager();
+    renderStatus();
+  });
+  const formActions = makeEl("div", "menu-form-actions");
+  formActions.appendChild(addBtn);
+  form.appendChild(formActions);
+  staffManagerBody.appendChild(form);
+}
+
 /* ---------------- Init ---------------- */
 setTool(tool);
 render();
@@ -2342,4 +3242,16 @@ window.CafeManager = {
   getReservations: () => JSON.parse(JSON.stringify(reservations)),
   getPaid: () => JSON.parse(JSON.stringify(paid)),
   getTableStatus: (id) => tableStatus(tableById(id)),
+  getStaff: () => JSON.parse(JSON.stringify(staff)),
+  getShifts: () => JSON.parse(JSON.stringify(shifts)),
+  getSchedule: () => JSON.parse(JSON.stringify(schedule)),
+  getCurrentStaffId: () => currentStaffId,
+  openStaffManager,
+  onDutyNow: () => onDutyNow().map((d) => ({
+    shiftId: d.shift.id, shiftName: d.shift.name,
+    staffIds: d.members.map((m) => m.id),
+  })),
+  shiftDurationMinutes,
+  weeklyHours: (weekStartKey) => weeklyHours(
+    weekStartKey ? parseDateKey(weekStartKey) : scheduleWeekStart),
 };

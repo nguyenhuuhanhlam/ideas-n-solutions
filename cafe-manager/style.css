@@ -873,3 +873,152 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   }
   body.panel-collapsed #center-btn { bottom: 158px; }
 }
+
+/* ---------- Staff / shift schedule ---------- */
+#status-duty {
+  font-weight: 600; color: #2a7f76;
+  max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#operator-wrap {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: #5c5546;
+}
+#current-staff-select {
+  font: inherit; font-size: 13px; font-weight: 600; color: #26221d;
+  padding: 2px 6px; border: 1px solid #cfc6ae; border-radius: 999px;
+  background: #fff; max-width: 170px;
+}
+
+#staff-modal {
+  position: fixed; inset: 0; z-index: 61;
+  pointer-events: none;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12px;
+}
+#staff-dialog {
+  pointer-events: auto;
+  background: rgba(255, 253, 248, 0.99); border: 1px solid #e3dccb;
+  border-radius: 16px; width: min(880px, calc(100vw - 64px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 18px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+}
+#staff-dialog.minimized { width: min(320px, calc(100vw - 24px)); }
+#staff-dialog.minimized #staff-manager-body { display: none; }
+
+.staff-tabs {
+  display: flex; gap: 0; margin: 12px 0 14px;
+  border: 1px solid #cfc6ae; border-radius: 10px; overflow: hidden;
+  width: fit-content;
+}
+.staff-tab {
+  border: 0; border-radius: 0; background: #fff; padding: 7px 18px;
+  font-weight: 600; color: #5c5546; cursor: pointer;
+}
+.staff-tab + .staff-tab { border-left: 1px solid #e3dccb; }
+.staff-tab.active { background: #2a7f76; color: #fff; }
+
+.schedule-nav {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.schedule-week-label { font-weight: 700; font-size: 15px; min-width: 150px; text-align: center; }
+.schedule-actions { margin-left: auto; display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+.schedule-scroll { overflow-x: auto; }
+.schedule-grid {
+  border-collapse: separate; border-spacing: 0; width: 100%; min-width: 660px;
+  font-size: 13px;
+}
+.schedule-grid th, .schedule-grid td {
+  border-right: 1px solid #eee5d2; border-bottom: 1px solid #eee5d2;
+  padding: 6px; vertical-align: top;
+}
+.schedule-grid thead th {
+  background: #f6f1e3; font-size: 12.5px; color: #5c5546;
+  border-top: 1px solid #eee5d2; text-align: center;
+}
+.schedule-grid thead th:first-child { border-left: 1px solid #eee5d2; border-radius: 10px 0 0 0; }
+.schedule-grid thead th:last-child { border-radius: 0 10px 0 0; }
+.schedule-grid th.today, .schedule-grid td.today { background: #eef6f3; }
+.schedule-grid thead th.today { color: #1e6b4a; box-shadow: inset 0 -2px 0 #2a7f76; }
+.schedule-shift-head {
+  background: #fbf8f1; text-align: left; width: 104px;
+  border-left: 1px solid #eee5d2;
+}
+.schedule-shift-name { font-weight: 700; font-size: 13.5px; }
+.schedule-shift-time { font-size: 12px; color: #5c5546; font-variant-numeric: tabular-nums; }
+.schedule-cell {
+  display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start;
+  width: 100%; min-height: 52px; padding: 4px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: transparent; cursor: pointer; text-align: left;
+}
+.schedule-cell:hover { border-color: #cfc6ae; background: rgba(255, 255, 255, 0.65); }
+.schedule-cell.selected { border-color: #2a7f76; box-shadow: 0 0 0 1px #2a7f76 inset; background: #fff; }
+.cell-empty { color: #b9b09a; font-size: 16px; line-height: 1; padding: 2px 4px; }
+.staff-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px 2px 6px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; color: #26221d; white-space: nowrap;
+}
+.staff-chip.inactive { opacity: 0.55; text-decoration: line-through; }
+.role-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  flex: none; border: 1px solid rgba(38, 34, 29, 0.2);
+}
+
+.schedule-summary {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+  margin-top: 10px; font-size: 13px; color: #45403a;
+}
+.schedule-summary-label { font-weight: 700; }
+.summary-item { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+
+.cell-editor {
+  margin-top: 12px; border: 1px solid #e3dccb; border-radius: 12px;
+  background: #fff; padding: 12px 14px;
+}
+.cell-editor-title { font-weight: 700; margin-bottom: 8px; }
+.cell-editor-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px;
+}
+.cell-editor-item {
+  display: flex; align-items: center; gap: 7px; cursor: pointer;
+  border: 1px solid #eee5d2; border-radius: 8px; padding: 7px 10px; font-size: 14px;
+}
+.cell-editor-item.inactive { opacity: 0.65; }
+.cell-editor-item input { width: 17px; height: 17px; accent-color: #2a7f76; }
+
+.staff-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid #eee5d2;
+}
+.staff-row.inactive { opacity: 0.6; }
+.staff-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.staff-name { font-weight: 600; font-size: 15px; }
+.staff-meta { font-size: 12.5px; color: #5c5546; }
+.staff-active-wrap { font-size: 13px; }
+
+.shift-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 0; border-bottom: 1px solid #eee5d2;
+}
+.shift-row input {
+  font: inherit; font-size: 14px; color: #26221d;
+  padding: 6px 8px; border: 1px solid #cfc6ae; border-radius: 8px; background: #fff;
+}
+.shift-name-input { width: 150px; font-weight: 600; }
+.shift-start-input, .shift-end-input { font-variant-numeric: tabular-nums; }
+.shift-duration { font-weight: 700; color: #2a7f76; min-width: 44px; }
+.shift-row .danger-btn { margin-left: auto; }
+.shift-row .danger-btn:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 720px) {
+  #staff-modal { padding: 8px; }
+  #staff-dialog { width: calc(100vw - 16px); padding: 12px; }
+  #status-duty { max-width: 150px; }
+  #current-staff-select { max-width: 120px; }
+  .schedule-week-label { min-width: 0; }
+  .schedule-actions { margin-left: 0; }
+}

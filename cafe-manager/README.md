@@ -12,7 +12,7 @@ The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge, 36px wide, icon-only buttons with
 tooltips (mode toggle,
-tools, Add table, Menu, Clear all; same 36px on phones, where
+tools, Add table, Menu, Staff, Clear all; same 36px on phones, where
 the detail bottom sheet sits right of the rail). The right detail
 panel is wide (420px on desktop, a bottom sheet on phones) and can be
 collapsed to a slim tab on the right edge (bottom bar on phones) showing
@@ -110,8 +110,38 @@ edit / delete items (name, category, base price, optional S/M/L prices,
 Sugar/Ice/Toppings modifier groups), add categories. A category that
 still has items cannot be deleted.
 
+### Staff & weekly shift schedule
+
+The "Staff" button (both modes) opens a floating panel with three tabs:
+
+- **Schedule** — weekly rota grid (rows = shifts, columns Mon–Sun,
+  today highlighted, week prev/next/Today navigation). Cells show staff
+  chips with a role-colored dot (Barista teal, Cashier blue, Server
+  amber, Manager plum); clicking a cell opens an editor strip with a
+  checkbox per active staff member, saved immediately. "Copy previous
+  week" duplicates last week's assignments (asks before replacing a
+  non-empty week); "Clear week" empties the shown week. A summary row
+  under the grid shows each person's scheduled hours for the week.
+- **Staff** — add / edit / delete staff (name, role
+  Barista/Cashier/Server/Manager, phone, active flag). Deleting a
+  person removes their schedule assignments; inactive staff cannot be
+  newly assigned (existing assignments show muted and can be removed).
+- **Shifts** — shift definitions edited inline (name, start, end;
+  Morning 06:00–14:00 and Afternoon 14:00–22:00 seeded), add/delete
+  shifts (at least one kept; deleting removes its assignments). A shift
+  whose end is not after its start runs overnight past midnight, and
+  its early-morning part belongs to the previous day's assignment.
+
+The status line shows who is on duty right now (current shift +
+assigned names, or "No shift now", refreshed every minute) and an
+**Operator** select (on-duty staff first, then other active staff).
+The chosen operator is snapshotted onto bills: "Served by …" on the
+receipt slip when the first item is added, "Closed by …" on the paid
+slip. Seeded demo: 6 staff and a rotating rota for the current week
+(two per shift, days off, nobody double-shifted).
+
 Not yet: payment methods (cash/card split), split/merge/move table,
-kitchen display.
+kitchen display, attendance/payroll.
 
 ## Data storage
 
@@ -133,10 +163,20 @@ Browser `localStorage`:
 - `cafe-manager-menu-v1` — menu categories and items; seeds the sample
   drink menu on first run.
 - `cafe-manager-orders-v1` — open (unpaid) orders keyed by table id
-  (openedAt, line items with snapshot prices).
+  (openedAt, line items with snapshot prices, openedBy operator
+  snapshot when set).
 - `cafe-manager-paid-v1` — paid bills keyed by table id (openedAt,
-  paidAt, line items, total), kept until the table is cleared or a new
+  paidAt, line items, total, openedBy/closedBy operator snapshots),
+  kept until the table is cleared or a new
   order starts.
+- `cafe-manager-staff-v1` — staff (id, name, role, phone, active);
+  seeds 6 demo staff on first run.
+- `cafe-manager-shifts-v1` — shift definitions (id, name, start/end
+  "HH:MM", overnight when end <= start); seeds Morning/Afternoon.
+- `cafe-manager-schedule-v1` — weekly rota keyed by local date
+  "YYYY-MM-DD", then shift id, then staff id list; seeds a rotating
+  rota for the current week.
+- `cafe-manager-current-staff-v1` — current operator staff id.
 - `cafe-manager-mode-v1` — last used mode (`layout` / `service`).
 - `cafe-manager-panel-v1` — detail panel collapsed state.
 

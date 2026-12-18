@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261218b">
+<link rel="stylesheet" href="style.css?v=20261218c">
 </head>
 <body>
 <div id="app">
@@ -39,6 +39,9 @@
     </button>
     <button type="button" id="menu-btn" aria-label="Menu" class="rail-btn" title="Open menu manager">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h13v17H6z"/><path d="M9.5 8h6M9.5 12h6M9.5 16h4"/></svg>
+    </button>
+    <button type="button" id="staff-btn" aria-label="Staff" class="rail-btn" title="Open staff &amp; shift schedule">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 15.2c2.3.2 3.9 1.6 4.4 4"/></svg>
     </button>
     <div class="rail-divider layout-only" aria-hidden="true"></div>
     <button type="button" id="clear-btn" aria-label="Clear all" class="danger-btn rail-btn layout-only" title="Delete all tables">
@@ -111,6 +114,10 @@
 
   <footer id="status-line">
     <span id="status-count">0 tables · 0 locked</span>
+    <span id="status-duty"></span>
+    <label id="operator-wrap">Operator
+      <select id="current-staff-select" aria-label="Current operator"></select>
+    </label>
     <span id="status-view">View (0, 0) px</span>
     <span id="status-hint"></span>
   </footer>
@@ -129,6 +136,19 @@
   </div>
 </div>
 
-<script src="app.js?v=20261218b"></script>
+<div id="staff-modal" hidden>
+  <div id="staff-dialog" role="dialog" aria-modal="false" aria-label="Staff and shift schedule">
+    <div class="dialog-head">
+      <h2>Staff</h2>
+      <div class="dialog-head-actions">
+        <button type="button" id="staff-minimize-btn" aria-label="Minimize staff panel" title="Minimize">−</button>
+        <button type="button" id="staff-close-btn" aria-label="Close staff panel">✕</button>
+      </div>
+    </div>
+    <div id="staff-manager-body"></div>
+  </div>
+</div>
+
+<script src="app.js?v=20261218c"></script>
 </body>
 </html>
