@@ -71,11 +71,15 @@ Two modes, toggled in the toolbar (last mode is remembered):
 - Click/tap a table to open its order panel; tables cannot be moved or
   resized. Pan and Center still work.
 - Order panel: table status (Available/Reserved/Occupied/Paid),
-  opened time and elapsed minutes, line items with options, quantity +/−,
-  remove line, total in VND, "Add items", "Close bill", "Cancel order".
-  Removing the last line clears the order. "Close bill" completes
-  payment: the table turns green (Paid) and keeps a read-only receipt
-  (lines, total, paid time) until "Clear table" (back to gray Available)
+  opened time and elapsed minutes, "Add items", "Close bill",
+  "Cancel order". When the table has items, the order renders as a
+  paper receipt slip (monospace, dashed rules, ITEM/QTY/AMOUNT columns,
+  serrated bottom edge, barcode footer; quantity +/− and remove-line
+  controls live on the slip, action buttons below it). Removing the
+  last line clears the order. "Close bill" completes
+  payment: the table turns green (Paid) and keeps the same slip
+  read-only with a green PAID stamp and paid time until "Clear table"
+  (back to gray Available)
   or "New order" (clears the paid bill and starts fresh — new items never
   merge into a paid bill). "Cancel order" discards an unpaid order back
   to Available. Status priority: Occupied > Paid > Reserved > Available,

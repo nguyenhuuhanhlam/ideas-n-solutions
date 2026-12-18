@@ -1491,6 +1491,114 @@ function lineOptionsSummary(line) {
   return parts.join(" · ");
 }
 
+function formatDateTime(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(date.getDate()) + "/" + pad(date.getMonth() + 1) + "/" +
+    date.getFullYear() + " " + formatTime(date);
+}
+
+/* Paper-receipt slip for an open order / paid bill (presentation only;
+   qty +/− and remove keep their original handlers). */
+function renderReceipt(table, rec, isPaid) {
+  const slip = makeEl("div", "receipt" + (isPaid ? " receipt-paid" : ""));
+  if (isPaid) slip.appendChild(makeEl("div", "receipt-stamp", "PAID"));
+
+  const head = makeEl("div", "receipt-head");
+  head.appendChild(makeEl("div", "receipt-shop", "CAFE MANAGER"));
+  head.appendChild(makeEl("div", "receipt-meta",
+    table.label + (table.group ? " · " + table.group : "")));
+  head.appendChild(makeEl("div", "receipt-meta",
+    formatDateTime(new Date(rec.openedAt))));
+  slip.appendChild(head);
+
+  const cols = makeEl("div", "receipt-cols");
+  cols.appendChild(makeEl("span", null, "ITEM"));
+  cols.appendChild(makeEl("span", "receipt-col-qty", "QTY"));
+  cols.appendChild(makeEl("span", "receipt-col-amount", "AMOUNT"));
+  slip.appendChild(cols);
+
+  const list = makeEl("div", "order-lines receipt-lines" + (isPaid ? " paid-lines" : ""));
+  for (const line of rec.items) {
+    const row = makeEl("div", "order-line receipt-line");
+    if (!isPaid) row.dataset.lineId = line.lineId;
+    const info = makeEl("div", "order-line-info");
+    info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
+    const summary = lineOptionsSummary(line);
+    if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
+    row.appendChild(info);
+
+    const qtyCell = makeEl("div", "receipt-qty");
+    if (isPaid) {
+      qtyCell.appendChild(makeEl("div", "receipt-qty-plain", String(line.qty)));
+    } else {
+      const qtyBox = makeEl("div", "qty-box");
+      const minus = makeEl("button", "qty-btn qty-minus", "−");
+      minus.type = "button";
+      minus.setAttribute("aria-label", "Decrease quantity");
+      minus.addEventListener("click", () => {
+        line.qty -= 1;
+        if (line.qty <= 0) rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
+        pruneOrder(table.id);
+        render();
+      });
+      const qty = makeEl("span", "qty-value", String(line.qty));
+      const plus = makeEl("button", "qty-btn qty-plus", "+");
+      plus.type = "button";
+      plus.setAttribute("aria-label", "Increase quantity");
+      plus.addEventListener("click", () => { line.qty += 1; saveOrders(); render(); });
+      qtyBox.appendChild(minus);
+      qtyBox.appendChild(qty);
+      qtyBox.appendChild(plus);
+      qtyCell.appendChild(qtyBox);
+    }
+    qtyCell.appendChild(makeEl("div", "order-line-unit",
+      "× " + formatVND(line.unitPrice)));
+    row.appendChild(qtyCell);
+
+    const amountCell = makeEl("div", "receipt-amount");
+    amountCell.appendChild(makeEl("div", "order-line-total",
+      formatVND(line.unitPrice * line.qty)));
+    row.appendChild(amountCell);
+
+    if (!isPaid) {
+      const remove = makeEl("button", "line-remove", "✕");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove line");
+      remove.addEventListener("click", () => {
+        rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
+        pruneOrder(table.id);
+        render();
+      });
+      row.appendChild(remove);
+    }
+    list.appendChild(row);
+  }
+  slip.appendChild(list);
+
+  const itemsRow = makeEl("div", "receipt-items-row");
+  itemsRow.appendChild(makeEl("span", null, "Items:"));
+  itemsRow.appendChild(makeEl("span", null, String(orderItemCount(rec))));
+  slip.appendChild(itemsRow);
+
+  const totalRow = makeEl("div", "order-total-row receipt-total-row");
+  totalRow.appendChild(makeEl("span", null, "TOTAL"));
+  const totalEl = makeEl("span", null,
+    formatVND(isPaid ? rec.total : orderTotal(rec)));
+  totalEl.id = isPaid ? "paid-total" : "order-total";
+  totalRow.appendChild(totalEl);
+  slip.appendChild(totalRow);
+
+  const foot = makeEl("div", "receipt-foot");
+  foot.appendChild(makeEl("div", "receipt-thanks", "Thank you!"));
+  if (isPaid) {
+    foot.appendChild(makeEl("div", "receipt-paid-at",
+      "Paid " + formatDateTime(new Date(rec.paidAt))));
+  }
+  foot.appendChild(makeEl("div", "receipt-barcode"));
+  slip.appendChild(foot);
+  return slip;
+}
+
 function renderOrderPanel() {
   const table = tableById(serviceTableId);
   orderEmptyEl.hidden = Boolean(table);
@@ -1583,29 +1691,7 @@ function renderOrderPanel() {
 
   // Paid table: read-only receipt + Clear table / New order.
   if (status === "paid" && paidRec) {
-    const list = makeEl("div", "order-lines paid-lines");
-    for (const line of paidRec.items) {
-      const row = makeEl("div", "order-line");
-      const info = makeEl("div", "order-line-info");
-      info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
-      const summary = lineOptionsSummary(line);
-      if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
-      info.appendChild(makeEl("div", "order-line-unit",
-        line.qty + " × " + formatVND(line.unitPrice)));
-      row.appendChild(info);
-      const controls = makeEl("div", "order-line-controls");
-      controls.appendChild(makeEl("div", "order-line-total",
-        formatVND(line.unitPrice * line.qty)));
-      row.appendChild(controls);
-      list.appendChild(row);
-    }
-    orderBodyEl.appendChild(list);
-    const totalRow = makeEl("div", "order-total-row");
-    totalRow.appendChild(makeEl("span", null, "Total paid"));
-    const totalEl = makeEl("span", null, formatVND(paidRec.total));
-    totalEl.id = "paid-total";
-    totalRow.appendChild(totalEl);
-    orderBodyEl.appendChild(totalRow);
+    orderBodyEl.appendChild(renderReceipt(table, paidRec, true));
 
     const actions = makeEl("div", "order-actions");
     const newOrderBtn = makeEl("button", "primary-btn", "New order");
@@ -1636,59 +1722,7 @@ function renderOrderPanel() {
   if (!order || order.items.length === 0) {
     orderBodyEl.appendChild(makeEl("p", "panel-note", "No items yet."));
   } else {
-    const list = makeEl("div", "order-lines");
-    for (const line of order.items) {
-      const row = makeEl("div", "order-line");
-      row.dataset.lineId = line.lineId;
-      const info = makeEl("div", "order-line-info");
-      info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
-      const summary = lineOptionsSummary(line);
-      if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
-      info.appendChild(makeEl("div", "order-line-unit", formatVND(line.unitPrice) + " each"));
-      row.appendChild(info);
-
-      const qtyBox = makeEl("div", "qty-box");
-      const minus = makeEl("button", "qty-btn qty-minus", "−");
-      minus.type = "button";
-      minus.setAttribute("aria-label", "Decrease quantity");
-      minus.addEventListener("click", () => {
-        line.qty -= 1;
-        if (line.qty <= 0) order.items = order.items.filter((l) => l.lineId !== line.lineId);
-        pruneOrder(table.id);
-        render();
-      });
-      const qty = makeEl("span", "qty-value", String(line.qty));
-      const plus = makeEl("button", "qty-btn qty-plus", "+");
-      plus.type = "button";
-      plus.setAttribute("aria-label", "Increase quantity");
-      plus.addEventListener("click", () => { line.qty += 1; saveOrders(); render(); });
-      qtyBox.appendChild(minus);
-      qtyBox.appendChild(qty);
-      qtyBox.appendChild(plus);
-
-      const controls = makeEl("div", "order-line-controls");
-      controls.appendChild(qtyBox);
-      const remove = makeEl("button", "line-remove", "✕");
-      remove.type = "button";
-      remove.setAttribute("aria-label", "Remove line");
-      remove.addEventListener("click", () => {
-        order.items = order.items.filter((l) => l.lineId !== line.lineId);
-        pruneOrder(table.id);
-        render();
-      });
-      controls.appendChild(remove);
-      controls.appendChild(makeEl("div", "order-line-total", formatVND(line.unitPrice * line.qty)));
-      row.appendChild(controls);
-      list.appendChild(row);
-    }
-    orderBodyEl.appendChild(list);
-
-    const totalRow = makeEl("div", "order-total-row");
-    totalRow.appendChild(makeEl("span", null, "Total"));
-    const totalEl = makeEl("span", null, formatVND(orderTotal(order)));
-    totalEl.id = "order-total";
-    totalRow.appendChild(totalEl);
-    orderBodyEl.appendChild(totalRow);
+    orderBodyEl.appendChild(renderReceipt(table, order, false));
   }
 
   const actions = makeEl("div", "order-actions");
