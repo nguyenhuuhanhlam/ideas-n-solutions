@@ -18,7 +18,7 @@ The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge, 36px wide, icon-only buttons with
 tooltips (mode toggle,
-tools, Add table, Menu, Staff, Clear all; same 36px on phones, where
+tools, Add table, Menu, Staff, Reports, Clear all; same 36px on phones, where
 the detail bottom sheet sits right of the rail). The right detail
 panel is wide (420px on desktop, a bottom sheet on phones) and can be
 collapsed to a slim tab on the right edge (bottom bar on phones) showing
@@ -49,7 +49,9 @@ Only the **Manager** role can:
 - change menu prices / items / categories — other staff open the Menu
   manager read-only;
 - edit the schedule, staff (including PINs) and shifts — other staff
-  see those tabs read-only (week navigation still works).
+  see those tabs read-only (week navigation still works);
+- open the **end-of-day report** — other staff see the Reports rail
+  button locked ("Managers only" toast on attempt).
 
 Role changes apply immediately: a demoted manager drops to Service
 with restrictions, a promoted user unlocks Layout. The status line
@@ -177,6 +179,33 @@ bills: "Served by …" on the receipt slip when the first item is
 added, "Closed by …" on the paid slip. Seeded demo: 6 staff and a rotating rota for the current week
 (two per shift, days off, nobody double-shifted).
 
+### End-of-day report
+
+The "Reports" rail button (Manager only) opens a floating
+**End-of-day report** panel over the sales ledger: every "Close bill"
+appends the bill (table/group, line snapshots with category, total,
+opened/closed times, Served/Closed by, and the shift containing the
+close time — overnight aware, otherwise "Off-shift"). "Cancel order"
+never reaches the ledger, and "Clear table" / "New order" do not
+remove ledger entries.
+
+Filters: Today / Yesterday / Last 7 days presets, a date picker with
+prev/next day arrows, Shift (All shifts, each shift, Off-shift when
+present) and Staff (closed by). KPIs (Revenue, Bills, Items sold,
+Average bill), breakdowns by shift, by staff, top items and revenue
+by hour (CSS bars), and the filtered bills list (newest first, click
+a bill to expand its lines) all follow the filters. An icon button
+exports the filtered bills as CSV (`cafe-report-YYYY-MM-DD.csv`).
+
+First run of this version imports any current Paid bills into the
+ledger once and seeds sample bills (`sample: true`, badged "Sample" /
+"Includes sample data") — a full trading-day pattern for today
+(14 bills across Morning/Afternoon, seeded even if opened in the
+morning so the filters demo immediately) plus 10 yesterday, using the
+demo menu/tables and scheduled staff. The trash icon in the filter
+row ("Clear sample data", Manager, confirm) deletes only the sample
+bills; real closed bills mix in normally and are kept.
+
 Not yet: payment methods (cash/card split), split/merge/move table,
 kitchen display, attendance/payroll.
 
@@ -213,6 +242,12 @@ Browser `localStorage`:
 - `cafe-manager-schedule-v1` — weekly rota keyed by local date
   "YYYY-MM-DD", then shift id, then staff id list; seeds a rotating
   rota for the current week.
+- `cafe-manager-sales-v1` — sales ledger: array of closed bills
+  (table/group, line snapshots incl. category, total, itemCount,
+  openedAt/openedBy, closedAt/closedBy, shiftId/shiftName, optional
+  `sample: true` for seeded demo bills). When absent, current Paid
+  bills are imported once and sample bills for today/yesterday are
+  seeded.
 - `cafe-manager-session-v1` — login session (staffId, loginAt).
 - `cafe-manager-current-staff-v1` — kept in sync with the session
   staff id for compatibility.

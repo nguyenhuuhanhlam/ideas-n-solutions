@@ -16,6 +16,7 @@ const SHIFTS_KEY = "cafe-manager-shifts-v1";
 const SCHEDULE_KEY = "cafe-manager-schedule-v1";
 const CURRENT_STAFF_KEY = "cafe-manager-current-staff-v1";
 const SESSION_KEY = "cafe-manager-session-v1";
+const SALES_KEY = "cafe-manager-sales-v1";
 const STAFF_ROLES = ["Barista", "Cashier", "Server", "Manager"];
 const ROLE_COLORS = {
   Barista: "#2a7f76", Cashier: "#3d5a99", Server: "#b7791f", Manager: "#7d4a6b",
@@ -140,6 +141,9 @@ const ICON_PATHS = {
   undo: '<path d="M8.5 5L4.5 9l4 4"/><path d="M4.5 9H13a6.5 6.5 0 0 1 0 13h-3"/>',
   logout: '<path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
   backspace: '<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
+  chart: '<path d="M4 4v16h16"/><path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/>',
+  download: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11"/><path d="M4.5 19.5h15"/>',
+  reset: '<path d="M4.5 9a8 8 0 1 1-1 6"/><path d="M4 4v5h5"/>',
 };
 function iconSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
@@ -191,6 +195,7 @@ if (freshSeed) {
   saveReservations();
   savePaid();
 }
+let sales = loadSales();
 let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
@@ -211,6 +216,9 @@ let staffTab = "schedule"; // schedule | staff | shifts
 let scheduleWeekStart = mondayOf(new Date());
 let selectedCell = null; // { dateKey, shiftId }
 let editingStaffId = null;
+let reportMinimized = false;
+let reportFilters = { preset: "today", date: dateKey(new Date()), shiftId: "all", staffId: "all" };
+let expandedBillId = null;
 let idCounter = 0;
 
 /* ---------------- DOM ---------------- */
@@ -259,6 +267,10 @@ const loginOverlay = document.getElementById("login-overlay");
 const loginCard = document.getElementById("login-card");
 const loginBody = document.getElementById("login-body");
 const toastEl = document.getElementById("toast");
+const reportsModal = document.getElementById("reports-modal");
+const reportsDialog = document.getElementById("reports-dialog");
+const reportsBody = document.getElementById("reports-body");
+const reportsMinimizeBtn = document.getElementById("reports-minimize-btn");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -393,6 +405,8 @@ function loadPaid() {
               paidAt: rec.paidAt,
               items: rec.items,
               total: Number(rec.total) || 0,
+              openedBy: rec.openedBy && rec.openedBy.name ? rec.openedBy : null,
+              closedBy: rec.closedBy && rec.closedBy.name ? rec.closedBy : null,
             };
           }
         }
@@ -406,6 +420,239 @@ function loadPaid() {
 function savePaid() {
   try { localStorage.setItem(PAID_KEY, JSON.stringify(paid)); } catch (e) { /* ignore */ }
 }
+/* ---------------- Sales ledger (end-of-day report) ----------------
+   Every Close bill appends one record here; Cancel order never does,
+   and Clear table / New order only clear the table's Paid state, not
+   the ledger. When the key is absent (first run of this version) any
+   current Paid records are imported once (deduped by tableId+paidAt)
+   and sample bills (sample: true) are seeded for today + yesterday so
+   the report filters demo immediately; a manager can delete just the
+   sample bills from the report panel. */
+function snapshotSaleLine(line) {
+  const item = menu.items.find((i) => i.id === line.itemId);
+  const cat = item ? menu.categories.find((c) => c.id === item.categoryId) : null;
+  return {
+    itemId: line.itemId || "",
+    name: String(line.name || ""),
+    category: line.category || (cat ? cat.name : ""),
+    qty: Math.max(0, Math.round(Number(line.qty) || 0)),
+    unitPrice: Number(line.unitPrice) || 0,
+    size: line.size || null,
+    sugar: line.sugar == null ? null : line.sugar,
+    ice: line.ice == null ? null : line.ice,
+    toppings: Array.isArray(line.toppings)
+      ? line.toppings.map((t) => ({ name: String(t.name || ""), price: Number(t.price) || 0 }))
+      : [],
+    note: line.note || "",
+  };
+}
+
+function normalizeOperator(op) {
+  return op && op.name ? { id: op.id || "", name: String(op.name) } : null;
+}
+
+/* Shift containing a local time; overnight shifts (end <= start) wrap
+   past midnight. Returns null outside every shift ("Off-shift"). */
+function shiftForTime(date) {
+  const mins = date.getHours() * 60 + date.getMinutes();
+  for (const shift of shifts) {
+    const start = timeToMinutes(shift.start);
+    const end = timeToMinutes(shift.end);
+    if (end > start) {
+      if (mins >= start && mins < end) return shift;
+    } else if (mins >= start || mins < end) {
+      return shift;
+    }
+  }
+  return null;
+}
+
+function saleShiftFields(date) {
+  const shift = shiftForTime(date);
+  return {
+    shiftId: shift ? shift.id : null,
+    shiftName: shift ? shift.name : "Off-shift",
+  };
+}
+
+function normalizeSale(rec) {
+  if (!rec || typeof rec !== "object" || !Array.isArray(rec.lines)) return null;
+  const closedAt = new Date(rec.closedAt);
+  if (Number.isNaN(closedAt.getTime())) return null;
+  const lines = rec.lines.map(snapshotSaleLine).filter((l) => l.name && l.qty > 0);
+  if (!lines.length) return null;
+  const total = Number(rec.total) ||
+    lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
+  return {
+    id: String(rec.id || "sale-" + closedAt.getTime()),
+    tableId: String(rec.tableId || ""),
+    tableName: String(rec.tableName || rec.tableId || "Table"),
+    group: String(rec.group || ""),
+    lines,
+    total,
+    itemCount: lines.reduce((sum, l) => sum + l.qty, 0),
+    openedAt: rec.openedAt && !Number.isNaN(new Date(rec.openedAt).getTime())
+      ? rec.openedAt : rec.closedAt,
+    openedBy: normalizeOperator(rec.openedBy),
+    closedAt: rec.closedAt,
+    closedBy: normalizeOperator(rec.closedBy),
+    shiftId: rec.shiftId || null,
+    shiftName: String(rec.shiftName || "Off-shift"),
+    sample: Boolean(rec.sample),
+  };
+}
+
+/* Deterministic sample bills: a full trading-day pattern for today
+   (14 bills, Morning + Afternoon) and yesterday (10 bills), using the
+   seeded menu/tables and whoever is scheduled on that shift (falling
+   back to rotating active staff). Today is seeded as a complete day
+   even if opened in the morning, so the end-of-day filters demo well;
+   every sample bill is flagged sample: true and removable. */
+function seedSampleSales() {
+  const out = [];
+  const activeStaff = staff.filter((s) => s.active);
+  const pool = menu.items;
+  const tablePool = tables.length ? tables : SEED_TABLES;
+  if (!pool.length || !tablePool.length || !activeStaff.length) return out;
+  let seed = 20261218;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const plans = [
+    { dayOffset: -1, times: ["07:20", "08:30", "09:15", "10:40", "12:05",
+      "13:30", "15:00", "16:45", "18:20", "20:10"] },
+    { dayOffset: 0, times: ["07:05", "07:40", "08:15", "09:02", "09:48",
+      "10:35", "11:20", "12:10", "13:05", "14:20", "15:10", "16:05",
+      "17:30", "20:40"] },
+  ];
+  let n = 0;
+  for (const plan of plans) {
+    const day = addDays(new Date(), plan.dayOffset);
+    plan.times.forEach((time, i) => {
+      n += 1;
+      const [hh, mm] = time.split(":").map(Number);
+      const closed = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
+      const table = tablePool[Math.floor(rand() * tablePool.length)];
+      const lineCount = 1 + (rand() < 0.45 ? 1 : 0) + (rand() < 0.15 ? 1 : 0);
+      const lines = [];
+      const used = new Set();
+      for (let j = 0; j < lineCount; j++) {
+        let idx = (n * 2 + j * 5 + Math.floor(rand() * 4)) % pool.length;
+        while (used.has(idx)) idx = (idx + 1) % pool.length;
+        used.add(idx);
+        const item = pool[idx];
+        const qty = 1 + (rand() < 0.25 ? 1 : 0);
+        lines.push(snapshotSaleLine({
+          itemId: item.id,
+          name: item.name,
+          size: item.sizes ? "M" : null,
+          sugar: item.modifiers.sugar ? 70 : null,
+          ice: item.modifiers.ice ? 100 : null,
+          toppings: [],
+          note: "",
+          qty,
+          unitPrice: item.sizes ? item.sizes.M : item.price,
+        }));
+      }
+      const shiftFields = saleShiftFields(closed);
+      const scheduled = shiftFields.shiftId
+        ? assignmentsFor(dateKey(closed), shiftFields.shiftId)
+            .map(staffById).filter((s) => s && s.active)
+        : [];
+      const closer = scheduled.length
+        ? scheduled[n % scheduled.length]
+        : activeStaff[n % activeStaff.length];
+      const server = rand() < 0.7 ? closer
+        : activeStaff[(n + 1) % activeStaff.length];
+      const opened = new Date(closed.getTime() -
+        (25 + Math.floor(rand() * 50)) * 60000);
+      out.push({
+        id: "sample-" + dateKey(closed).replace(/-/g, "") + "-" +
+          String(i + 1).padStart(2, "0"),
+        tableId: table.id,
+        tableName: table.label,
+        group: table.group || "",
+        lines,
+        total: lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0),
+        itemCount: lines.reduce((sum, l) => sum + l.qty, 0),
+        openedAt: opened.toISOString(),
+        openedBy: { id: server.id, name: server.name },
+        closedAt: closed.toISOString(),
+        closedBy: { id: closer.id, name: closer.name },
+        shiftId: shiftFields.shiftId,
+        shiftName: shiftFields.shiftName,
+        sample: true,
+      });
+    });
+  }
+  return out.sort((a, b) => new Date(a.closedAt) - new Date(b.closedAt));
+}
+
+function loadSales() {
+  try {
+    const raw = localStorage.getItem(SALES_KEY);
+    if (raw == null) {
+      const seeded = [];
+      const seen = new Set();
+      for (const [tableId, rec] of Object.entries(paid)) {
+        const key = tableId + "|" + rec.paidAt;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const table = tables.find((t) => t.id === tableId);
+        const imported = normalizeSale({
+          id: "sale-import-" + tableId + "-" + new Date(rec.paidAt).getTime(),
+          tableId,
+          tableName: table ? table.label : tableId,
+          group: table ? table.group || "" : "",
+          lines: rec.items,
+          total: rec.total,
+          openedAt: rec.openedAt,
+          openedBy: rec.openedBy || null,
+          closedAt: rec.paidAt,
+          closedBy: rec.closedBy || null,
+          ...saleShiftFields(new Date(rec.paidAt)),
+        });
+        if (imported) seeded.push(imported);
+      }
+      seeded.push(...seedSampleSales());
+      seeded.sort((a, b) => new Date(a.closedAt) - new Date(b.closedAt));
+      try { localStorage.setItem(SALES_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.map(normalizeSale).filter(Boolean);
+  } catch (e) { /* fall through */ }
+  return [];
+}
+
+function saveSales() {
+  try { localStorage.setItem(SALES_KEY, JSON.stringify(sales)); } catch (e) { /* ignore */ }
+}
+
+/* Append a closed bill to the ledger (shift from the close time). */
+function recordSale(table, order, paidRec) {
+  const closed = new Date(paidRec.paidAt);
+  const rec = normalizeSale({
+    id: "sale-" + (paidRec.id || table.id) + "-" + closed.getTime(),
+    tableId: table.id,
+    tableName: table.label,
+    group: table.group || "",
+    lines: order.items,
+    total: paidRec.total,
+    openedAt: order.openedAt,
+    openedBy: order.openedBy || null,
+    closedAt: paidRec.paidAt,
+    closedBy: paidRec.closedBy || null,
+    ...saleShiftFields(closed),
+  });
+  if (rec) {
+    sales.push(rec);
+    saveSales();
+  }
+  return rec;
+}
+
 
 function normalizeReservation(r) {
   if (!r || typeof r !== "object") return null;
@@ -1346,6 +1593,12 @@ function setMode(next) {
 
 document.getElementById("menu-btn").addEventListener("click", openMenuManager);
 document.getElementById("staff-btn").addEventListener("click", openStaffManager);
+document.getElementById("reports-btn").addEventListener("click", openReport);
+document.getElementById("reports-close-btn").addEventListener("click", closeReport);
+reportsModal.addEventListener("pointerdown", (e) => {
+  if (e.target === reportsModal) closeReport();
+});
+reportsMinimizeBtn.addEventListener("click", () => setReportMinimized(!reportMinimized));
 document.getElementById("staff-close-btn").addEventListener("click", closeStaffManager);
 staffModal.addEventListener("pointerdown", (e) => {
   if (e.target === staffModal) closeStaffManager();
@@ -1492,6 +1745,10 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !typing) {
     spaceDown = true;
     e.preventDefault();
+    return;
+  }
+  if (e.key === "Escape" && !reportsModal.hidden) {
+    closeReport();
     return;
   }
   if (e.key === "Escape" && !menuModal.hidden) {
@@ -1883,6 +2140,7 @@ function renderOrderPanel() {
           openedBy: order.openedBy || null,
           closedBy: currentOperator(),
         };
+        recordSale(table, order, paid[table.id]);
         delete orders[table.id];
         savePaid();
         saveOrders();
@@ -2683,7 +2941,16 @@ function applyPermissions() {
     const badge = layoutBtn.querySelector(".mode-lock-badge");
     if (badge) badge.hidden = manager;
   }
+  const reportsBtn = document.getElementById("reports-btn");
+  if (reportsBtn) {
+    reportsBtn.classList.toggle("mode-locked", !manager);
+    reportsBtn.setAttribute("aria-disabled", String(!manager));
+    reportsBtn.title = manager ? "End-of-day report" : "Reports — managers only";
+    const badge = reportsBtn.querySelector(".mode-lock-badge");
+    if (badge) badge.hidden = manager;
+  }
   if (!manager) {
+    reportsModal.hidden = true;
     if (mode === "layout") {
       mode = "service";
       tool = "select";
@@ -2722,6 +2989,7 @@ function logout() {
   tool = "select";
   menuModal.hidden = true;
   staffModal.hidden = true;
+  reportsModal.hidden = true;
   hideContextMenu();
   render();
   renderLogin();
@@ -3522,6 +3790,499 @@ if (!isManager()) {
 applyPermissions();
 renderLogin();
 if (anyTableOutsideFrame()) centerView();
+/* ---------------- End-of-day report (manager only) ---------------- */
+function openReport() {
+  if (!requireManager()) return;
+  reportsModal.hidden = false;
+  setReportMinimized(false);
+  renderReport();
+}
+
+function closeReport() {
+  reportsModal.hidden = true;
+  setReportMinimized(false);
+  render();
+}
+
+function setReportMinimized(next) {
+  reportMinimized = next;
+  reportsDialog.classList.toggle("minimized", reportMinimized);
+  setBtnIcon(reportsMinimizeBtn, reportMinimized ? "plus" : "minus",
+    reportMinimized ? "Expand report panel" : "Minimize report panel");
+}
+
+/* Inclusive local-date range for the current preset. reportFilters.date
+   is the anchor day (the single day, or the end of Last 7 days). */
+function reportRange() {
+  const today = new Date();
+  if (reportFilters.preset === "yesterday") {
+    const key = dateKey(addDays(today, -1));
+    return { startKey: key, endKey: key };
+  }
+  if (reportFilters.preset === "last7") {
+    const end = parseDateKey(reportFilters.date);
+    return { startKey: dateKey(addDays(end, -6)), endKey: reportFilters.date };
+  }
+  if (reportFilters.preset === "day") {
+    return { startKey: reportFilters.date, endKey: reportFilters.date };
+  }
+  const key = dateKey(today);
+  return { startKey: key, endKey: key };
+}
+
+function salesInRange(range) {
+  return sales.filter((rec) => {
+    const key = dateKey(new Date(rec.closedAt));
+    return key >= range.startKey && key <= range.endKey;
+  });
+}
+
+function filteredSales() {
+  return salesInRange(reportRange()).filter((rec) => {
+    if (reportFilters.shiftId === "off" && rec.shiftId) return false;
+    if (reportFilters.shiftId !== "all" && reportFilters.shiftId !== "off" &&
+        rec.shiftId !== reportFilters.shiftId) return false;
+    if (reportFilters.staffId === "__none" && rec.closedBy) return false;
+    if (reportFilters.staffId !== "all" && reportFilters.staffId !== "__none" &&
+        (!rec.closedBy || rec.closedBy.id !== reportFilters.staffId)) return false;
+    return true;
+  }).sort((a, b) => new Date(b.closedAt) - new Date(a.closedAt));
+}
+
+function csvCell(value) {
+  const text = String(value == null ? "" : value);
+  return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function reportCsv(bills) {
+  const rows = [["date", "time", "table", "group", "shift",
+    "servedBy", "closedBy", "items", "total"]];
+  const sorted = [...bills].sort((a, b) => new Date(a.closedAt) - new Date(b.closedAt));
+  for (const rec of sorted) {
+    const closed = new Date(rec.closedAt);
+    rows.push([
+      dateKey(closed), formatTime(closed), rec.tableName, rec.group || "",
+      rec.shiftName, rec.openedBy ? rec.openedBy.name : "",
+      rec.closedBy ? rec.closedBy.name : "", rec.itemCount, rec.total,
+    ]);
+  }
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
+}
+
+function exportReportCsv() {
+  const csv = reportCsv(filteredSales());
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "cafe-report-" + reportRange().endKey + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const REPORT_PALETTE = ["#2a7f76", "#3d5a99", "#b7791f", "#7d4a6b", "#c0453e", "#5a8f3e"];
+
+function reportBarRow(label, sub, valueText, pct, color) {
+  const row = makeEl("div", "report-bar-row");
+  const labelEl = makeEl("div", "report-bar-label");
+  labelEl.appendChild(makeEl("span", "report-bar-name", label));
+  if (sub) labelEl.appendChild(makeEl("span", "report-bar-sub", sub));
+  row.appendChild(labelEl);
+  const track = makeEl("div", "report-bar-track");
+  const fill = makeEl("div", "report-bar-fill");
+  fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  fill.style.background = color;
+  track.appendChild(fill);
+  row.appendChild(track);
+  row.appendChild(makeEl("div", "report-bar-value", valueText));
+  return row;
+}
+
+function reportSection(title) {
+  const section = makeEl("section", "report-section");
+  section.appendChild(makeEl("h3", "report-section-title", title));
+  return section;
+}
+
+function formatDayLabel(date) {
+  return date.toLocaleDateString("en-GB",
+    { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function renderReport() {
+  if (reportsModal.hidden) return;
+  const range = reportRange();
+  const inRange = salesInRange(range);
+
+  // Keep filter selections valid for the shown range.
+  const hasOffShift = inRange.some((rec) => !rec.shiftId);
+  if (reportFilters.shiftId === "off" && !hasOffShift) reportFilters.shiftId = "all";
+  if (reportFilters.shiftId !== "all" && reportFilters.shiftId !== "off" &&
+      !shiftById(reportFilters.shiftId)) reportFilters.shiftId = "all";
+  const staffOptions = new Map();
+  for (const person of staff) {
+    if (person.active) staffOptions.set(person.id, person.name);
+  }
+  for (const rec of inRange) {
+    if (rec.closedBy && rec.closedBy.id) {
+      staffOptions.set(rec.closedBy.id, rec.closedBy.name);
+    }
+  }
+  const hasUnknown = inRange.some((rec) => !rec.closedBy);
+  if (reportFilters.staffId === "__none" && !hasUnknown) reportFilters.staffId = "all";
+  if (reportFilters.staffId !== "all" && reportFilters.staffId !== "__none" &&
+      !staffOptions.has(reportFilters.staffId)) reportFilters.staffId = "all";
+
+  const bills = filteredSales();
+  const revenue = bills.reduce((sum, rec) => sum + rec.total, 0);
+  const itemsSold = bills.reduce((sum, rec) => sum + rec.itemCount, 0);
+
+  reportsBody.innerHTML = "";
+
+  /* ---- Filters ---- */
+  const filters = makeEl("div", "report-filters");
+  const presetRow = makeEl("div", "report-filter-row");
+  const presets = makeEl("div", "category-tabs report-presets");
+  for (const [key, label] of [["today", "Today"], ["yesterday", "Yesterday"],
+      ["last7", "Last 7 days"]]) {
+    const chip = makeEl("button",
+      "category-tab" + (reportFilters.preset === key ? " active" : ""), label);
+    chip.type = "button";
+    chip.dataset.preset = key;
+    chip.setAttribute("aria-pressed", String(reportFilters.preset === key));
+    chip.addEventListener("click", () => {
+      reportFilters.preset = key;
+      const today = new Date();
+      reportFilters.date = key === "yesterday"
+        ? dateKey(addDays(today, -1)) : dateKey(today);
+      expandedBillId = null;
+      renderReport();
+    });
+    presets.appendChild(chip);
+  }
+  presetRow.appendChild(presets);
+
+  const dayNav = makeEl("div", "report-day-nav");
+  const prevBtn = iconBtn("small-btn", "chevronLeft", "Previous day");
+  prevBtn.id = "report-prev-day";
+  prevBtn.addEventListener("click", () => {
+    reportFilters.date = dateKey(addDays(parseDateKey(reportFilters.date), -1));
+    reportFilters.preset = "day";
+    expandedBillId = null;
+    renderReport();
+  });
+  dayNav.appendChild(prevBtn);
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.id = "report-date";
+  dateInput.value = reportFilters.date;
+  dateInput.setAttribute("aria-label", "Report date");
+  dateInput.addEventListener("change", () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) return;
+    reportFilters.date = dateInput.value;
+    reportFilters.preset = "day";
+    expandedBillId = null;
+    renderReport();
+  });
+  dayNav.appendChild(dateInput);
+  const nextBtn = iconBtn("small-btn", "chevronRight", "Next day");
+  nextBtn.id = "report-next-day";
+  nextBtn.addEventListener("click", () => {
+    reportFilters.date = dateKey(addDays(parseDateKey(reportFilters.date), 1));
+    reportFilters.preset = "day";
+    expandedBillId = null;
+    renderReport();
+  });
+  dayNav.appendChild(nextBtn);
+  presetRow.appendChild(dayNav);
+  filters.appendChild(presetRow);
+
+  const selectRow = makeEl("div", "report-filter-row");
+  function filterSelect(id, labelText, value, options, onChange) {
+    const wrap = makeEl("label", "report-filter-field");
+    wrap.appendChild(makeEl("span", "report-filter-label", labelText));
+    const select = document.createElement("select");
+    select.id = id;
+    for (const [optValue, optLabel] of options) {
+      const opt = document.createElement("option");
+      opt.value = optValue;
+      opt.textContent = optLabel;
+      if (optValue === value) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.value = value;
+    select.addEventListener("change", () => onChange(select.value));
+    wrap.appendChild(select);
+    return wrap;
+  }
+  const shiftOptions = [["all", "All shifts"],
+    ...shifts.map((s) => [s.id, s.name + " " + s.start + "–" + s.end])];
+  if (hasOffShift) shiftOptions.push(["off", "Off-shift"]);
+  selectRow.appendChild(filterSelect("report-shift", "Shift",
+    reportFilters.shiftId, shiftOptions, (value) => {
+      reportFilters.shiftId = value;
+      expandedBillId = null;
+      renderReport();
+    }));
+  const staffOpts = [["all", "All staff"],
+    ...[...staffOptions.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))];
+  if (hasUnknown) staffOpts.push(["__none", "Unknown"]);
+  selectRow.appendChild(filterSelect("report-staff", "Staff (closed by)",
+    reportFilters.staffId, staffOpts, (value) => {
+      reportFilters.staffId = value;
+      expandedBillId = null;
+      renderReport();
+    }));
+
+  const filterActions = makeEl("div", "report-filter-actions");
+  const resetBtn = iconBtn(null, "reset", "Reset filters");
+  resetBtn.id = "report-reset";
+  resetBtn.addEventListener("click", () => {
+    reportFilters = { preset: "today", date: dateKey(new Date()),
+      shiftId: "all", staffId: "all" };
+    expandedBillId = null;
+    renderReport();
+  });
+  filterActions.appendChild(resetBtn);
+  const exportBtn = iconBtn("primary-btn", "download", "Export CSV");
+  exportBtn.id = "report-export";
+  exportBtn.addEventListener("click", exportReportCsv);
+  filterActions.appendChild(exportBtn);
+  if (sales.some((rec) => rec.sample)) {
+    const clearSampleBtn = iconBtn("danger-btn", "trash", "Clear sample data");
+    clearSampleBtn.id = "report-clear-sample";
+    clearSampleBtn.addEventListener("click", () => {
+      if (!requireManager()) return;
+      if (window.confirm("Delete all sample bills from the sales ledger? Real bills are kept.")) {
+        sales = sales.filter((rec) => !rec.sample);
+        saveSales();
+        expandedBillId = null;
+        renderReport();
+        showToast("Sample data cleared");
+      }
+    });
+    filterActions.appendChild(clearSampleBtn);
+  }
+  selectRow.appendChild(filterActions);
+  filters.appendChild(selectRow);
+
+  const rangeLabel = range.startKey === range.endKey
+    ? formatDayLabel(parseDateKey(range.startKey))
+    : formatDayLabel(parseDateKey(range.startKey)) + " – " +
+      formatDayLabel(parseDateKey(range.endKey));
+  const meta = makeEl("p", "report-meta", rangeLabel + " · " + bills.length +
+    (bills.length === 1 ? " bill" : " bills"));
+  if (bills.some((rec) => rec.sample)) {
+    meta.appendChild(makeEl("span", "report-sample-badge", "Includes sample data"));
+  }
+  filters.appendChild(meta);
+  reportsBody.appendChild(filters);
+
+  /* ---- KPI cards ---- */
+  const kpis = makeEl("div", "report-kpis");
+  const kpiData = [
+    ["Revenue", formatVND(revenue), "report-kpi-revenue"],
+    ["Bills", String(bills.length), "report-kpi-bills"],
+    ["Items sold", String(itemsSold), "report-kpi-items"],
+    ["Average bill", bills.length ? formatVND(revenue / bills.length) : "—",
+      "report-kpi-average"],
+  ];
+  for (const [label, value, id] of kpiData) {
+    const card = makeEl("div", "report-kpi");
+    card.appendChild(makeEl("div", "report-kpi-label", label));
+    const valueEl = makeEl("div", "report-kpi-value", value);
+    valueEl.id = id;
+    card.appendChild(valueEl);
+    kpis.appendChild(card);
+  }
+  reportsBody.appendChild(kpis);
+
+  if (!bills.length) {
+    reportsBody.appendChild(makeEl("p", "panel-note report-empty",
+      "No bills match these filters."));
+    return;
+  }
+
+  /* ---- Breakdowns ---- */
+  const grid = makeEl("div", "report-grid");
+
+  const byShift = reportSection("By shift");
+  const shiftGroups = shifts.map((shift) => ({
+    key: shift.id, label: shift.name,
+    sub: shift.start + "–" + shift.end, revenue: 0, bills: 0,
+  }));
+  const offGroup = { key: "off", label: "Off-shift", sub: "", revenue: 0, bills: 0 };
+  for (const rec of bills) {
+    const group = shiftGroups.find((g) => g.key === rec.shiftId) || offGroup;
+    group.revenue += rec.total;
+    group.bills += 1;
+  }
+  const shiftRows = offGroup.bills ? [...shiftGroups, offGroup] : shiftGroups;
+  const maxShiftRevenue = Math.max(1, ...shiftRows.map((g) => g.revenue));
+  shiftRows.forEach((group, i) => {
+    byShift.appendChild(reportBarRow(group.label,
+      group.sub + (group.sub ? " · " : "") + group.bills +
+        (group.bills === 1 ? " bill" : " bills"),
+      formatVND(group.revenue),
+      group.revenue / maxShiftRevenue * 100,
+      REPORT_PALETTE[i % REPORT_PALETTE.length]));
+  });
+  grid.appendChild(byShift);
+
+  const byStaff = reportSection("By staff");
+  const staffGroups = new Map();
+  for (const rec of bills) {
+    const id = rec.closedBy && rec.closedBy.id ? rec.closedBy.id : "__none";
+    if (!staffGroups.has(id)) {
+      staffGroups.set(id, {
+        id, name: rec.closedBy ? rec.closedBy.name : "Unknown",
+        revenue: 0, bills: 0, items: 0,
+      });
+    }
+    const group = staffGroups.get(id);
+    group.revenue += rec.total;
+    group.bills += 1;
+    group.items += rec.itemCount;
+  }
+  const staffRows = [...staffGroups.values()]
+    .sort((a, b) => b.revenue - a.revenue);
+  const maxStaffRevenue = Math.max(1, ...staffRows.map((g) => g.revenue));
+  for (const group of staffRows) {
+    const person = staffById(group.id);
+    byStaff.appendChild(reportBarRow(group.name,
+      group.bills + (group.bills === 1 ? " bill" : " bills") +
+        " · " + group.items + " items",
+      formatVND(group.revenue),
+      group.revenue / maxStaffRevenue * 100,
+      person ? (ROLE_COLORS[person.role] || "#8a7f63") : "#9aa0a6"));
+  }
+  grid.appendChild(byStaff);
+
+  const topItems = reportSection("Top items");
+  const itemGroups = new Map();
+  for (const rec of bills) {
+    for (const line of rec.lines) {
+      if (!itemGroups.has(line.name)) {
+        itemGroups.set(line.name, { name: line.name, qty: 0, revenue: 0 });
+      }
+      const group = itemGroups.get(line.name);
+      group.qty += line.qty;
+      group.revenue += line.qty * line.unitPrice;
+    }
+  }
+  const itemRows = [...itemGroups.values()]
+    .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue).slice(0, 8);
+  const maxItemQty = Math.max(1, ...itemRows.map((g) => g.qty));
+  itemRows.forEach((group, i) => {
+    topItems.appendChild(reportBarRow(group.name, "× " + group.qty,
+      formatVND(group.revenue),
+      group.qty / maxItemQty * 100,
+      REPORT_PALETTE[i % REPORT_PALETTE.length]));
+  });
+  grid.appendChild(topItems);
+
+  const byHour = reportSection("Revenue by hour");
+  byHour.classList.add("report-hours-section");
+  const hourRevenue = new Map();
+  for (const rec of bills) {
+    const hour = new Date(rec.closedAt).getHours();
+    hourRevenue.set(hour, (hourRevenue.get(hour) || 0) + rec.total);
+  }
+  const presentHours = [...hourRevenue.keys()];
+  const firstHour = Math.min(6, ...presentHours);
+  const lastHour = Math.max(22, ...presentHours);
+  const maxHourRevenue = Math.max(1, ...hourRevenue.values());
+  const hoursEl = makeEl("div", "report-hours");
+  let peakHour = firstHour;
+  for (let hour = firstHour; hour <= lastHour; hour++) {
+    const value = hourRevenue.get(hour) || 0;
+    if (value > (hourRevenue.get(peakHour) || 0)) peakHour = hour;
+    const col = makeEl("div", "report-hour");
+    col.title = String(hour).padStart(2, "0") + ":00 · " + formatVND(value);
+    const barWrap = makeEl("div", "report-hour-bar-wrap");
+    const bar = makeEl("div", "report-hour-bar");
+    bar.style.height = Math.max(value ? 4 : 0, value / maxHourRevenue * 100) + "%";
+    barWrap.appendChild(bar);
+    col.appendChild(barWrap);
+    col.appendChild(makeEl("div", "report-hour-label", String(hour)));
+    hoursEl.appendChild(col);
+  }
+  byHour.appendChild(hoursEl);
+  byHour.appendChild(makeEl("p", "report-hour-peak",
+    "Peak " + String(peakHour).padStart(2, "0") + ":00 · " +
+    formatVND(hourRevenue.get(peakHour) || 0)));
+  grid.appendChild(byHour);
+  reportsBody.appendChild(grid);
+
+  /* ---- Bills list ---- */
+  const listSection = reportSection("Bills");
+  const list = makeEl("div", "report-bills");
+  const shown = bills.slice(0, 200);
+  for (const rec of shown) {
+    const closed = new Date(rec.closedAt);
+    const row = makeEl("button", "report-bill" +
+      (expandedBillId === rec.id ? " expanded" : ""));
+    row.type = "button";
+    row.dataset.billId = rec.id;
+    row.setAttribute("aria-expanded", String(expandedBillId === rec.id));
+    row.setAttribute("aria-label", "Bill " + rec.tableName + " " +
+      formatTime(closed) + " " + formatVND(rec.total));
+    const when = range.startKey === range.endKey
+      ? formatTime(closed)
+      : dateKey(closed).slice(5) + " " + formatTime(closed);
+    row.appendChild(makeEl("span", "report-bill-time", when));
+    const tableCell = makeEl("span", "report-bill-table", rec.tableName);
+    if (rec.sample) {
+      tableCell.appendChild(makeEl("span", "report-sample-badge", "Sample"));
+    }
+    row.appendChild(tableCell);
+    row.appendChild(makeEl("span", "report-bill-shift", rec.shiftName));
+    row.appendChild(makeEl("span", "report-bill-staff",
+      rec.closedBy ? rec.closedBy.name : "—"));
+    row.appendChild(makeEl("span", "report-bill-items",
+      rec.itemCount + (rec.itemCount === 1 ? " item" : " items")));
+    row.appendChild(makeEl("span", "report-bill-total", formatVND(rec.total)));
+    const chevron = makeEl("span", "report-bill-chevron");
+    chevron.innerHTML = iconSvg("chevronRight");
+    row.appendChild(chevron);
+    row.addEventListener("click", () => {
+      expandedBillId = expandedBillId === rec.id ? null : rec.id;
+      renderReport();
+    });
+    list.appendChild(row);
+    if (expandedBillId === rec.id) {
+      const detail = makeEl("div", "report-bill-detail");
+      for (const line of rec.lines) {
+        const lineRow = makeEl("div", "report-bill-line");
+        const summary = lineOptionsSummary(line);
+        lineRow.appendChild(makeEl("span", "report-bill-line-name",
+          line.name + (summary ? " (" + summary + ")" : "")));
+        lineRow.appendChild(makeEl("span", "report-bill-line-qty",
+          "× " + line.qty));
+        lineRow.appendChild(makeEl("span", "report-bill-line-amount",
+          formatVND(line.qty * line.unitPrice)));
+        detail.appendChild(lineRow);
+      }
+      detail.appendChild(makeEl("p", "report-bill-meta",
+        "Opened " + formatDateTime(new Date(rec.openedAt)) +
+        (rec.openedBy ? " · Served by " + rec.openedBy.name : "") +
+        " · Closed " + formatDateTime(closed) +
+        (rec.closedBy ? " · Closed by " + rec.closedBy.name : "") +
+        (rec.group ? " · " + rec.group : "")));
+      list.appendChild(detail);
+    }
+  }
+  if (bills.length > shown.length) {
+    list.appendChild(makeEl("p", "panel-note",
+      "Showing first " + shown.length + " of " + bills.length + " bills."));
+  }
+  listSection.appendChild(list);
+  reportsBody.appendChild(listSection);
+}
+
 /* Refresh elapsed / in-min / soon / long states in place only — a full
    render here would steal focus from a note / table-name / reservation
    input being typed in. Table cards live on the canvas, so rebuilding
@@ -3564,6 +4325,10 @@ window.CafeManager = {
   getOrders: () => JSON.parse(JSON.stringify(orders)),
   getReservations: () => JSON.parse(JSON.stringify(reservations)),
   getPaid: () => JSON.parse(JSON.stringify(paid)),
+  getSales: () => JSON.parse(JSON.stringify(sales)),
+  openReport,
+  closeReport,
+  reportCsv: () => reportCsv(filteredSales()),
   getTableStatus: (id) => tableStatus(tableById(id)),
   getStaff: () => JSON.parse(JSON.stringify(staff)),
   getShifts: () => JSON.parse(JSON.stringify(shifts)),
