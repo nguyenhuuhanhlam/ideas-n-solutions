@@ -15,6 +15,7 @@ const STAFF_KEY = "cafe-manager-staff-v1";
 const SHIFTS_KEY = "cafe-manager-shifts-v1";
 const SCHEDULE_KEY = "cafe-manager-schedule-v1";
 const CURRENT_STAFF_KEY = "cafe-manager-current-staff-v1";
+const SESSION_KEY = "cafe-manager-session-v1";
 const STAFF_ROLES = ["Barista", "Cashier", "Server", "Manager"];
 const ROLE_COLORS = {
   Barista: "#2a7f76", Cashier: "#3d5a99", Server: "#b7791f", Manager: "#7d4a6b",
@@ -137,6 +138,8 @@ const ICON_PATHS = {
   userPlus: '<circle cx="10" cy="8" r="3.5"/><path d="M4 20c.7-3.2 3-4.8 6-4.8 1.4 0 2.7.4 3.7 1.1M18.5 14.5v6M15.5 17.5h6"/>',
   clockPlus: '<circle cx="11" cy="12" r="8"/><path d="M11 7.5V12l3 2M18.5 16.5v5M16 19h5"/>',
   undo: '<path d="M8.5 5L4.5 9l4 4"/><path d="M4.5 9H13a6.5 6.5 0 0 1 0 13h-3"/>',
+  logout: '<path d="M14 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  backspace: '<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/>',
 };
 function iconSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
@@ -173,7 +176,11 @@ let groupColors = loadGroupColors();
 let staff = loadStaff();
 let shifts = loadShifts();
 let schedule = loadSchedule();
-let currentStaffId = loadCurrentStaff();
+let session = loadSession();
+let currentStaffId = session ? session.staffId : null;
+let loginSelectedId = null;
+let pinEntry = "";
+let pinError = false;
 if (freshSeed) {
   // New demo floor (v2): old orders/reservations point at table ids that
   // no longer exist — clear them once. Menu/mode/panel prefs are kept.
@@ -247,7 +254,11 @@ const staffDialog = document.getElementById("staff-dialog");
 const staffManagerBody = document.getElementById("staff-manager-body");
 const staffMinimizeBtn = document.getElementById("staff-minimize-btn");
 const statusDuty = document.getElementById("status-duty");
-const currentStaffSelect = document.getElementById("current-staff-select");
+const statusUser = document.getElementById("status-user");
+const loginOverlay = document.getElementById("login-overlay");
+const loginCard = document.getElementById("login-card");
+const loginBody = document.getElementById("login-body");
+const toastEl = document.getElementById("toast");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -894,7 +905,7 @@ function render() {
   layoutPanel.hidden = mode !== "layout";
   orderPanel.hidden = mode !== "service";
   for (const el of document.querySelectorAll(".layout-only")) {
-    el.hidden = mode !== "layout";
+    el.hidden = mode !== "layout" || !isManager();
   }
   for (const btn of document.querySelectorAll(".mode-btn")) {
     const active = btn.dataset.mode === mode;
@@ -938,7 +949,12 @@ function renderProperties() {
   refreshGroupSuggestions(t);
   propStatusEl.textContent = "Status: " +
     tableSummary(t).split(" · ").slice(t.group ? 3 : 2).join(" · ");
-  for (const input of [xInput, yInput, wInput, hInput]) input.disabled = t.locked;
+  for (const input of [xInput, yInput, wInput, hInput]) {
+    input.disabled = t.locked || !isManager();
+  }
+  nameInput.disabled = !isManager();
+  groupInput.disabled = !isManager();
+  if (!isManager()) groupColorInput.disabled = true;
   lockedChip.hidden = !t.locked;
   setBtnIcon(lockBtn, t.locked ? "unlock" : "lock",
     t.locked ? "Unlock position" : "Lock position");
@@ -1009,6 +1025,7 @@ function anyTableOutsideFrame() {
 
 /* ---------------- Table operations ---------------- */
 function addTable(x, y, w, h) {
+  if (!requireManager()) return null;
   const t = {
     id: nextId(),
     label: "Table " + nextTableNumber(),
@@ -1041,6 +1058,7 @@ function addTableInView() {
 }
 
 function duplicateSelected() {
+  if (!requireManager()) return;
   const t = selected();
   if (!t) return;
   const copy = {
@@ -1059,6 +1077,7 @@ function duplicateSelected() {
 }
 
 function deleteSelected() {
+  if (!requireManager()) return;
   const t = selected();
   if (!t) return;
   const order = orderFor(t.id);
@@ -1092,7 +1111,7 @@ function deleteSelected() {
 }
 
 function toggleLock(t) {
-  if (!t) return;
+  if (!t || !requireManager()) return;
   t.locked = !t.locked;
   save();
   render();
@@ -1126,6 +1145,7 @@ canvasWrap.addEventListener("pointerdown", (e) => {
     return;
   }
 
+  if (!isManager()) { requireManager(); return; }
   // Resize handle?
   const handleEl = e.target.closest ? e.target.closest(".handle") : null;
   const sel = selected();
@@ -1259,7 +1279,7 @@ canvasWrap.addEventListener("wheel", (e) => {
 /* ---------------- Context menu (right-click) ---------------- */
 canvasWrap.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  if (mode !== "layout") { hideContextMenu(); return; }
+  if (mode !== "layout" || !isManager()) { hideContextMenu(); return; }
   const { px, py } = eventPos(e);
   const { wx, wy } = pxToWorld(px, py);
   const hit = tableAtPoint(wx, wy);
@@ -1310,6 +1330,7 @@ for (const btn of document.querySelectorAll(".mode-btn")) {
   btn.addEventListener("click", () => setMode(btn.dataset.mode));
 }
 function setMode(next) {
+  if (next === "layout" && !requireManager()) return;
   if (next === mode) return;
   if (mode === "layout") layoutTool = tool;
   mode = next;
@@ -1330,11 +1351,7 @@ staffModal.addEventListener("pointerdown", (e) => {
   if (e.target === staffModal) closeStaffManager();
 });
 staffMinimizeBtn.addEventListener("click", () => setStaffMinimized(!staffMinimized));
-currentStaffSelect.addEventListener("change", () => {
-  currentStaffId = currentStaffSelect.value || null;
-  saveCurrentStaff();
-  renderStatus();
-});
+document.getElementById("logout-btn").addEventListener("click", logout);
 document.getElementById("menu-close-btn").addEventListener("click", closeMenuManager);
 menuModal.addEventListener("pointerdown", (e) => {
   if (e.target === menuModal) closeMenuManager();
@@ -1357,6 +1374,7 @@ for (const btn of document.querySelectorAll(".tool-btn")) {
   });
 }
 function setTool(next) {
+  if (next === "draw" && !requireManager()) return;
   tool = next;
   if (mode === "layout") layoutTool = next;
   for (const btn of document.querySelectorAll(".tool-btn")) {
@@ -1370,6 +1388,7 @@ function setTool(next) {
 document.getElementById("add-table-btn").addEventListener("click", addTableInView);
 centerBtn.addEventListener("click", centerView);
 document.getElementById("clear-btn").addEventListener("click", () => {
+  if (!requireManager()) return;
   if (!tables.length) return;
   const openOrders = Object.keys(orders).length;
   const openReservations = Object.keys(reservations).length;
@@ -1397,7 +1416,7 @@ document.getElementById("clear-btn").addEventListener("click", () => {
 
 nameInput.addEventListener("input", () => {
   const t = selected();
-  if (!t) return;
+  if (!t || !isManager()) return;
   t.label = nameInput.value;
   save();
   render();
@@ -1406,7 +1425,7 @@ nameInput.addEventListener("input", () => {
 function bindNumberInput(input, field, min) {
   input.addEventListener("change", () => {
     const t = selected();
-    if (!t || t.locked) return;
+    if (!t || t.locked || !isManager()) return;
     const value = Number(input.value);
     if (!Number.isFinite(value)) { render(); return; }
     const snapped = snap(value);
@@ -1437,7 +1456,7 @@ function refreshGroupSuggestions(current) {
 
 groupInput.addEventListener("input", () => {
   const t = selected();
-  if (!t) return;
+  if (!t || !isManager()) return;
   t.group = groupInput.value.trim();
   save();
   render();
@@ -1445,7 +1464,7 @@ groupInput.addEventListener("input", () => {
 
 groupColorInput.addEventListener("input", () => {
   const t = selected();
-  if (!t || !t.group) return;
+  if (!t || !t.group || !isManager()) return;
   groupColors[t.group] = groupColorInput.value.toLowerCase();
   saveGroupColors();
   render();
@@ -1457,6 +1476,17 @@ document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 
 /* ---------------- Keyboard ---------------- */
 window.addEventListener("keydown", (e) => {
+  if (!loginOverlay.hidden) {
+    if (/^\d$/.test(e.key)) { e.preventDefault(); pinPress(e.key); }
+    else if (e.key === "Backspace") { e.preventDefault(); pinPress("back"); }
+    else if (e.key === "Escape" && loginSelectedId) {
+      loginSelectedId = null;
+      pinEntry = "";
+      pinError = false;
+      renderLogin();
+    }
+    return;
+  }
   const tag = (e.target && e.target.tagName) || "";
   const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   if (e.code === "Space" && !typing) {
@@ -1483,6 +1513,14 @@ window.addEventListener("keydown", (e) => {
   }
 
   const sel = selected();
+  if (!isManager() &&
+      (e.key === "Delete" || e.key.startsWith("Arrow") ||
+       e.key.toLowerCase() === "l" ||
+       ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d"))) {
+    e.preventDefault();
+    requireManager();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
     e.preventDefault();
     duplicateSelected();
@@ -2167,6 +2205,11 @@ function closeMenuManager() {
 
 function renderMenuManager() {
   menuManagerBody.innerHTML = "";
+  const manager = isManager();
+  if (!manager) {
+    menuManagerBody.appendChild(makeEl("p", "panel-note readonly-note",
+      "View only — managers can change prices and menu items."));
+  }
 
   for (const cat of menu.categories) {
     const section = makeEl("div", "menu-cat");
@@ -2175,6 +2218,7 @@ function renderMenuManager() {
     const delCat = iconBtn("danger-btn small-btn", "trash", "Delete category");
     delCat.dataset.deleteCategory = cat.id;
     delCat.addEventListener("click", () => {
+      if (!requireManager()) return;
       if (menu.items.some((i) => i.categoryId === cat.id)) {
         window.alert("Category “" + cat.name + "” still has items. Move or delete them first.");
         return;
@@ -2186,7 +2230,7 @@ function renderMenuManager() {
         render();
       }
     });
-    head.appendChild(delCat);
+    if (manager) head.appendChild(delCat);
     section.appendChild(head);
 
     const items = menu.items.filter((i) => i.categoryId === cat.id);
@@ -2209,10 +2253,11 @@ function renderMenuManager() {
       const edit = iconBtn("small-btn", "pencil", "Edit");
       edit.dataset.editItem = item.id;
       edit.addEventListener("click", () => { editingItemId = item.id; renderMenuManager(); });
-      row.appendChild(edit);
+      if (manager) row.appendChild(edit);
       const del = iconBtn("danger-btn small-btn", "trash", "Delete");
       del.dataset.deleteItem = item.id;
       del.addEventListener("click", () => {
+        if (!requireManager()) return;
         if (window.confirm("Delete “" + item.name + "” from the menu?")) {
           menu.items = menu.items.filter((i) => i.id !== item.id);
           if (editingItemId === item.id) editingItemId = null;
@@ -2221,7 +2266,7 @@ function renderMenuManager() {
           render();
         }
       });
-      row.appendChild(del);
+      if (manager) row.appendChild(del);
       section.appendChild(row);
     }
     menuManagerBody.appendChild(section);
@@ -2236,6 +2281,7 @@ function renderMenuManager() {
   const addCatBtn = iconBtn(null, "folderPlus", "Add category");
   addCatBtn.id = "add-category-btn";
   addCatBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     const name = newCatInput.value.trim();
     if (!name) return;
     menu.categories.push({ id: "cat-" + Date.now().toString(36) + "-" + (++idCounter), name });
@@ -2245,7 +2291,7 @@ function renderMenuManager() {
   });
   addCatRow.appendChild(newCatInput);
   addCatRow.appendChild(addCatBtn);
-  menuManagerBody.appendChild(addCatRow);
+  if (manager) menuManagerBody.appendChild(addCatRow);
 
   // Add / edit item form
   const editing = editingItemId ? menu.items.find((i) => i.id === editingItemId) : null;
@@ -2334,6 +2380,7 @@ function renderMenuManager() {
     editing ? "Save item" : "Add item");
   saveBtn.id = "menu-item-save";
   saveBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     const name = nameInput.value.trim();
     const price = Math.round(Number(priceInput.value));
     if (!name) { window.alert("Item name is required."); return; }
@@ -2375,7 +2422,7 @@ function renderMenuManager() {
     formActions.appendChild(cancelEdit);
   }
   form.appendChild(formActions);
-  menuManagerBody.appendChild(form);
+  if (manager) menuManagerBody.appendChild(form);
 }
 
 /* ---------------- Staff, shifts & weekly schedule ---------------- */
@@ -2385,12 +2432,12 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 
 function seedStaff() {
   return [
-    { id: "s-an", name: "An", role: "Manager", phone: "0901 234 501", active: true },
-    { id: "s-binh", name: "Bình", role: "Barista", phone: "0901 234 502", active: true },
-    { id: "s-chi", name: "Chi", role: "Cashier", phone: "0901 234 503", active: true },
-    { id: "s-dung", name: "Dũng", role: "Server", phone: "0901 234 504", active: true },
-    { id: "s-ha", name: "Hà", role: "Barista", phone: "0901 234 505", active: true },
-    { id: "s-linh", name: "Linh", role: "Server", phone: "0901 234 506", active: true },
+    { id: "s-an", name: "An", role: "Manager", phone: "0901 234 501", active: true, pin: "1111" },
+    { id: "s-binh", name: "Bình", role: "Barista", phone: "0901 234 502", active: true, pin: "2222" },
+    { id: "s-chi", name: "Chi", role: "Cashier", phone: "0901 234 503", active: true, pin: "2222" },
+    { id: "s-dung", name: "Dũng", role: "Server", phone: "0901 234 504", active: true, pin: "2222" },
+    { id: "s-ha", name: "Hà", role: "Barista", phone: "0901 234 505", active: true, pin: "2222" },
+    { id: "s-linh", name: "Linh", role: "Server", phone: "0901 234 506", active: true, pin: "2222" },
   ];
 }
 
@@ -2404,13 +2451,25 @@ function loadStaff() {
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return parsed.filter((s) => s && s.id && s.name).map((s) => ({
-        id: String(s.id),
-        name: String(s.name),
-        role: STAFF_ROLES.includes(s.role) ? s.role : "Server",
-        phone: s.phone ? String(s.phone) : "",
-        active: s.active !== false,
-      }));
+      let migrated = false;
+      const clean = parsed.filter((s) => s && s.id && s.name).map((s) => {
+        const role = STAFF_ROLES.includes(s.role) ? s.role : "Server";
+        // Migration: staff saved before PIN login get the demo default.
+        const pin = isPinText(s.pin) ? s.pin : defaultPin(role);
+        if (pin !== s.pin) migrated = true;
+        return {
+          id: String(s.id),
+          name: String(s.name),
+          role,
+          phone: s.phone ? String(s.phone) : "",
+          active: s.active !== false,
+          pin,
+        };
+      });
+      if (migrated) {
+        try { localStorage.setItem(STAFF_KEY, JSON.stringify(clean)); } catch (e) { /* ignore */ }
+      }
+      return clean;
     }
   } catch (e) { /* fall through */ }
   return [];
@@ -2536,17 +2595,6 @@ function saveSchedule() {
   try { localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule)); } catch (e) { /* ignore */ }
 }
 
-function loadCurrentStaff() {
-  try {
-    const raw = localStorage.getItem(CURRENT_STAFF_KEY);
-    if (raw) {
-      const person = staff.find((s) => s.id === raw);
-      if (person && person.active) return raw;
-    }
-  } catch (e) { /* ignore */ }
-  return null;
-}
-
 function saveCurrentStaff() {
   try {
     if (currentStaffId) localStorage.setItem(CURRENT_STAFF_KEY, currentStaffId);
@@ -2562,11 +2610,259 @@ function shiftById(id) {
   return shifts.find((s) => s.id === id) || null;
 }
 
-/* Snapshot {id, name} for bill attribution; null when nobody selected. */
+/* Snapshot {id, name} for bill attribution: the logged-in user. */
 function currentOperator() {
-  const person = currentStaffId ? staffById(currentStaffId) : null;
-  return person && person.active ? { id: person.id, name: person.name } : null;
+  const person = loggedInUser();
+  return person ? { id: person.id, name: person.name } : null;
 }
+/* ---------------- Login simulation & permissions ----------------
+   Demo-grade only: PINs live in localStorage with the staff records.
+   Only the Manager role may arrange the floor (Layout), change menu
+   prices, or edit staff/shifts/schedule; everyone else gets Service
+   mode plus read-only Menu / Staff panels. */
+function defaultPin(role) {
+  return role === "Manager" ? "1111" : "2222";
+}
+function isPinText(v) {
+  return typeof v === "string" && /^\d{4}$/.test(v);
+}
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const person = parsed && staff.find((s) => s.id === parsed.staffId);
+      if (person && person.active) {
+        return { staffId: person.id, loginAt: Number(parsed.loginAt) || Date.now() };
+      }
+      localStorage.removeItem(SESSION_KEY);
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function saveSession() {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) { /* ignore */ }
+}
+function loggedInUser() {
+  const person = session ? staffById(session.staffId) : null;
+  return person && person.active ? person : null;
+}
+function isManager() {
+  const person = loggedInUser();
+  return Boolean(person && person.role === "Manager");
+}
+let toastTimer = null;
+function showToast(message) {
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  toastEl.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove("show");
+    toastEl.hidden = true;
+  }, 2200);
+}
+/* Guard for manager-only actions; toasts when attempted. */
+function requireManager() {
+  if (isManager()) return true;
+  showToast("Managers only");
+  return false;
+}
+/* Reflect the current role in the UI; a demoted manager drops out of
+   Layout immediately, a promoted user unlocks it. */
+function applyPermissions() {
+  const manager = isManager();
+  const layoutBtn = document.querySelector('.mode-btn[data-mode="layout"]');
+  if (layoutBtn) {
+    layoutBtn.classList.toggle("mode-locked", !manager);
+    layoutBtn.setAttribute("aria-disabled", String(!manager));
+    layoutBtn.title = manager ? "Layout mode" : "Layout — managers only";
+    const badge = layoutBtn.querySelector(".mode-lock-badge");
+    if (badge) badge.hidden = manager;
+  }
+  if (!manager) {
+    if (mode === "layout") {
+      mode = "service";
+      tool = "select";
+      hideContextMenu();
+    }
+    editingItemId = null;
+    selectedCell = null;
+  }
+  render();
+  if (!menuModal.hidden) renderMenuManager();
+  if (!staffModal.hidden) renderStaffManager();
+}
+function loginAs(person) {
+  session = { staffId: person.id, loginAt: Date.now() };
+  saveSession();
+  currentStaffId = person.id;
+  saveCurrentStaff(); // keep the operator key in sync with the session
+  loginSelectedId = null;
+  pinEntry = "";
+  pinError = false;
+  loginOverlay.hidden = true;
+  mode = person.role === "Manager" ? loadMode() : "service";
+  tool = mode === "layout" ? (layoutTool || "select") : "select";
+  applyPermissions();
+  showToast("Welcome, " + person.name);
+}
+function logout() {
+  session = null;
+  saveSession();
+  currentStaffId = null;
+  saveCurrentStaff();
+  loginSelectedId = null;
+  pinEntry = "";
+  pinError = false;
+  mode = "service";
+  tool = "select";
+  menuModal.hidden = true;
+  staffModal.hidden = true;
+  hideContextMenu();
+  render();
+  renderLogin();
+}
+/* After any staff edit: end the session if its person vanished or was
+   deactivated, otherwise re-apply permissions (role may have changed). */
+function syncSessionAfterStaffChange() {
+  if (session && !loggedInUser()) {
+    logout();
+    showToast("Session ended");
+    return;
+  }
+  if (session) {
+    currentStaffId = session.staffId;
+    saveCurrentStaff();
+  }
+  applyPermissions();
+}
+function staffInitial(person) {
+  return (person.name.trim().charAt(0) || "?").toUpperCase();
+}
+function loginAvatar(person, large) {
+  const avatar = makeEl("span", "login-avatar" + (large ? " large" : ""),
+    staffInitial(person));
+  avatar.style.background = ROLE_COLORS[person.role] || "#8a7f63";
+  return avatar;
+}
+function renderLogin() {
+  if (loggedInUser()) {
+    loginOverlay.hidden = true;
+    return;
+  }
+  loginOverlay.hidden = false;
+  loginBody.innerHTML = "";
+  const person = loginSelectedId ? staffById(loginSelectedId) : null;
+  if (!person || !person.active) {
+    loginSelectedId = null;
+    loginBody.appendChild(makeEl("h2", "login-title", "Select staff"));
+    const active = staff.filter((s) => s.active);
+    if (!active.length) {
+      loginBody.appendChild(makeEl("p", "panel-note",
+        "No active staff. Clear site data to restore the demo staff."));
+      return;
+    }
+    const grid = makeEl("div", "login-grid");
+    for (const member of active) {
+      const btn = makeEl("button", "login-person");
+      btn.type = "button";
+      btn.dataset.staffId = member.id;
+      btn.setAttribute("aria-label", "Log in as " + member.name);
+      btn.appendChild(loginAvatar(member));
+      btn.appendChild(makeEl("span", "login-person-name", member.name));
+      btn.appendChild(makeEl("span", "login-person-role", member.role));
+      btn.addEventListener("click", () => {
+        loginSelectedId = member.id;
+        pinEntry = "";
+        pinError = false;
+        renderLogin();
+      });
+      grid.appendChild(btn);
+    }
+    loginBody.appendChild(grid);
+    return;
+  }
+  // PIN pad
+  const head = makeEl("div", "login-pin-head");
+  const back = iconBtn("small-btn", "arrowLeft", "Back to staff list");
+  back.id = "login-back-btn";
+  back.addEventListener("click", () => {
+    loginSelectedId = null;
+    pinEntry = "";
+    pinError = false;
+    renderLogin();
+  });
+  head.appendChild(back);
+  head.appendChild(loginAvatar(person, true));
+  const who = makeEl("div", "login-who");
+  who.appendChild(makeEl("span", "login-person-name", person.name));
+  who.appendChild(makeEl("span", "login-person-role", person.role));
+  head.appendChild(who);
+  loginBody.appendChild(head);
+  loginBody.appendChild(makeEl("h2", "login-title", "Enter PIN"));
+  const dots = makeEl("div", "pin-dots");
+  dots.setAttribute("aria-label", pinEntry.length + " of 4 digits entered");
+  for (let i = 0; i < 4; i++) {
+    dots.appendChild(makeEl("span", "pin-dot" + (i < pinEntry.length ? " filled" : "")));
+  }
+  loginBody.appendChild(dots);
+  const error = makeEl("p", "pin-error", pinError ? "Incorrect PIN" : "");
+  error.id = "pin-error";
+  loginBody.appendChild(error);
+  const pad = makeEl("div", "pin-pad");
+  for (const key of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"]) {
+    if (!key) {
+      pad.appendChild(makeEl("span", "pin-key-spacer"));
+      continue;
+    }
+    const btn = makeEl("button", "pin-key");
+    btn.type = "button";
+    if (key === "back") {
+      btn.innerHTML = iconSvg("backspace");
+      btn.dataset.pinKey = "back";
+      btn.setAttribute("aria-label", "Delete digit");
+    } else {
+      btn.textContent = key;
+      btn.dataset.pinKey = key;
+      btn.setAttribute("aria-label", "PIN digit " + key);
+    }
+    btn.addEventListener("click", () => pinPress(key));
+    pad.appendChild(btn);
+  }
+  loginBody.appendChild(pad);
+}
+function pinPress(key) {
+  const person = loginSelectedId ? staffById(loginSelectedId) : null;
+  if (!person) return;
+  if (key === "back") {
+    pinEntry = pinEntry.slice(0, -1);
+    pinError = false;
+    renderLogin();
+    return;
+  }
+  if (!/^\d$/.test(key) || pinEntry.length >= 4) return;
+  pinEntry += key;
+  pinError = false;
+  if (pinEntry.length < 4) {
+    renderLogin();
+    return;
+  }
+  if (pinEntry === person.pin) {
+    loginAs(person);
+    return;
+  }
+  pinEntry = "";
+  pinError = true;
+  renderLogin();
+  loginCard.classList.remove("shake");
+  void loginCard.offsetWidth; // restart the shake animation
+  loginCard.classList.add("shake");
+}
+
 
 function timeToMinutes(text) {
   const [h, m] = String(text).split(":").map(Number);
@@ -2629,17 +2925,16 @@ function formatHours(h) {
   return String(Math.round(h * 100) / 100) + "h";
 }
 
-/* Status pill: who is on duty now + current-operator select. The select
-   options are rebuilt only when their signature changes, so the minute
-   tick never disrupts an open dropdown. */
+/* Status pill: logged-in user + who is on duty now. */
 function renderDutyStatus() {
-  if (currentStaffId) {
-    const person = staffById(currentStaffId);
-    if (!person || !person.active) {
-      currentStaffId = null;
-      saveCurrentStaff();
-    }
+  if (session && !loggedInUser()) {
+    // Session person deleted/deactivated elsewhere: back to login.
+    logout();
+    return;
   }
+  const me = loggedInUser();
+  statusUser.textContent = me ? me.name + " · " + me.role : "";
+  statusUser.hidden = !me;
   const duty = onDutyNow();
   if (!duty.length) {
     statusDuty.textContent = "No shift now";
@@ -2653,40 +2948,7 @@ function renderDutyStatus() {
     }).join(" · ");
   }
 
-  const onDutyIds = [];
-  for (const d of duty) {
-    for (const m of d.members) {
-      if (m.active && !onDutyIds.includes(m.id)) onDutyIds.push(m.id);
-    }
-  }
-  const activeIds = staff.filter((s) => s.active).map((s) => s.id);
-  const sig = onDutyIds.join(",") + "|" + activeIds.join(",") + "|" +
-    staff.map((s) => s.id + ":" + s.name).join(",");
-  if (currentStaffSelect.dataset.sig !== sig) {
-    currentStaffSelect.dataset.sig = sig;
-    currentStaffSelect.innerHTML = "";
-    const none = document.createElement("option");
-    none.value = "";
-    none.textContent = "—";
-    currentStaffSelect.appendChild(none);
-    const addGroup = (label, ids) => {
-      if (!ids.length) return;
-      const group = document.createElement("optgroup");
-      group.label = label;
-      for (const id of ids) {
-        const person = staffById(id);
-        const opt = document.createElement("option");
-        opt.value = id;
-        opt.textContent = person.name + " (" + person.role + ")";
-        group.appendChild(opt);
-      }
-      currentStaffSelect.appendChild(group);
-    };
-    addGroup("On duty", onDutyIds);
-    addGroup("Other staff", activeIds.filter((id) => !onDutyIds.includes(id)));
-  }
-  const wanted = currentStaffId || "";
-  if (currentStaffSelect.value !== wanted) currentStaffSelect.value = wanted;
+
 }
 
 /* ---------------- Staff panel ---------------- */
@@ -2763,6 +3025,7 @@ function weekHasAssignments(weekStart) {
 }
 
 function renderScheduleTab() {
+  const manager = isManager();
   const todayKey = dateKey(new Date());
 
   const nav = makeEl("div", "schedule-nav");
@@ -2796,6 +3059,7 @@ function renderScheduleTab() {
   const copyBtn = iconBtn("small-btn", "layers", "Copy previous week");
   copyBtn.id = "schedule-copy-btn";
   copyBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     const prevStart = addDays(scheduleWeekStart, -7);
     if (!weekHasAssignments(prevStart)) {
       window.alert("Previous week has no assignments to copy.");
@@ -2819,6 +3083,7 @@ function renderScheduleTab() {
   const clearBtn = iconBtn("danger-btn small-btn", "eraser", "Clear week");
   clearBtn.id = "schedule-clear-btn";
   clearBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     if (!weekHasAssignments(scheduleWeekStart)) return;
     if (!window.confirm("Clear all assignments for " + weekLabel(scheduleWeekStart) + "?")) return;
     for (let d = 0; d < 7; d++) delete schedule[dateKey(addDays(scheduleWeekStart, d))];
@@ -2827,7 +3092,7 @@ function renderScheduleTab() {
     renderStatus();
   });
   actions.appendChild(clearBtn);
-  nav.appendChild(actions);
+  if (manager) nav.appendChild(actions);
   staffManagerBody.appendChild(nav);
 
   const scroll = makeEl("div", "schedule-scroll");
@@ -2867,13 +3132,16 @@ function renderScheduleTab() {
         DAY_NAMES[d] + " " + date.getDate() + " " + shift.name);
       const members = assignmentsFor(key, shift.id).map(staffById).filter(Boolean);
       if (!members.length) {
-        const emptyIcon = makeEl("span", "cell-empty");
-        emptyIcon.innerHTML = iconSvg("plus");
-        cell.appendChild(emptyIcon);
+        if (manager) {
+          const emptyIcon = makeEl("span", "cell-empty");
+          emptyIcon.innerHTML = iconSvg("plus");
+          cell.appendChild(emptyIcon);
+        }
       } else {
         for (const person of members) cell.appendChild(staffChip(person));
       }
       cell.addEventListener("click", () => {
+        if (!requireManager()) return;
         selectedCell = { dateKey: key, shiftId: shift.id };
         renderStaffManager();
       });
@@ -2899,11 +3167,13 @@ function renderScheduleTab() {
   }
   staffManagerBody.appendChild(summary);
 
-  if (selectedCell && shiftById(selectedCell.shiftId)) {
+  if (manager && selectedCell && shiftById(selectedCell.shiftId)) {
     staffManagerBody.appendChild(renderCellEditor(selectedCell));
   } else {
     staffManagerBody.appendChild(makeEl("p", "panel-note",
-      "Click a cell to assign staff to that shift."));
+      manager
+        ? "Click a cell to assign staff to that shift."
+        : "View only — managers can edit the schedule."));
   }
 }
 
@@ -2932,6 +3202,7 @@ function renderCellEditor(cell) {
     box.dataset.staffId = person.id;
     box.checked = assigned.includes(person.id);
     box.addEventListener("change", () => {
+      if (!requireManager()) { renderStaffManager(); return; }
       if (!schedule[cell.dateKey]) schedule[cell.dateKey] = {};
       const ids = assignmentsFor(cell.dateKey, cell.shiftId).slice();
       const at = ids.indexOf(person.id);
@@ -2956,6 +3227,11 @@ function renderCellEditor(cell) {
 }
 
 function renderStaffTab() {
+  const manager = isManager();
+  if (!manager) {
+    staffManagerBody.appendChild(makeEl("p", "panel-note readonly-note",
+      "View only — managers can edit staff."));
+  }
   if (!staff.length) {
     staffManagerBody.appendChild(makeEl("p", "panel-note", "No staff yet."));
   }
@@ -2978,27 +3254,26 @@ function renderStaffTab() {
     activeBox.checked = person.active;
     activeBox.setAttribute("aria-label", "Active: " + person.name);
     activeBox.addEventListener("change", () => {
+      if (!requireManager()) { renderStaffManager(); return; }
       person.active = activeBox.checked;
-      if (!person.active && currentStaffId === person.id) {
-        currentStaffId = null;
-        saveCurrentStaff();
-      }
       saveStaff();
       renderStaffManager();
       renderStatus();
+      syncSessionAfterStaffChange();
     });
     activeWrap.appendChild(activeBox);
     activeWrap.appendChild(makeEl("span", null, "Active"));
-    row.appendChild(activeWrap);
+    if (manager) row.appendChild(activeWrap);
 
     const edit = iconBtn("small-btn", "pencil", "Edit");
     edit.dataset.editStaff = person.id;
     edit.addEventListener("click", () => { editingStaffId = person.id; renderStaffManager(); });
-    row.appendChild(edit);
+    if (manager) row.appendChild(edit);
 
     const del = iconBtn("danger-btn small-btn", "trash", "Delete");
     del.dataset.deleteStaff = person.id;
     del.addEventListener("click", () => {
+      if (!requireManager()) return;
       if (!window.confirm("Delete staff member “" + person.name +
           "”? Their shift assignments will be removed.")) return;
       staff = staff.filter((s) => s.id !== person.id);
@@ -3007,17 +3282,14 @@ function renderStaffTab() {
           day[shiftId] = day[shiftId].filter((id) => id !== person.id);
         }
       }
-      if (currentStaffId === person.id) {
-        currentStaffId = null;
-        saveCurrentStaff();
-      }
       if (editingStaffId === person.id) editingStaffId = null;
       saveStaff();
       saveSchedule();
       renderStaffManager();
       renderStatus();
+      syncSessionAfterStaffChange();
     });
-    row.appendChild(del);
+    if (manager) row.appendChild(del);
     staffManagerBody.appendChild(row);
   }
 
@@ -3054,6 +3326,16 @@ function renderStaffTab() {
   phoneInput.value = editing ? editing.phone : "";
   field("Phone", phoneInput);
 
+  const pinInput = document.createElement("input");
+  pinInput.type = "text";
+  pinInput.id = "staff-pin";
+  pinInput.inputMode = "numeric";
+  pinInput.autocomplete = "off";
+  pinInput.maxLength = 4;
+  pinInput.placeholder = "Default by role";
+  pinInput.value = editing ? editing.pin : "";
+  field("PIN (4 digits)", pinInput);
+
   const activeWrap = makeEl("label", "menu-check");
   const activeInput = document.createElement("input");
   activeInput.type = "checkbox";
@@ -3068,18 +3350,21 @@ function renderStaffTab() {
     editing ? "Save staff" : "Add staff");
   saveBtn.id = "staff-save-btn";
   saveBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     const name = nameInput.value.trim();
     if (!name) { window.alert("Staff name is required."); return; }
+    const pinRaw = pinInput.value.trim();
+    if (pinRaw && !isPinText(pinRaw)) {
+      window.alert("PIN must be exactly 4 digits.");
+      return;
+    }
     const data = {
       name, role: roleSelect.value,
       phone: phoneInput.value.trim(), active: activeInput.checked,
+      pin: pinRaw || (editing ? editing.pin : defaultPin(roleSelect.value)),
     };
     if (editing) {
       Object.assign(editing, data);
-      if (!editing.active && currentStaffId === editing.id) {
-        currentStaffId = null;
-        saveCurrentStaff();
-      }
     } else {
       staff.push({ id: "s-" + Date.now().toString(36) + "-" + (++idCounter), ...data });
     }
@@ -3087,6 +3372,7 @@ function renderStaffTab() {
     saveStaff();
     renderStaffManager();
     renderStatus();
+    syncSessionAfterStaffChange();
   });
   formActions.appendChild(saveBtn);
   if (editing) {
@@ -3095,12 +3381,15 @@ function renderStaffTab() {
     formActions.appendChild(cancel);
   }
   form.appendChild(formActions);
-  staffManagerBody.appendChild(form);
+  if (manager) staffManagerBody.appendChild(form);
 }
 
 function renderShiftsTab() {
+  const manager = isManager();
   staffManagerBody.appendChild(makeEl("p", "panel-note",
-    "Shift times edit inline. A shift whose end is not after its start runs overnight past midnight."));
+    manager
+      ? "Shift times edit inline. A shift whose end is not after its start runs overnight past midnight."
+      : "View only — managers can edit shifts."));
   for (const shift of shifts) {
     const row = makeEl("div", "shift-row");
     row.dataset.shiftId = shift.id;
@@ -3132,7 +3421,11 @@ function renderShiftsTab() {
     row.appendChild(makeEl("span", "shift-duration",
       formatHours(shiftDurationMinutes(shift) / 60)));
 
+    nameInput.disabled = !manager;
+    startInput.disabled = !manager;
+    endInput.disabled = !manager;
     const applyEdit = (focusId) => {
+      if (!requireManager()) { renderStaffManager(); return; }
       const name = nameInput.value.trim();
       if (!name || !isTimeText(startInput.value) || !isTimeText(endInput.value)) {
         window.alert("Enter a shift name and valid start/end times.");
@@ -3157,6 +3450,7 @@ function renderShiftsTab() {
     del.disabled = shifts.length <= 1;
     del.title = shifts.length <= 1 ? "At least one shift is required" : "Delete shift";
     del.addEventListener("click", () => {
+      if (!requireManager()) return;
       if (shifts.length <= 1) return;
       if (!window.confirm("Delete shift “" + shift.name +
           "”? Its schedule assignments will be removed.")) return;
@@ -3168,7 +3462,7 @@ function renderShiftsTab() {
       renderStaffManager();
       renderStatus();
     });
-    row.appendChild(del);
+    if (manager) row.appendChild(del);
     staffManagerBody.appendChild(row);
   }
 
@@ -3200,6 +3494,7 @@ function renderShiftsTab() {
   const addBtn = iconBtn("primary-btn", "clockPlus", "Add shift");
   addBtn.id = "add-shift-btn";
   addBtn.addEventListener("click", () => {
+    if (!requireManager()) return;
     const name = nameInput.value.trim();
     if (!name || !isTimeText(startInput.value) || !isTimeText(endInput.value)) {
       window.alert("Enter a shift name and valid start/end times.");
@@ -3216,12 +3511,16 @@ function renderShiftsTab() {
   const formActions = makeEl("div", "menu-form-actions");
   formActions.appendChild(addBtn);
   form.appendChild(formActions);
-  staffManagerBody.appendChild(form);
+  if (manager) staffManagerBody.appendChild(form);
 }
 
 /* ---------------- Init ---------------- */
-setTool(tool);
-render();
+if (!isManager()) {
+  mode = "service";
+  tool = "select";
+}
+applyPermissions();
+renderLogin();
 if (anyTableOutsideFrame()) centerView();
 /* Refresh elapsed / in-min / soon / long states in place only — a full
    render here would steal focus from a note / table-name / reservation
@@ -3270,6 +3569,9 @@ window.CafeManager = {
   getShifts: () => JSON.parse(JSON.stringify(shifts)),
   getSchedule: () => JSON.parse(JSON.stringify(schedule)),
   getCurrentStaffId: () => currentStaffId,
+  getSession: () => (session ? { ...session } : null),
+  isManager,
+  logout,
   openStaffManager,
   onDutyNow: () => onDutyNow().map((d) => ({
     shiftId: d.shift.id, shiftName: d.shift.name,

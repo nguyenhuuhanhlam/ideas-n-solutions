@@ -26,7 +26,38 @@ the table name and open-order total; selecting/clicking a table expands
 it again. Item lists in the panel are single-column full-width rows, with
 item names wrapping to at most 2 lines.
 
-Two modes, toggled in the toolbar (last mode is remembered):
+### Login & permissions (simulated)
+
+On load with no session, a login overlay asks who is working: pick a
+staff member (active staff only), then enter their 4-digit PIN on the
+keypad (physical keyboard digits work too). Demo PINs: Manager
+`1111`, everyone else `2222` (hint shown on the login card; existing
+staff records without a PIN are migrated to these defaults, and a
+manager can view/change any PIN in the Staff tab). The session
+persists across reloads; the rail's bottom lock-style button logs out /
+switches staff. If the session person is deleted or deactivated, the
+app returns to the login screen. This is a simulation only — PINs are
+stored in localStorage with the staff records, not real security.
+
+Only the **Manager** role can:
+
+- use **Layout** mode to arrange tables (draw/add/move/resize/
+  duplicate/delete/lock/group/group color, Clear all) — other staff
+  are forced into Service mode, the Layout button shows a lock badge
+  ("Managers only" toast on attempt), and keyboard arranging
+  (arrows/Delete/L/Ctrl+D) is blocked;
+- change menu prices / items / categories — other staff open the Menu
+  manager read-only;
+- edit the schedule, staff (including PINs) and shifts — other staff
+  see those tabs read-only (week navigation still works).
+
+Role changes apply immediately: a demoted manager drops to Service
+with restrictions, a promoted user unlocks Layout. The status line
+shows the logged-in name + role, and bills are attributed to the
+logged-in user ("Served by …" / "Closed by …").
+
+Two modes, toggled in the toolbar (last mode is remembered for
+managers):
 
 ### Layout mode — floor editing
 
@@ -129,7 +160,8 @@ The "Staff" button (both modes) opens a floating panel with three tabs:
   non-empty week); "Clear week" empties the shown week. A summary row
   under the grid shows each person's scheduled hours for the week.
 - **Staff** — add / edit / delete staff (name, role
-  Barista/Cashier/Server/Manager, phone, active flag). Deleting a
+  Barista/Cashier/Server/Manager, phone, active flag, 4-digit login
+  PIN). Deleting a
   person removes their schedule assignments; inactive staff cannot be
   newly assigned (existing assignments show muted and can be removed).
 - **Shifts** — shift definitions edited inline (name, start, end;
@@ -138,12 +170,11 @@ The "Staff" button (both modes) opens a floating panel with three tabs:
   whose end is not after its start runs overnight past midnight, and
   its early-morning part belongs to the previous day's assignment.
 
-The status line shows who is on duty right now (current shift +
-assigned names, or "No shift now", refreshed every minute) and an
-**Operator** select (on-duty staff first, then other active staff).
-The chosen operator is snapshotted onto bills: "Served by …" on the
-receipt slip when the first item is added, "Closed by …" on the paid
-slip. Seeded demo: 6 staff and a rotating rota for the current week
+The status line shows the logged-in user (name + role) and who is on
+duty right now (current shift + assigned names, or "No shift now",
+refreshed every minute). The logged-in user is snapshotted onto
+bills: "Served by …" on the receipt slip when the first item is
+added, "Closed by …" on the paid slip. Seeded demo: 6 staff and a rotating rota for the current week
 (two per shift, days off, nobody double-shifted).
 
 Not yet: payment methods (cash/card split), split/merge/move table,
@@ -175,14 +206,16 @@ Browser `localStorage`:
   paidAt, line items, total, openedBy/closedBy operator snapshots),
   kept until the table is cleared or a new
   order starts.
-- `cafe-manager-staff-v1` — staff (id, name, role, phone, active);
+- `cafe-manager-staff-v1` — staff (id, name, role, phone, active, pin);
   seeds 6 demo staff on first run.
 - `cafe-manager-shifts-v1` — shift definitions (id, name, start/end
   "HH:MM", overnight when end <= start); seeds Morning/Afternoon.
 - `cafe-manager-schedule-v1` — weekly rota keyed by local date
   "YYYY-MM-DD", then shift id, then staff id list; seeds a rotating
   rota for the current week.
-- `cafe-manager-current-staff-v1` — current operator staff id.
+- `cafe-manager-session-v1` — login session (staffId, loginAt).
+- `cafe-manager-current-staff-v1` — kept in sync with the session
+  staff id for compatibility.
 - `cafe-manager-mode-v1` — last used mode (`layout` / `service`).
 - `cafe-manager-panel-v1` — detail panel collapsed state.
 
