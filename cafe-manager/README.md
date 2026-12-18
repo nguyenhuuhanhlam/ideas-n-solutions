@@ -161,7 +161,10 @@ managers):
   with the table name, group and status pill (same in the options
   sheet), category tabs form one horizontally scrollable strip, and
   item rows are tight (~46px, still ≥44px touch height on phone)
-  so more drinks fit per screen. Single-column item rows.
+  so more drinks fit per screen. Single-column item rows. Row contents
+  (name/hint, price, plus badge) are vertically centered on the row,
+  and tabs/segment chips have fixed heights with centered labels so
+  siblings never shift up or down relative to each other.
   Items with sizes/modifiers open
   an options sheet (size S/M/L, sugar level, ice level, toppings with
   extra prices, note, quantity, live line total); plain items are added
