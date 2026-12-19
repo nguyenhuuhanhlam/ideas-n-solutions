@@ -49,7 +49,7 @@
     <main>
       <a class="back" href="../">← Trang chủ</a>
       <h1>AutoCAD LISP</h1>
-      <p class="sub">Các LISP tiện ích cho AutoCAD 2022, đã kiểm chứng trên bản vẽ thật. Bấm vào từng mục để xem hướng dẫn sử dụng chi tiết và tải file về.</p>
+      <p class="sub">Các LISP tiện ích cho AutoCAD, kèm hướng dẫn sử dụng chi tiết. Bấm vào từng mục để xem hướng dẫn và tải file về.</p>
 
       <details class="item">
         <summary>
@@ -139,6 +139,93 @@
             <li>Muốn đổi mức trong suốt của <code>HATCHSOLID</code>: sửa biến <code>*hs-transparency*</code> ở đầu file (mặc định 60; ví dụ muốn đục 60% thì đặt 40) rồi nạp lại file.</li>
           </ul>
           <a class="dl" href="./hatchsolid.lsp" download>Tải hatchsolid.lsp</a>
+        </div>
+      </details>
+
+      <details class="item">
+        <summary>
+          <h2>DEDUP — Xóa đường trùng, gộp thành một đường</h2>
+          <p class="desc">Loại bỏ LINE / ARC / POLYLINE chồng trùng lên nhau (kể cả chồng một phần, khác màu / linetype / lineweight) bằng OVERKILL, tùy chọn nối lại thành polyline.</p>
+          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+        </summary>
+        <div class="detail">
+          <h3>Lệnh</h3>
+          <p><code>DEDUP</code> — xử lý đường trùng trong layout hiện tại, theo toàn bộ bản vẽ hoặc vùng tự chọn.</p>
+          <h3>Chuẩn bị trước (quan trọng)</h3>
+          <ul>
+            <li>Mở hộp thoại <code>OVERKILL</code> một lần (chọn 1 đối tượng bất kỳ, bấm OK) và đặt: Tolerance <code>0.001</code> (đường lệch nhẹ thì tăng lên <code>0.01</code>); tick <em>Optimize segments within polylines</em>, <em>Combine co-linear objects that partially overlap</em>, <em>Combine co-linear objects when aligned end to end</em>; tick tất cả mục <em>Ignore object property</em> (color, layer, linetype, lineweight…).</li>
+            <li>Lệnh chạy <code>-OVERKILL</code> 2 lần và dùng lại đúng các thiết lập trên — chưa đặt thì kết quả gộp sẽ thiếu.</li>
+          </ul>
+          <h3>Cách dùng</h3>
+          <ol>
+            <li>Nạp file: gõ <code>APPLOAD</code>, chọn <code>dedup.lsp</code> (hoặc kéo thả file vào cửa sổ AutoCAD).</li>
+            <li>Gõ <code>DEDUP</code>, chọn chế độ <code>All</code> (toàn bộ LINE / ARC / POLYLINE trong layout hiện tại) hoặc <code>Select</code> (tự quét chọn vùng) — mặc định <code>Select</code>.</li>
+            <li>Chọn <code>Yes</code> / <code>No</code> cho việc nối lại thành polyline (mặc định <code>Yes</code>), rồi quét chọn nếu ở chế độ <code>Select</code>.</li>
+            <li>Quy trình tự chạy: explode polyline thành LINE / ARC, đồng nhất Color / Linetype / Lineweight về ByLayer, chạy OVERKILL 2 lần, rồi PEDIT Join nếu đã chọn <code>Yes</code>.</li>
+          </ol>
+          <h3>Lưu ý</h3>
+          <ul>
+            <li>Thử trên bản sao trước khi chạy trên bản vẽ thật. Toàn bộ quy trình nằm trong 1 nhóm Undo — gõ <code>U</code> một lần là hoàn tác hết.</li>
+            <li>Polyline bị explode nên mất width và thông tin riêng của polyline gốc; thuộc tính Color / Linetype / Lineweight bị đưa về ByLayer (layer được giữ nguyên — muốn gộp cả đường khác layer thì phải tick <em>Ignore layer</em> trong OVERKILL).</li>
+            <li>Chỉ xử lý LINE / ARC / LWPOLYLINE / POLYLINE ở layout hiện tại. Block, hatch, text, ellipse, spline không bị đụng đến; đường nằm trong block cần BEXPLODE hoặc xử lý riêng.</li>
+            <li>Layer bị khóa hoặc đóng băng sẽ không được xử lý — mở khóa trước khi chạy. Ở chế độ <code>Select</code>, đường ngoài vùng chọn trùng với đường trong vùng sẽ không được gộp, nên quét chọn rộng hơn nếu cần.</li>
+            <li>Đường lệch nhẹ về tọa độ sẽ không được nhận là trùng — tăng Tolerance của OVERKILL. PEDIT Join có thể nối nhầm nhánh ở chỗ giao nhau phức tạp, khi đó chọn <code>No</code> để giữ các đoạn LINE / ARC riêng lẻ.</li>
+            <li>Kiểm tra kết quả: <code>QSELECT</code> → Object type: Line, xem số đối tượng ở status bar trước / sau.</li>
+          </ul>
+          <a class="dl" href="./dedup.lsp" download>Tải dedup.lsp</a>
+        </div>
+      </details>
+
+      <details class="item">
+        <summary>
+          <h2>REBOUND — Tạo lại biên polyline cho hatch</h2>
+          <p class="desc">Chọn nhiều hatch một lượt, mỗi hatch được tạo lại biên dạng polyline và gắn liên kết (associative) với biên mới.</p>
+          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+        </summary>
+        <div class="detail">
+          <h3>Lệnh</h3>
+          <p><code>REBOUND</code> — với từng hatch đã chọn, chạy HATCHEDIT → Recreate Boundary → Polyline → Yes (associate).</p>
+          <h3>Cách dùng</h3>
+          <ol>
+            <li>Nạp file: gõ <code>APPLOAD</code>, chọn <code>rebound.lsp</code> (hoặc kéo thả file vào cửa sổ AutoCAD).</li>
+            <li>Gõ <code>REBOUND</code>, click hoặc quét chọn các hatch cần tạo lại biên, bấm Enter để kết thúc chọn.</li>
+            <li>Mỗi hatch có thêm 1 biên polyline mới quanh nó và trở thành associative: sửa biên thì hatch cập nhật theo.</li>
+          </ol>
+          <h3>Lưu ý</h3>
+          <ul>
+            <li>Dùng khi biên gốc đã bị xóa hoặc hatch mất liên kết với biên. Nếu biên gốc vẫn còn, lệnh tạo thêm biên mới và chuyển liên kết sang biên mới — biên cũ vẫn nằm lại trong bản vẽ, cần tự xóa nếu thừa.</li>
+            <li>Lệnh rất gọn: không báo cáo số lượng, không gom thành 1 bước Undo (mỗi hatch là 1 bước Undo riêng). Nên thử với 1 hatch trước và kiểm tra biên tạo ra.</li>
+            <li>Mở khóa layer của hatch trước khi chạy; hatch trên layer khóa có thể làm HATCHEDIT lỗi và ảnh hưởng các hatch còn lại trong lượt chọn.</li>
+          </ul>
+          <a class="dl" href="./rebound.lsp" download>Tải rebound.lsp</a>
+        </div>
+      </details>
+
+      <details class="item">
+        <summary>
+          <h2>MERGEHATCH — Gộp nhiều hatch thành một hatch</h2>
+          <p class="desc">Gộp nhiều hatch thành 1 hatch duy nhất lấy thuộc tính của hatch mẫu, tùy chọn Union để lấp kín vùng chồng nhau.</p>
+          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+        </summary>
+        <div class="detail">
+          <h3>Lệnh</h3>
+          <p><code>MHH</code> — gộp các hatch đã chọn thành 1 hatch, xóa các hatch cũ và biên tạm sau khi gộp xong.</p>
+          <h3>Cách dùng</h3>
+          <ol>
+            <li>Nạp file: gõ <code>APPLOAD</code>, chọn <code>mergehatch.lsp</code> (hoặc kéo thả file vào cửa sổ AutoCAD).</li>
+            <li>Gõ <code>MHH</code>, chọn 1 hatch mẫu (hatch mới lấy thuộc tính của hatch này), rồi chọn các hatch cần gộp — quét cả hatch mẫu cũng được, mẫu chỉ tính 1 lần. Cần ít nhất 2 hatch.</li>
+            <li>Chọn <code>Union</code> hoặc <code>Normal</code> (mặc định <code>Normal</code>): <code>Union</code> hợp nhất các vùng thành vùng liền, lấp kín phần chồng nhau; <code>Normal</code> giữ nguyên các vòng biên, vùng chồng / lỗ vẫn theo hatch style của hatch mẫu.</li>
+            <li>Lệnh tự tạo lại biên cho từng hatch, tạo 1 hatch mới, copy thuộc tính từ hatch mẫu (pattern, hatch style, layer, màu, linetype và linetype scale, lineweight, độ trong suốt, pattern scale và angle), rồi xóa hatch cũ và biên tạm. Dòng lệnh báo số hatch đã gộp.</li>
+          </ol>
+          <h3>Lưu ý</h3>
+          <ul>
+            <li>Chạy trên AutoCAD for Windows 2015 trở lên (dùng ActiveX); không chạy trên AutoCAD for Mac.</li>
+            <li>Thử trên bản sao trước. Toàn bộ thao tác nằm trong 1 nhóm Undo — gõ <code>U</code> là hoàn tác; UCS, CMDECHO và DELOBJ được trả lại như cũ kể cả khi lỗi.</li>
+            <li>Hatch trên layer khóa bị loại khỏi lựa chọn ngay từ đầu. Hatch mới không còn associative với biên.</li>
+            <li>Origin, gradient và màu nền của hatch mẫu không nằm trong danh sách thuộc tính được copy — hatch mẫu thuộc các dạng này thì kiểm tra lại kết quả sau khi gộp.</li>
+            <li>Nếu không thêm được vòng biên nào vào hatch mới, hatch cũ được giữ nguyên và có thông báo. Nếu chỉ một số vòng thêm được, vẫn gộp tiếp — kiểm tra kỹ kết quả, sai thì <code>U</code> hoàn tác.</li>
+          </ul>
+          <a class="dl" href="./mergehatch.lsp" download>Tải mergehatch.lsp</a>
         </div>
       </details>
 
