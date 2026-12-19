@@ -12,23 +12,21 @@
         font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
         display: flex; align-items: flex-start; justify-content: center; padding: 48px 20px;
       }
-      main { width: 100%; max-width: 880px; }
+      main { width: 100%; max-width: 720px; }
       .back { color: #8ab8ff; text-decoration: none; font-size: 14px; }
       .back:hover { text-decoration: underline; }
       h1 { font-size: 28px; margin: 14px 0 6px; }
-      .sub { color: #8b95a9; font-size: 14.5px; line-height: 1.6; margin-bottom: 28px; }
-      .item {
-        background: #171b24; border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 14px; padding: 20px 22px; margin-bottom: 14px;
-      }
-      .item summary { cursor: pointer; list-style: none; }
+      .sub { color: #8b95a9; font-size: 14.5px; line-height: 1.6; margin: 0 0 24px; }
+      .list { border-top: 1px solid rgba(255,255,255,.12); }
+      .item { border-bottom: 1px solid rgba(255,255,255,.12); }
+      .item summary { display: block; padding: 14px 4px; cursor: pointer; list-style: none; }
       .item summary::-webkit-details-marker { display: none; }
-      .item h2 { font-size: 18px; margin: 0 0 6px; color: #ffd166; display: inline; }
-      .item .desc { margin: 6px 0 0; color: #c6cdd9; font-size: 14px; line-height: 1.6; }
-      .hint { font-size: 13.5px; color: #8ab8ff; display: inline-block; margin-top: 10px; }
-      .item[open ] .hint { display: none; }
-      .detail { border-top: 1px solid rgba(255, 255, 255, 0.12); margin-top: 16px; padding-top: 6px; }
+      .item summary:hover .title { color: #ffd166; }
+      .title { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; color: #aeb8c8; }
+      .desc { display: block; margin-top: 2px; color: #8b95a9; font-size: 13.5px; line-height: 1.5; }
+      .detail { padding: 0 4px 18px; }
       .detail h3 { font-size: 15px; margin: 18px 0 6px; color: #e8ecf3; }
+      .detail h3:first-child { margin-top: 2px; }
       .detail p, .detail li { color: #c6cdd9; font-size: 14px; line-height: 1.65; }
       .detail ul, .detail ol { margin: 4px 0 8px; padding-left: 22px; }
       .detail li { margin-bottom: 3px; }
@@ -37,11 +35,8 @@
         border-radius: 6px; padding: 1px 6px; font-size: 13px;
         font-family: "Cascadia Mono", Consolas, monospace; color: #ffd166;
       }
-      .dl {
-        display: inline-block; margin-top: 14px; color: #8ab8ff; text-decoration: none;
-        border: 1px solid rgba(138, 184, 255, 0.5); border-radius: 10px; padding: 8px 14px; font-size: 14px;
-      }
-      .dl:hover { border-color: #8ab8ff; }
+      .dl { display: inline-block; margin-top: 14px; color: #8ab8ff; text-decoration: none; font-size: 14px; }
+      .dl:hover { text-decoration: underline; }
       .note { margin-top: 24px; color: #8b95a9; font-size: 13px; line-height: 1.6; }
     </style>
   </head>
@@ -51,11 +46,11 @@
       <h1>AutoCAD LISP</h1>
       <p class="sub">Các LISP tiện ích cho AutoCAD, kèm hướng dẫn sử dụng chi tiết. Bấm vào từng mục để xem hướng dẫn và tải file về.</p>
 
+      <div class="list">
       <details class="item">
         <summary>
-          <h2>PLOTPDF — In hàng loạt khung rectang ra PDF</h2>
-          <p class="desc">Chọn nhiều rectang trong model space, mỗi rectang in ra 1 file PDF riêng, đúng theo thứ tự click chọn.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">PLOTPDF</span>
+          <span class="desc">Chọn nhiều rectang trong model space, mỗi rectang in ra 1 file PDF riêng.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -88,9 +83,8 @@
 
       <details class="item">
         <summary>
-          <h2>PLOTPDF-MAC — In hàng loạt ra PDF theo cấu hình của từng máy</h2>
-          <p class="desc">Bản PLOTPDF không khai cứng máy in và khổ giấy: giữ nguyên cấu hình in hiện tại của từng máy, gồm cả AutoCAD for Mac.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">PLOTPDF-MAC</span>
+          <span class="desc">Bản PLOTPDF giữ nguyên cấu hình in hiện tại của từng máy, gồm AutoCAD for Mac.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -117,9 +111,8 @@
 
       <details class="item">
         <summary>
-          <h2>HATCHSOLID — Chuyển toàn bộ hatch thành SOLID</h2>
-          <p class="desc">Đổi mọi hatch sang fill SOLID giữ nguyên màu, đã kiểm chứng trên bản vẽ thật 1191 hatch.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">HATCHSOLID</span>
+          <span class="desc">Đổi mọi hatch sang fill SOLID, giữ nguyên màu.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -144,9 +137,8 @@
 
       <details class="item">
         <summary>
-          <h2>DEDUP — Xóa đường trùng, gộp thành một đường</h2>
-          <p class="desc">Loại bỏ LINE / ARC / POLYLINE chồng trùng lên nhau (kể cả chồng một phần, khác màu / linetype / lineweight) bằng OVERKILL, tùy chọn nối lại thành polyline.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">DEDUP</span>
+          <span class="desc">Xóa LINE / ARC / POLYLINE chồng trùng bằng OVERKILL, tùy chọn nối lại thành polyline.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -178,9 +170,8 @@
 
       <details class="item">
         <summary>
-          <h2>REBOUND — Tạo lại biên polyline cho hatch</h2>
-          <p class="desc">Chọn nhiều hatch một lượt, mỗi hatch được tạo lại biên dạng polyline và gắn liên kết (associative) với biên mới.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">REBOUND</span>
+          <span class="desc">Tạo lại biên polyline cho nhiều hatch, gắn liên kết với biên mới.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -203,9 +194,8 @@
 
       <details class="item">
         <summary>
-          <h2>MERGEHATCH — Gộp nhiều hatch thành một hatch</h2>
-          <p class="desc">Gộp nhiều hatch thành 1 hatch duy nhất lấy thuộc tính của hatch mẫu, tùy chọn Union để lấp kín vùng chồng nhau.</p>
-          <span class="hint">Xem hướng dẫn sử dụng ▾</span>
+          <span class="title">MERGEHATCH</span>
+          <span class="desc">Gộp nhiều hatch thành một, lấy thuộc tính của hatch mẫu.</span>
         </summary>
         <div class="detail">
           <h3>Lệnh</h3>
@@ -229,6 +219,7 @@
         </div>
       </details>
 
+      </div>
       <p class="note">Các LISP khác sẽ xuất hiện tại đây khi hoàn thiện và được kiểm chứng.</p>
     </main>
   </body>
