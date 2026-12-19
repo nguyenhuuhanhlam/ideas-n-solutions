@@ -180,16 +180,17 @@ function setPane(x, opacity, animate) {
 /* Chuyển ngày kèm hiệu ứng trượt: dir = 1 (sang ngày sau), -1 (về ngày trước). */
 function selectDay(i, dir) {
   if (i === selected || i < 0 || i >= DAYS.length) { setPane(0, null, true); return; }
-  document.dispatchEvent(new Event("daychange"));
   const direction = dir || (i > selected ? 1 : -1);
   if (reducedMotion) {
     selected = i; renderTabs(); renderDay(); setPane(0, null, false);
+    document.dispatchEvent(new Event("dayshown"));
     return;
   }
   const w = Math.min(pane.offsetWidth || 360, 480);
   setPane(-direction * w * 0.35, 0, true);
   window.setTimeout(() => {
     selected = i; renderTabs(); renderDay();
+    document.dispatchEvent(new Event("dayshown"));
     setPane(direction * w * 0.35, 0, false);
     requestAnimationFrame(() => requestAnimationFrame(() => setPane(0, null, true)));
   }, 170);
@@ -256,13 +257,19 @@ weekBtn.addEventListener("click", () => {
 /* Đọc thời khóa biểu ngày đang xem bằng file audio tạo sẵn
    (giọng vi-VN-HoaiMyNeural, audio/day-0.mp3 ... day-4.mp3):
    "Thứ Hai có các môn: Ngữ văn, Lịch sử... Nhắc lại, thứ Hai có các môn: ..."
-   File lỗi thì rơi về giọng máy (Web Speech). */
+   Tự động đọc khi mở app / chuyển ngày (công tắc Tự động đọc, lưu localStorage).
+   Trình duyệt chặn tự phát khi chưa có tương tác đầu tiên thì hiện nút Đọc;
+   đang đọc chỉ hiện nút Dừng. File lỗi rơi về giọng máy (Web Speech). */
 (() => {
   const btn = $("speakBtn");
   const label = btn.querySelector("span");
+  const toggle = $("autoReadToggle");
   const audio = new Audio();
   audio.preload = "auto";
   let speaking = false;
+  let autoRead = true;
+  try { autoRead = localStorage.getItem("tkb-auto-read") !== "off"; } catch (e) {}
+  toggle.checked = autoRead;
 
   function daySentence(day) {
     const seen = [];
@@ -273,21 +280,24 @@ weekBtn.addEventListener("click", () => {
     return `${day.name} có các môn: ${seen.join(", ")}.`;
   }
 
-  function setSpeaking(on) {
-    speaking = on;
-    btn.classList.toggle("speaking", on);
-    label.textContent = on ? "Dừng" : "Đọc";
+  /* Trạng thái nút: đang đọc -> Dừng; tắt tự động / bị chặn tự phát -> Đọc;
+     tự động bật và không đọc -> ẩn. */
+  function refreshBtn(blocked) {
+    btn.classList.toggle("speaking", speaking);
+    label.textContent = speaking ? "Dừng" : "Đọc";
+    btn.hidden = speaking ? false : (autoRead && !blocked);
   }
 
   function stop() {
     audio.pause();
     audio.currentTime = 0;
     if ("speechSynthesis" in window) speechSynthesis.cancel();
-    setSpeaking(false);
+    speaking = false;
+    refreshBtn(false);
   }
 
   function speakFallback(day) {
-    if (!("speechSynthesis" in window)) { setSpeaking(false); return; }
+    if (!("speechSynthesis" in window)) { speaking = false; refreshBtn(true); return; }
     const first = daySentence(day);
     const repeat = "Nhắc lại, " + first.charAt(0).toLowerCase() + first.slice(1);
     const utter = new SpeechSynthesisUtterance(`${first} ${repeat}`);
@@ -295,23 +305,49 @@ weekBtn.addEventListener("click", () => {
     utter.rate = 0.95;
     const viVoice = speechSynthesis.getVoices().find((v) => /^vi/i.test(v.lang));
     if (viVoice) utter.voice = viVoice;
-    utter.onend = utter.onerror = () => { if (speaking) setSpeaking(false); };
+    utter.onend = utter.onerror = () => { speaking = false; refreshBtn(false); };
     speechSynthesis.cancel();
     speechSynthesis.speak(utter);
   }
 
-  audio.addEventListener("ended", () => setSpeaking(false));
+  function playDay() {
+    speaking = true;
+    refreshBtn(false);
+    audio.src = `audio/day-${selected}.mp3`;
+    const p = audio.play();
+    if (p && p.catch) p.catch((err) => {
+      if (!speaking) return;
+      if (err && err.name === "NotAllowedError") {
+        /* Chưa có tương tác đầu tiên: chờ người dùng bấm Đọc. */
+        speaking = false;
+        refreshBtn(true);
+      } else if (err && err.name !== "AbortError") {
+        speakFallback(DAYS[selected]);
+      }
+    });
+  }
+
+  audio.addEventListener("ended", () => { speaking = false; refreshBtn(false); });
   audio.addEventListener("error", () => { if (speaking) speakFallback(DAYS[selected]); });
 
   btn.addEventListener("click", () => {
-    if (speaking) { stop(); return; }
-    setSpeaking(true);
-    audio.src = `audio/day-${selected}.mp3`;
-    audio.play().catch(() => { if (speaking) speakFallback(DAYS[selected]); });
+    if (speaking) stop(); else playDay();
   });
 
-  /* Chuyển ngày khi đang đọc thì dừng, tránh đọc lệch ngày đang xem. */
-  document.addEventListener("daychange", () => { if (speaking) stop(); });
+  toggle.addEventListener("change", () => {
+    autoRead = toggle.checked;
+    try { localStorage.setItem("tkb-auto-read", autoRead ? "on" : "off"); } catch (e) {}
+    if (autoRead) playDay(); else stop();
+  });
+
+  /* Chuyển ngày xong: tự đọc ngày mới, hoặc dừng nếu tắt tự động. */
+  document.addEventListener("dayshown", () => {
+    if (autoRead) playDay(); else if (speaking) stop();
+  });
+
+  refreshBtn(false);
+  /* Mở app: tự đọc ngày đang xem (thường là hôm nay). */
+  if (autoRead) playDay();
 })();
 
 renderTabs();

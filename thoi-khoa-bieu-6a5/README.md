@@ -7,7 +7,7 @@ trong bảng thời khóa biểu của trường.
 - Tự mở đúng ngày hôm nay (cuối tuần mở Thứ Hai), tab Thứ 2–6, vuốt trượt chuyển ngày (nội dung theo ngón tay).
 - Tiết đôi cùng môn + giáo viên gộp thành một thẻ.
 - Mục "Chuẩn bị cho ngày mai" liệt kê môn cần soạn cặp.
-- Nút Đọc (FAB): đọc "Thứ X có các môn: ..., nhắc lại..." bằng file audio tạo sẵn audio/day-*.mp3 (giọng vi-VN-HoaiMyNeural, Edge-TTS).
+- Tự động đọc khi mở app/chuyển ngày (công tắc Tự động đọc, lưu lựa chọn; đang đọc hiện nút Dừng; trình duyệt chặn tự phát lần đầu thì hiện nút Đọc). Đọc "Thứ X có các môn: ..., nhắc lại..." bằng file audio tạo sẵn audio/day-*.mp3 (giọng vi-VN-HoaiMyNeural, Edge-TTS).
 - Nút "Cả tuần" xem bảng tổng; in được (Ctrl+P chỉ in bảng tuần).
 - Thêm vào màn hình chính điện thoại qua manifest (icon 6A5).
 
