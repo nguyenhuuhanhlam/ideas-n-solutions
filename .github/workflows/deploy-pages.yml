@@ -91,7 +91,8 @@ jobs:
           cp -r anime-chat/* _site/anime-chat/
           cp -r twenty-clone/* _site/twenty-clone/
           cp -r agri-sales/* _site/agri-sales/
-          cp -r cafe-manager/* _site/cafe-manager _site/thoi-khoa-bieu-6a5/
+          cp -r cafe-manager/* _site/cafe-manager/
+          cp -r thoi-khoa-bieu-6a5/* _site/thoi-khoa-bieu-6a5/
           cp index.html _site/index.html
       - uses: actions/configure-pages@v5
         with:
