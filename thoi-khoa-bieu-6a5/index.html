@@ -8,7 +8,7 @@
 <title>Thời khóa biểu 6A5</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261219b">
+<link rel="stylesheet" href="style.css?v=20261219c">
 </head>
 <body>
 <header class="top">
@@ -31,12 +31,14 @@
     <button id="weekBtn" class="ghost" type="button">Cả tuần</button>
   </section>
 
-  <ol class="periods" id="periods"></ol>
+  <div id="dayPane">
+    <ol class="periods" id="periods"></ol>
 
-  <section class="prep" id="prep" aria-label="Chuẩn bị cho ngày mai">
-    <h3 id="prepTitle">Chuẩn bị cho ngày mai</h3>
-    <div class="chips" id="prepChips"></div>
-  </section>
+    <section class="prep" id="prep" aria-label="Chuẩn bị cho ngày mai">
+      <h3 id="prepTitle">Chuẩn bị cho ngày mai</h3>
+      <div class="chips" id="prepChips"></div>
+    </section>
+  </div>
 
   <section class="week" id="weekView" hidden aria-label="Thời khóa biểu cả tuần">
     <div class="week-scroll">
@@ -50,6 +52,6 @@
   <p>Môn học — giáo viên, theo bảng thời khóa biểu của trường (cột 6A5).</p>
 </footer>
 
-<script src="app.js?v=20261219b"></script>
+<script src="app.js?v=20261219c"></script>
 </body>
 </html>

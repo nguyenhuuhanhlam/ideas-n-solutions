@@ -4,7 +4,7 @@ App tĩnh phong cách Material UI (màu sáng), tối ưu di động: thời kh�
 (phường Long Xuyên), giáo viên chủ nhiệm Huyên. Dữ liệu lấy từ cột 6A5 tô xanh
 trong bảng thời khóa biểu của trường.
 
-- Tự mở đúng ngày hôm nay (cuối tuần mở Thứ Hai), tab Thứ 2–6, vuốt ngang chuyển ngày.
+- Tự mở đúng ngày hôm nay (cuối tuần mở Thứ Hai), tab Thứ 2–6, vuốt trượt chuyển ngày (nội dung theo ngón tay).
 - Tiết đôi cùng môn + giáo viên gộp thành một thẻ.
 - Mục "Chuẩn bị cho ngày mai" liệt kê môn cần soạn cặp.
 - Nút "Cả tuần" xem bảng tổng; in được (Ctrl+P chỉ in bảng tuần).

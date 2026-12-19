@@ -86,7 +86,8 @@ function grouped(day) {
 function renderTabs() {
   tabsEl.innerHTML = DAYS.map((d, i) => `
     <button type="button" role="tab" data-day="${i}"
-      aria-selected="${i === selected}" class="${i === todayIdx ? "is-today" : ""}">
+      aria-selected="${i === selected}"${i === todayIdx ? ' aria-current="date"' : ""}
+      class="${i === todayIdx ? "is-today" : ""}">
       <span>${d.short}</span>
       <small>${i === todayIdx ? "Hôm nay" : d.name.replace("Thứ ", "")}</small>
       <span class="dot"></span>
@@ -146,7 +147,7 @@ function renderPrep() {
 function renderWeek() {
   const maxPeriods = Math.max(...DAYS.map((d) => d.periods.length));
   let html = "<thead><tr><th>Tiết</th>" +
-    DAYS.map((d, i) => `<th class="${i === todayIdx ? "today-col" : ""}">${d.short}</th>`).join("") +
+    DAYS.map((d, i) => `<th class="${i === todayIdx ? "today-col" : ""}">${d.short}${i === todayIdx ? '<span class="today-dot" title="Hôm nay"></span>' : ""}</th>`).join("") +
     "</tr></thead><tbody>";
   for (let p = 0; p < maxPeriods; p++) {
     html += `<tr><th>${p + 1}</th>` + DAYS.map((d, i) => {
@@ -166,10 +167,31 @@ function renderWeek() {
   $("weekTable").innerHTML = html;
 }
 
-function selectDay(i) {
-  selected = i;
-  renderTabs();
-  renderDay();
+const pane = $("dayPane");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function setPane(x, opacity, animate) {
+  pane.style.transition = animate && !reducedMotion
+    ? "transform .22s cubic-bezier(.2,.7,.3,1), opacity .22s ease" : "none";
+  pane.style.transform = x ? `translateX(${x}px)` : "";
+  pane.style.opacity = opacity == null ? "" : String(opacity);
+}
+
+/* Chuyển ngày kèm hiệu ứng trượt: dir = 1 (sang ngày sau), -1 (về ngày trước). */
+function selectDay(i, dir) {
+  if (i === selected || i < 0 || i >= DAYS.length) { setPane(0, null, true); return; }
+  const direction = dir || (i > selected ? 1 : -1);
+  if (reducedMotion) {
+    selected = i; renderTabs(); renderDay(); setPane(0, null, false);
+    return;
+  }
+  const w = Math.min(pane.offsetWidth || 360, 480);
+  setPane(-direction * w * 0.35, 0, true);
+  window.setTimeout(() => {
+    selected = i; renderTabs(); renderDay();
+    setPane(direction * w * 0.35, 0, false);
+    requestAnimationFrame(() => requestAnimationFrame(() => setPane(0, null, true)));
+  }, 170);
 }
 
 weekBtn.addEventListener("click", () => {
@@ -180,19 +202,55 @@ weekBtn.addEventListener("click", () => {
   if (show && weekView.scrollIntoView) weekView.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
-/* Vuốt ngang để chuyển ngày trên điện thoại. */
-let touchX = null;
-document.querySelector("main").addEventListener("touchstart", (e) => {
-  touchX = e.changedTouches[0].clientX;
-}, { passive: true });
-document.querySelector("main").addEventListener("touchend", (e) => {
-  if (touchX === null) return;
-  const dx = e.changedTouches[0].clientX - touchX;
-  touchX = null;
-  if (Math.abs(dx) < 60) return;
-  const next = dx < 0 ? selected + 1 : selected - 1;
-  if (next >= 0 && next < DAYS.length) selectDay(next);
-}, { passive: true });
+/* Vuốt trượt chuyển ngày: nội dung đi theo ngón tay, thả ra trượt tiếp
+   sang ngày kề hoặc bật về chỗ cũ. Ở ngày đầu/cuối kéo nặng tay hơn (lực cản). */
+(() => {
+  const main = document.querySelector("main");
+  let startX = 0, startY = 0, dx = 0, dragging = false, locked = null, startT = 0;
+
+  main.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest("button, a, .week-scroll")) return;
+    startX = e.clientX; startY = e.clientY; dx = 0;
+    dragging = true; locked = null; startT = performance.now();
+  });
+
+  main.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const mx = e.clientX - startX, my = e.clientY - startY;
+    if (!locked) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      locked = Math.abs(mx) > Math.abs(my) ? "x" : "y";
+      if (locked === "y") { dragging = false; return; } /* cuộn dọc bình thường */
+    }
+    dx = mx;
+    const atEdge = (selected === 0 && dx > 0) || (selected === DAYS.length - 1 && dx < 0);
+    const shown = atEdge ? dx * 0.35 : dx;
+    setPane(shown, 1 - Math.min(Math.abs(shown) / 700, 0.35), false);
+  });
+
+  const finish = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (locked !== "x") return;
+    const dt = Math.max(performance.now() - startT, 1);
+    const velocity = Math.abs(dx) / dt; /* px/ms */
+    const goNext = dx < 0 && selected < DAYS.length - 1;
+    const goPrev = dx > 0 && selected > 0;
+    if ((goNext || goPrev) && (Math.abs(dx) > 64 || (Math.abs(dx) > 40 && velocity > 0.5))) {
+      selectDay(selected + (goNext ? 1 : -1), goNext ? 1 : -1);
+    } else {
+      setPane(0, null, true); /* bật về */
+    }
+  };
+  main.addEventListener("pointerup", finish);
+  main.addEventListener("pointercancel", finish);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") selectDay(selected + 1, 1);
+    if (e.key === "ArrowLeft") selectDay(selected - 1, -1);
+  });
+})();
 
 renderTabs();
 renderDay();

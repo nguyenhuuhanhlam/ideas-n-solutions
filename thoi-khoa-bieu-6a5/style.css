@@ -78,10 +78,12 @@ body {
 .days button[aria-selected="true"]::after { transform: scaleX(1); }
 .days button:active { background: rgba(255,255,255,.12); }
 .days button .dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: #ffeb3b; visibility: hidden; margin-top: 2px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #ffeb3b; visibility: hidden; margin-top: 3px;
+  box-shadow: 0 0 0 2px rgba(255,235,59,.35);
 }
 .days button.is-today .dot { visibility: visible; }
+.days button.is-today small { font-weight: 700; color: #ffeb3b; }
 
 /* ---- Content ---- */
 main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
@@ -106,6 +108,13 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
 .ghost[aria-pressed="true"] {
   background: var(--primary); border-color: var(--primary); color: #fff;
   box-shadow: var(--shadow-2);
+}
+
+/* ---- Swipe pane ---- */
+#dayPane { will-change: transform, opacity; touch-action: pan-y; }
+@media (prefers-reduced-motion: reduce) {
+  #dayPane { transition: none !important; }
+  .days button::after { transition: none; }
 }
 
 /* ---- Period cards (Paper, elevation 1) ---- */
@@ -175,6 +184,11 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
 .week td b { display: block; font-size: 15px; font-weight: 500; }
 .week td span { color: var(--text-2); font-size: 13px; }
 .week td.today-col { background: var(--primary-light); }
+.week thead th.today-col { box-shadow: inset 0 -3px 0 #ffeb3b; }
+.week thead th .today-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #ffeb3b; margin-left: 6px; vertical-align: 2px;
+}
 .week tr:last-child th, .week tr:last-child td { border-bottom: 0; }
 .small { font-size: 13px; }
 footer {
