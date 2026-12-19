@@ -180,6 +180,7 @@ function setPane(x, opacity, animate) {
 /* Chuyển ngày kèm hiệu ứng trượt: dir = 1 (sang ngày sau), -1 (về ngày trước). */
 function selectDay(i, dir) {
   if (i === selected || i < 0 || i >= DAYS.length) { setPane(0, null, true); return; }
+  document.dispatchEvent(new Event("daychange"));
   const direction = dir || (i > selected ? 1 : -1);
   if (reducedMotion) {
     selected = i; renderTabs(); renderDay(); setPane(0, null, false);
@@ -250,6 +251,52 @@ weekBtn.addEventListener("click", () => {
     if (e.key === "ArrowRight") selectDay(selected + 1, 1);
     if (e.key === "ArrowLeft") selectDay(selected - 1, -1);
   });
+})();
+
+/* Đọc thời khóa biểu ngày đang xem:
+   "Thứ Hai có các môn: Ngữ văn, Lịch sử... Nhắc lại, thứ Hai có các môn: ..." */
+(() => {
+  const btn = $("speakBtn");
+  if (!("speechSynthesis" in window)) { btn.hidden = true; return; }
+  const label = btn.querySelector("span");
+  let speaking = false;
+
+  function daySentence(day) {
+    const seen = [];
+    day.periods.forEach(([subject]) => {
+      const full = (SUBJECTS[subject] || {}).full || subject;
+      if (!seen.includes(full)) seen.push(full);
+    });
+    return `${day.name} có các môn: ${seen.join(", ")}.`;
+  }
+
+  function stop() {
+    speechSynthesis.cancel();
+    speaking = false;
+    btn.classList.remove("speaking");
+    label.textContent = "Đọc";
+  }
+
+  btn.addEventListener("click", () => {
+    if (speaking) { stop(); return; }
+    const day = DAYS[selected];
+    const first = daySentence(day);
+    const repeat = "Nhắc lại, " + first.charAt(0).toLowerCase() + first.slice(1);
+    const utter = new SpeechSynthesisUtterance(`${first} ${repeat}`);
+    utter.lang = "vi-VN";
+    utter.rate = 0.95;
+    const viVoice = speechSynthesis.getVoices().find((v) => /^vi/i.test(v.lang));
+    if (viVoice) utter.voice = viVoice;
+    utter.onend = utter.onerror = () => { if (speaking) stop(); };
+    speaking = true;
+    btn.classList.add("speaking");
+    label.textContent = "Dừng";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utter);
+  });
+
+  /* Chuyển ngày khi đang đọc thì dừng, tránh đọc lệch ngày đang xem. */
+  document.addEventListener("daychange", () => { if (speaking) stop(); });
 })();
 
 renderTabs();

@@ -7,6 +7,7 @@ trong bảng thời khóa biểu của trường.
 - Tự mở đúng ngày hôm nay (cuối tuần mở Thứ Hai), tab Thứ 2–6, vuốt trượt chuyển ngày (nội dung theo ngón tay).
 - Tiết đôi cùng môn + giáo viên gộp thành một thẻ.
 - Mục "Chuẩn bị cho ngày mai" liệt kê môn cần soạn cặp.
+- Nút Đọc (FAB): đọc "Thứ X có các môn: ..., nhắc lại..." bằng giọng tiếng Việt của máy.
 - Nút "Cả tuần" xem bảng tổng; in được (Ctrl+P chỉ in bảng tuần).
 - Thêm vào màn hình chính điện thoại qua manifest (icon 6A5).
 

@@ -196,7 +196,25 @@ footer {
   padding: 20px 16px calc(28px + env(safe-area-inset-bottom));
   color: var(--text-2); font-size: 13px; text-align: center;
 }
+/* Extended FAB — đọc thời khóa biểu */
+.fab {
+  position: fixed; z-index: 1100;
+  right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 8px;
+  appearance: none; border: 0; cursor: pointer;
+  background: var(--primary); color: #fff;
+  font: inherit; font-size: 15px; font-weight: 500; letter-spacing: .02em;
+  min-height: 52px; padding: 0 20px; border-radius: 16px;
+  box-shadow: 0 3px 5px -1px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.14), 0 1px 18px rgba(0,0,0,.12);
+}
+.fab:active { background: var(--primary-dark); }
+.fab.speaking { background: #c62828; }
+.fab.speaking svg { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .fab.speaking svg { animation: none; } }
+
 @media print {
+  .fab { display: none !important; }
   .top, .ghost, .prep, footer { display: none !important; }
   .week { display: block !important; }
   body { background: #fff; }
