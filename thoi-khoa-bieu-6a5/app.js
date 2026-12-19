@@ -253,12 +253,15 @@ weekBtn.addEventListener("click", () => {
   });
 })();
 
-/* Đọc thời khóa biểu ngày đang xem:
-   "Thứ Hai có các môn: Ngữ văn, Lịch sử... Nhắc lại, thứ Hai có các môn: ..." */
+/* Đọc thời khóa biểu ngày đang xem bằng file audio tạo sẵn
+   (giọng vi-VN-HoaiMyNeural, audio/day-0.mp3 ... day-4.mp3):
+   "Thứ Hai có các môn: Ngữ văn, Lịch sử... Nhắc lại, thứ Hai có các môn: ..."
+   File lỗi thì rơi về giọng máy (Web Speech). */
 (() => {
   const btn = $("speakBtn");
-  if (!("speechSynthesis" in window)) { btn.hidden = true; return; }
   const label = btn.querySelector("span");
+  const audio = new Audio();
+  audio.preload = "auto";
   let speaking = false;
 
   function daySentence(day) {
@@ -270,16 +273,21 @@ weekBtn.addEventListener("click", () => {
     return `${day.name} có các môn: ${seen.join(", ")}.`;
   }
 
-  function stop() {
-    speechSynthesis.cancel();
-    speaking = false;
-    btn.classList.remove("speaking");
-    label.textContent = "Đọc";
+  function setSpeaking(on) {
+    speaking = on;
+    btn.classList.toggle("speaking", on);
+    label.textContent = on ? "Dừng" : "Đọc";
   }
 
-  btn.addEventListener("click", () => {
-    if (speaking) { stop(); return; }
-    const day = DAYS[selected];
+  function stop() {
+    audio.pause();
+    audio.currentTime = 0;
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+
+  function speakFallback(day) {
+    if (!("speechSynthesis" in window)) { setSpeaking(false); return; }
     const first = daySentence(day);
     const repeat = "Nhắc lại, " + first.charAt(0).toLowerCase() + first.slice(1);
     const utter = new SpeechSynthesisUtterance(`${first} ${repeat}`);
@@ -287,12 +295,19 @@ weekBtn.addEventListener("click", () => {
     utter.rate = 0.95;
     const viVoice = speechSynthesis.getVoices().find((v) => /^vi/i.test(v.lang));
     if (viVoice) utter.voice = viVoice;
-    utter.onend = utter.onerror = () => { if (speaking) stop(); };
-    speaking = true;
-    btn.classList.add("speaking");
-    label.textContent = "Dừng";
+    utter.onend = utter.onerror = () => { if (speaking) setSpeaking(false); };
     speechSynthesis.cancel();
     speechSynthesis.speak(utter);
+  }
+
+  audio.addEventListener("ended", () => setSpeaking(false));
+  audio.addEventListener("error", () => { if (speaking) speakFallback(DAYS[selected]); });
+
+  btn.addEventListener("click", () => {
+    if (speaking) { stop(); return; }
+    setSpeaking(true);
+    audio.src = `audio/day-${selected}.mp3`;
+    audio.play().catch(() => { if (speaking) speakFallback(DAYS[selected]); });
   });
 
   /* Chuyển ngày khi đang đọc thì dừng, tránh đọc lệch ngày đang xem. */
