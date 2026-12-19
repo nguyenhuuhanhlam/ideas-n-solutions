@@ -107,14 +107,14 @@ function renderDay() {
   const cards = grouped(day).map((g) => {
     const s = SUBJECTS[g.subject] || { full: g.subject };
     const range = g.from === g.to ? `${g.from}` : `${g.from}–${g.to}`;
-    const full = s.full !== g.subject ? ` <span class="full">· ${s.full}</span>` : "";
+    const full = s.full !== g.subject ? `<span class="full">${s.full}</span>` : "";
     const tag = g.from !== g.to ? `<span class="double-tag">Tiết đôi</span>` : "";
     return `<li class="period" style="${chipVars(g.subject)}">
       <div class="no"><span>Tiết</span><b>${range}</b></div>
       <div class="what">
-        <div class="subject">${g.subject}${full}</div>
-        <div class="teacher">Giáo viên: <b>${g.teacher}</b></div>
-      </div>${tag}
+        <div class="subject">${g.subject}${tag}${full}</div>
+      </div>
+      <div class="teacher">${g.teacher}</div>
     </li>`;
   });
 
@@ -123,9 +123,9 @@ function renderDay() {
     cards.push(`<li class="period special">
       <div class="no"><span>Cuối</span><b>★</b></div>
       <div class="what">
-        <div class="subject">${sp.label} <span class="full">· ${sp.full}</span></div>
-        <div class="teacher">Giáo viên: <b>${sp.teacher}</b></div>
+        <div class="subject">${sp.label}<span class="full">${sp.full}</span></div>
       </div>
+      <div class="teacher">${sp.teacher}</div>
     </li>`);
   }
   periodsEl.innerHTML = cards.join("");

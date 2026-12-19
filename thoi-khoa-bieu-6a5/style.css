@@ -136,19 +136,27 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
   text-transform: uppercase; letter-spacing: .08em; opacity: .75;
 }
 .period .what { min-width: 0; flex: 1; }
-.period .subject { font-size: 20px; font-weight: 600; line-height: 1.35; }
-.period .subject .full { font-size: 14px; font-weight: 400; color: var(--text-2); }
-.period .teacher { margin-top: 1px; color: rgba(0,0,0,.42); font-size: 14px; }
-.period .teacher b { color: rgba(0,0,0,.42); font-weight: 400; }
+.period .subject {
+  font-size: clamp(23px, 6.4vw, 27px); font-weight: 650; line-height: 1.2;
+  display: flex; align-items: center; flex-wrap: wrap; column-gap: 10px;
+}
+.period .subject .full {
+  flex-basis: 100%; font-size: 13.5px; font-weight: 400;
+  color: var(--text-2); line-height: 1.35; margin-top: 1px;
+}
+.period .teacher {
+  flex: 0 0 auto; margin-left: auto; text-align: right;
+  color: rgba(0,0,0,.42); font-size: 14.5px; white-space: nowrap;
+}
 .period.special { background: var(--primary-light); }
-.period.special .subject { font-size: 17px; }
+.period.special .subject { font-size: clamp(20px, 5.6vw, 24px); }
 
 /* MUI chip */
 .double-tag {
-  flex: 0 0 auto; font-size: 12.5px; font-weight: 500;
+  font-size: 12px; font-weight: 500; line-height: 1;
   color: var(--chip-text, var(--primary-dark));
   background: var(--chip, var(--primary-light));
-  border-radius: 16px; padding: 5px 12px;
+  border-radius: 16px; padding: 5px 10px;
 }
 
 /* ---- Prep card ---- */
