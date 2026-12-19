@@ -17,28 +17,31 @@ tools soft teal tint. Text remains only on navigation tabs, option chips
 The canvas fills the whole viewport; the menu rail, status line, detail
 panel and menu manager are floating panels over it. The main menu is a
 vertical rail on the left edge, 36px wide, icon-only buttons with
-tooltips (mode toggle, tools, Add table, Menu, Staff, Reports, Clear
+tooltips (mode toggle, tools, Add table, Menu, Staff, Takeaway,
+Notes, Reports, Clear
 all). Item lists in the panel are single-column full-width rows, with
 item names wrapping to at most 2 lines.
 
 ### Panels on phone / tablet / desktop
 
-Panel presentation adapts to the viewport (detail, Menu, Staff and
-Report panels each are open / minimized / closed; detail collapse is
+Panel presentation adapts to the viewport (detail, Menu, Staff,
+Report, Takeaway and Notes panels each are open / minimized / closed; detail collapse is
 persisted in `cafe-manager-panel-v1`):
 
 - **Desktop (>1100px)** — unchanged: 420px detail panel on the right,
   collapsing to a slim edge tab with the table name + open-order total;
-  Menu/Staff/Report float centered and minimize to their header bar.
+  Menu/Staff/Report/Takeaway/Notes float centered and minimize to
+  their header bar.
 - **Tablet (721–1100px, e.g. iPad portrait)** — detail is a 360px
-  right drawer; Menu/Staff/Report are centered modal sheets
+  right drawer; Menu/Staff/Report/Takeaway/Notes are centered modal sheets
   (max 880px / 94vw, 88dvh). Minimized panels shrink to a floating
   **icon dock** on the right edge (40px buttons); tapping an icon
   restores that panel. Only one panel is open at a time — opening a
   modal minimizes the detail panel into the dock (its icon carries the
   table chip, e.g. "T3", plus a status-color dot), and vice versa.
 - **Phone (≤720px, e.g. iPhone)** — one panel at a time as a
-  full-width bottom sheet (detail max 78dvh; Menu/Staff/Report max
+  full-width bottom sheet (detail max 78dvh; Menu/Staff/Report/
+  Takeaway/Notes max
   92dvh) with a drag handle: tap the handle or swipe down on the
   handle/header to minimize into the dock (44px icons, bottom-right
   above the safe area). The rail widens to 44px with 40px buttons,
@@ -205,6 +208,43 @@ The status line appends `· N takeaway` while orders are open. On
 first run one sample open order (TA-01, two items) is seeded so the
 feature is visible — cancel it any time.
 
+### Notes — feedback, handover, order notes
+
+The "Notes" rail button (sticky-note icon, both modes, all staff)
+opens a floating panel with two tabs. Its badge counts open (not
+done) handover notes for everyone; the manager's badge also adds
+unread (`new`) feedback.
+
+- **Feedback** — anyone can send feedback: category chips
+  (Menu / Service / Operations / Other, centered), a textarea, an
+  Anonymous toggle, and a centered "Send feedback" button (toast on
+  send). The manager sees all feedback newest first with category and
+  status pills (New / Read / Done), author or "Anonymous", and time;
+  filter chips All/New/Read/Done; icon actions mark Read, mark Done
+  or delete (confirm). Opening the panel does not auto-mark anything
+  read. Non-manager staff only see their own named submissions with
+  their status — never other people's or anonymous entries — and have
+  no manage actions.
+- **Handover** — anyone can leave a note for the next shift
+  (textarea + centered "Add note"); it is stamped with the author,
+  the current shift name (or "Off-shift") and the time. Notes are
+  grouped Today / Yesterday / Earlier, newest first. Anyone can
+  **Ack** a note (recorded once per person, shown as "Acked by X");
+  the author or the manager can mark it Done (muted, struck through,
+  drops out of the badge) or delete it (confirm).
+- **Order note** — table and takeaway bills have a compact "Order
+  note" input under the receipt slip (e.g. birthday, allergy, call
+  when ready). It saves as you type, prints as a "Note: …" line on
+  the slip, survives adding/removing items, and is kept on the Paid
+  slip, in the sales ledger and in the report's expanded bill. The
+  table card and the takeaway list row show a small note icon when a
+  note is present. Cancelling / clearing / starting a new order
+  clears it with the order record.
+
+On first run two sample feedback entries (1 New, 1 Read) and two
+sample handover notes (1 open, 1 already acked) are seeded with demo
+staff authors.
+
 ### Menu manager
 
 The "Menu" button (both modes) opens the menu manager as a floating
@@ -299,9 +339,10 @@ Browser `localStorage`:
   drink menu on first run.
 - `cafe-manager-orders-v1` — open (unpaid) orders keyed by table id
   (openedAt, line items with snapshot prices, openedBy operator
-  snapshot when set).
+  snapshot when set, optional order `note`).
 - `cafe-manager-paid-v1` — paid bills keyed by table id (openedAt,
-  paidAt, line items, total, openedBy/closedBy operator snapshots),
+  paidAt, line items, total, openedBy/closedBy operator snapshots,
+  order `note`),
   kept until the table is cleared or a new
   order starts.
 - `cafe-manager-staff-v1` — staff (id, name, role, phone, active, pin);
@@ -314,13 +355,20 @@ Browser `localStorage`:
 - `cafe-manager-sales-v1` — sales ledger: array of closed bills
   (table/group, `type` dine-in/takeaway/mixed, line snapshots incl.
   category and takeaway flag, total, itemCount, openedAt/openedBy,
-  closedAt/closedBy, shiftId/shiftName, optional `sample: true` for
+  closedAt/closedBy, shiftId/shiftName, order `note`, optional
+  `sample: true` for
   seeded demo bills). When absent, current Paid bills are imported
   once and sample bills for today/yesterday are seeded.
 - `cafe-manager-takeaway-v1` — counter takeaway orders
   (`{date, seq, orders}`; daily TA-01… code sequence, each order has
   code, guestName, line items with snapshot prices, openedAt,
-  openedBy). When absent, one sample open order is seeded.
+  openedBy, optional order `note`). When absent, one sample open
+  order is seeded.
+- `cafe-manager-notes-v1` — `{feedback, handover}`: feedback entries
+  (category, text, author snapshot or `null` when anonymous,
+  createdAt, status new/read/done) and handover notes (text, author,
+  shiftName, createdAt, ackedBy list, done flag). When absent, two
+  sample feedback entries and two sample handover notes are seeded.
 - `cafe-manager-session-v1` — login session (staffId, loginAt).
 - `cafe-manager-current-staff-v1` — kept in sync with the session
   staff id for compatibility.

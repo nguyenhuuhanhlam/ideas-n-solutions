@@ -201,7 +201,13 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: #9a6a12;
   flex: none;
 }
-.table-order-count svg, .table-takeaway-count svg, .status-pill svg, .table-fact svg {
+.table-note-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #2a7f76;
+  flex: none;
+}
+.table-order-count svg, .table-takeaway-count svg, .table-note-icon svg, .status-pill svg, .table-fact svg {
   width: 13px; height: 13px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 2.2;
   stroke-linecap: round; stroke-linejoin: round;
@@ -693,6 +699,11 @@ button.takeaway-tag:hover { background: #fbeecd; }
 .qty-btn:hover { background: #f3ecd9; }
 .qty-value { min-width: 20px; text-align: center; font-weight: 700; line-height: 1; }
 
+.receipt-note {
+  padding: 8px 0 2px;
+  font-size: 12.5px; line-height: 1.5; color: #444;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
 .receipt-items-row {
   display: flex; justify-content: space-between;
   border-top: 1px dashed #8a8170;
@@ -1797,7 +1808,8 @@ body.vp-phone .panel-head { top: 30px; padding-top: 4px; }
 body.vp-phone #menu-modal,
 body.vp-phone #staff-modal,
 body.vp-phone #reports-modal,
-body.vp-phone #takeaway-modal {
+body.vp-phone #takeaway-modal,
+body.vp-phone #notes-modal {
   padding: 0;
   align-items: flex-end;
   justify-content: stretch;
@@ -1806,10 +1818,12 @@ body.vp-phone #menu-modal { z-index: 65; }
 body.vp-phone #staff-modal { z-index: 66; }
 body.vp-phone #reports-modal { z-index: 67; }
 body.vp-phone #takeaway-modal { z-index: 68; }
+body.vp-phone #notes-modal { z-index: 69; }
 body.vp-phone #menu-dialog,
 body.vp-phone #staff-dialog,
 body.vp-phone #reports-dialog,
-body.vp-phone #takeaway-dialog {
+body.vp-phone #takeaway-dialog,
+body.vp-phone #notes-dialog {
   width: 100vw;
   max-height: 92dvh;
   border-radius: 22px 22px 0 0;
@@ -1877,19 +1891,22 @@ body.vp-phone.vp-short .panel-head { top: 0; padding-top: 12px; }
 body.vp-phone.vp-short #menu-modal,
 body.vp-phone.vp-short #staff-modal,
 body.vp-phone.vp-short #reports-modal,
-body.vp-phone.vp-short #takeaway-modal {
+body.vp-phone.vp-short #takeaway-modal,
+body.vp-phone.vp-short #notes-modal {
   padding: 8px;
   align-items: center;
   justify-content: center;
 }
 body.vp-phone.vp-short #menu-dialog,
-body.vp-phone.vp-short #takeaway-dialog { width: min(560px, 94vw); }
+body.vp-phone.vp-short #takeaway-dialog,
+body.vp-phone.vp-short #notes-dialog { width: min(560px, 94vw); }
 body.vp-phone.vp-short #staff-dialog,
 body.vp-phone.vp-short #reports-dialog { width: min(880px, 94vw); }
 body.vp-phone.vp-short #menu-dialog,
 body.vp-phone.vp-short #staff-dialog,
 body.vp-phone.vp-short #reports-dialog,
-body.vp-phone.vp-short #takeaway-dialog {
+body.vp-phone.vp-short #takeaway-dialog,
+body.vp-phone.vp-short #notes-dialog {
   max-height: 94dvh;
   border-radius: 16px;
   padding: 0 16px 16px;
@@ -1906,13 +1923,15 @@ body.vp-tablet #properties { width: 360px; }
 body.vp-tablet #menu-modal,
 body.vp-tablet #staff-modal,
 body.vp-tablet #reports-modal,
-body.vp-tablet #takeaway-modal {
+body.vp-tablet #takeaway-modal,
+body.vp-tablet #notes-modal {
   padding: 16px;
   align-items: center;
   justify-content: center;
 }
 body.vp-tablet #menu-dialog,
-body.vp-tablet #takeaway-dialog { width: min(560px, 94vw); max-height: 88dvh; }
+body.vp-tablet #takeaway-dialog,
+body.vp-tablet #notes-dialog { width: min(640px, 94vw); max-height: 88dvh; }
 body.vp-tablet #staff-dialog,
 body.vp-tablet #reports-dialog { width: min(880px, 94vw); max-height: 88dvh; }
 body.vp-tablet .dialog-head-actions .icon-btn,
@@ -1934,3 +1953,142 @@ body.vp-tablet #status-line {
 body.vp-tablet #status-duty { max-width: 180px; }
 body.vp-phone.vp-short.panel-expanded #center-btn { right: 356px; }
 body.vp-tablet.panel-expanded #status-view { display: none; }
+
+/* ---------- Notes panel: feedback + handover ---------- */
+#notes-modal {
+  position: fixed; inset: 0; z-index: 64;
+  pointer-events: none;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12px;
+}
+#notes-dialog {
+  pointer-events: auto;
+  background: rgba(255, 253, 248, 0.99); border: 1px solid #e3dccb;
+  border-radius: 16px; width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 18px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+}
+#notes-dialog.minimized { width: min(320px, calc(100vw - 24px)); }
+#notes-dialog.minimized #notes-body { display: none; }
+.notes-tabs { margin: 12px auto 14px; }
+.notes-form-title, .notes-list-title {
+  margin: 16px 0 8px; font-size: 15px; line-height: 1.25;
+}
+.notes-form .notes-form-title { margin-top: 2px; }
+.notes-chips {
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; gap: 6px; margin: 8px 0;
+}
+.notes-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid #e4ddcf; background: #fffdf8; color: #5a5344;
+  font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1;
+  cursor: pointer;
+}
+.notes-chip svg {
+  width: 15px; height: 15px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.notes-chip.active { background: #e2efec; border-color: #bcd8d2; color: #1f6a61; }
+.notes-textarea {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  font: inherit; font-size: 14px; line-height: 1.45; color: #26221d;
+  padding: 9px 11px; border: 1px solid #cfc6ae; border-radius: 10px;
+  background: #fff;
+}
+.notes-anon-row {
+  display: flex; align-items: center; justify-content: center; margin-top: 8px;
+}
+.icon-btn.notes-primary-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content; min-width: min(220px, 100%); height: 44px;
+  margin: 12px auto 4px; padding: 0 20px; border-radius: 12px;
+  font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.notes-primary-btn svg { width: 18px; height: 18px; }
+.notes-filter-chips { justify-content: flex-start; margin-top: 0; }
+.notes-empty { text-align: center; margin-top: 14px; }
+.notes-list { display: flex; flex-direction: column; gap: 8px; }
+.note-card {
+  border: 1px solid #e9e1cd; border-radius: 12px;
+  background: #fffdf8; padding: 10px 12px;
+}
+.note-card-head {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  min-height: 22px;
+}
+.note-category-pill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
+  border-radius: 999px; background: #e2efec; color: #1f6a61;
+  font-size: 11.5px; font-weight: 700; line-height: 1;
+}
+.note-status-pill {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
+  border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1;
+  background: #efe9da; color: #6f675a;
+}
+.note-status-pill.new { background: #fbe7bd; color: #7a5c05; }
+.note-status-pill.read { background: #dde8f5; color: #2f4d7d; }
+.note-status-pill.done { background: #d9efdf; color: #1e6b4a; }
+.note-card-meta { margin-left: auto; font-size: 12px; color: #8a8170; line-height: 1.25; }
+.note-card-text {
+  margin: 7px 0 0; font-size: 14px; line-height: 1.5; color: #26221d;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.note-card-meta-line { margin: 7px 0 0; font-size: 12.5px; color: #8a8170; line-height: 1.35; }
+.note-card-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+  margin-top: 8px;
+}
+.handover-card.done .note-card-text {
+  color: #8a8170; text-decoration: line-through;
+}
+.notes-ack-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 14px; border-radius: 999px; margin-right: auto;
+  border: 1px solid #bcd8d2; background: #e2efec; color: #1f6a61;
+  font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1;
+  cursor: pointer;
+}
+.notes-ack-btn svg {
+  width: 15px; height: 15px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.notes-ack-btn.acked {
+  background: #d9efdf; border-color: #b9dfc4; color: #1e6b4a; cursor: default;
+}
+.notes-ack-btn:disabled { opacity: 0.75; }
+body.vp-phone .notes-chip { height: 40px; }
+body.vp-phone .notes-ack-btn { height: 40px; }
+body.vp-phone .notes-tabs .staff-tab { min-height: 44px; }
+
+/* ---------- Order note (table + takeaway bills) ---------- */
+.order-note-row {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px;
+}
+.order-note-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; color: #2a7f76;
+}
+.order-note-icon svg {
+  width: 18px; height: 18px;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.order-note-input { flex: 1; min-width: 0; }
+.ta-note-icon {
+  display: inline-flex; align-items: center; color: #2a7f76; flex: none;
+}
+.ta-note-icon svg {
+  width: 15px; height: 15px;
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.report-bill-note {
+  margin: 7px 0 0; font-size: 12.5px; line-height: 1.45; color: #444;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}

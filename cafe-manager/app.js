@@ -18,6 +18,8 @@ const CURRENT_STAFF_KEY = "cafe-manager-current-staff-v1";
 const SESSION_KEY = "cafe-manager-session-v1";
 const SALES_KEY = "cafe-manager-sales-v1";
 const TAKEAWAY_KEY = "cafe-manager-takeaway-v1";
+const NOTES_KEY = "cafe-manager-notes-v1";
+const FEEDBACK_CATEGORIES = ["Menu", "Service", "Operations", "Other"];
 const STAFF_ROLES = ["Barista", "Cashier", "Server", "Manager"];
 const ROLE_COLORS = {
   Barista: "#2a7f76", Cashier: "#3d5a99", Server: "#b7791f", Manager: "#7d4a6b",
@@ -108,6 +110,7 @@ const ICON_SVG = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
   cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.8 2.8 0 0 1 0 5.6H17M7.5 3.5c0 1.4 1.2 1.6 1.2 3M12 3.5c0 1.4 1.2 1.6 1.2 3"/></svg>',
   bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/></svg>',
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h5"/></svg>',
 };
 
 /* Unified icon set: stroke icons, viewBox 24, round caps/joins.
@@ -148,6 +151,9 @@ const ICON_PATHS = {
   download: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11"/><path d="M4.5 19.5h15"/>',
   reset: '<path d="M4.5 9a8 8 0 1 1-1 6"/><path d="M4 4v5h5"/>',
   bag: '<path d="M5.5 8h13l-1.1 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/>',
+  note: '<path d="M6 3.5h9L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h5"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  send: '<path d="M21 3.5L10.5 14M21 3.5l-6.8 17-3.7-6.5L4 10.3z"/>',
 };
 function iconSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
@@ -201,6 +207,7 @@ if (freshSeed) {
 }
 let sales = loadSales();
 let takeaway = loadTakeaway();
+let notes = loadNotes();
 let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
@@ -224,10 +231,18 @@ let staffMinimized = false;
 const panelStates = {
   detail: panelCollapsed ? "minimized" : "open",
   menu: "closed", staff: "closed", report: "closed", takeaway: "closed",
+  notes: "closed",
 };
 let takeawayView = "list"; // list | bill | add | options
 let activeTakeawayId = null;
 let takeawayMinimized = false;
+let notesMinimized = false;
+let notesTab = "feedback"; // feedback | handover
+let feedbackCategory = "Menu";
+let feedbackAnonymous = false;
+let feedbackFilter = "all"; // all | new | read | done (manager list)
+let feedbackDraft = "";
+let handoverDraft = "";
 let lastViewportClass = null;
 let staffTab = "schedule"; // schedule | staff | shifts
 let scheduleWeekStart = mondayOf(new Date());
@@ -294,6 +309,11 @@ const takeawayDialog = document.getElementById("takeaway-dialog");
 const takeawayBody = document.getElementById("takeaway-body");
 const takeawayMinimizeBtn = document.getElementById("takeaway-minimize-btn");
 const takeawayBadge = document.getElementById("takeaway-badge");
+const notesModal = document.getElementById("notes-modal");
+const notesDialog = document.getElementById("notes-dialog");
+const notesBody = document.getElementById("notes-body");
+const notesMinimizeBtn = document.getElementById("notes-minimize-btn");
+const notesBadge = document.getElementById("notes-badge");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -443,6 +463,7 @@ function loadPaid() {
               total: Number(rec.total) || 0,
               openedBy: rec.openedBy && rec.openedBy.name ? rec.openedBy : null,
               closedBy: rec.closedBy && rec.closedBy.name ? rec.closedBy : null,
+              note: typeof rec.note === "string" ? rec.note : "",
             };
           }
         }
@@ -547,6 +568,7 @@ function normalizeSale(rec) {
     shiftName: String(rec.shiftName || "Off-shift"),
     type: ["dine-in", "takeaway", "mixed"].includes(rec.type)
       ? rec.type : saleTypeForLines(lines),
+    note: typeof rec.note === "string" ? rec.note : "",
     sample: Boolean(rec.sample),
   };
 }
@@ -664,6 +686,7 @@ function loadSales() {
           openedBy: rec.openedBy || null,
           closedAt: rec.paidAt,
           closedBy: rec.closedBy || null,
+          note: rec.note || "",
           ...saleShiftFields(new Date(rec.paidAt)),
         });
         if (imported) seeded.push(imported);
@@ -698,6 +721,7 @@ function recordSaleRecord(fields) {
     openedBy: fields.openedBy || null,
     closedAt: fields.closedAt,
     closedBy: fields.closedBy || null,
+    note: typeof fields.note === "string" ? fields.note.trim() : "",
     ...saleShiftFields(closed),
   });
   if (rec) {
@@ -720,6 +744,7 @@ function recordSale(table, order, paidRec) {
     openedBy: order.openedBy || null,
     closedAt: paidRec.paidAt,
     closedBy: paidRec.closedBy || null,
+    note: order.note || paidRec.note || "",
   });
 }
 
@@ -736,6 +761,7 @@ function normalizeTakeawayOrder(rec) {
     id: String(rec.id || "ta-" + openedAt.getTime()),
     code: String(rec.code || "TA-01"),
     guestName: String(rec.guestName || ""),
+    note: typeof rec.note === "string" ? rec.note : "",
     items: rec.items,
     openedAt: rec.openedAt,
     openedBy: normalizeOperator(rec.openedBy),
@@ -833,6 +859,7 @@ function createTakeawayOrder() {
     id: "ta-" + Date.now().toString(36) + "-" + (++idCounter),
     code,
     guestName: "",
+    note: "",
     items: [],
     openedAt: new Date().toISOString(),
     openedBy: currentOperator(),
@@ -868,6 +895,145 @@ function updateTakeawayBadge() {
     btn.title = count ? "Takeaway orders (" + count + " open)" : "Takeaway orders";
     btn.setAttribute("aria-label",
       count ? "Takeaway (" + count + " open)" : "Takeaway");
+  }
+}
+
+/* ---------------- Notes: feedback box + shift handover ----------------
+   Storage: { feedback: [...], handover: [...] }. Feedback is read by
+   the manager (status new -> read -> done); staff only ever see their
+   own named submissions. Handover notes are stamped with the author
+   and the shift containing the write time, and stay "open" until
+   marked done. Seeded once with demo entries when the key is absent. */
+function normalizeFeedback(rec) {
+  if (!rec || typeof rec !== "object" || !String(rec.text || "").trim()) return null;
+  const created = new Date(rec.createdAt);
+  if (Number.isNaN(created.getTime())) return null;
+  return {
+    id: String(rec.id || "fb-" + created.getTime()),
+    category: FEEDBACK_CATEGORIES.includes(rec.category) ? rec.category : "Other",
+    text: String(rec.text).trim(),
+    author: normalizeOperator(rec.author),
+    createdAt: rec.createdAt,
+    status: ["new", "read", "done"].includes(rec.status) ? rec.status : "new",
+  };
+}
+
+function normalizeHandover(rec) {
+  if (!rec || typeof rec !== "object" || !String(rec.text || "").trim()) return null;
+  const created = new Date(rec.createdAt);
+  if (Number.isNaN(created.getTime())) return null;
+  return {
+    id: String(rec.id || "ho-" + created.getTime()),
+    text: String(rec.text).trim(),
+    author: normalizeOperator(rec.author),
+    shiftName: String(rec.shiftName || "Off-shift"),
+    createdAt: rec.createdAt,
+    ackedBy: (Array.isArray(rec.ackedBy) ? rec.ackedBy : [])
+      .map((a) => {
+        const op = normalizeOperator(a);
+        return op ? { ...op, at: a.at || rec.createdAt } : null;
+      })
+      .filter(Boolean),
+    done: Boolean(rec.done),
+  };
+}
+
+function seedNotes() {
+  const active = staff.filter((x) => x.active);
+  const byRole = (role, fallbackIdx) =>
+    active.find((x) => x.role === role) || active[fallbackIdx % Math.max(1, active.length)] || null;
+  const op = (person) => person ? { id: person.id, name: person.name } : null;
+  const barista = byRole("Barista", 1);
+  const server = byRole("Server", 3);
+  const cashier = byRole("Cashier", 2);
+  const otherServer = active.find((x) => x.role === "Server" && server && x.id !== server.id) || server;
+  const now = Date.now();
+  const morning = (shifts[0] && shifts[0].name) || "Morning";
+  const afternoon = (shifts[1] && shifts[1].name) || "Afternoon";
+  return {
+    feedback: [
+      {
+        id: "fb-sample-1", category: "Operations",
+        text: "The grinder needs recalibrating after the morning rush — shots are running fast and the first cups taste thin.",
+        author: op(barista),
+        createdAt: new Date(now - 95 * 60000).toISOString(),
+        status: "new",
+      },
+      {
+        id: "fb-sample-2", category: "Menu",
+        text: "Guests keep asking for oat milk. Could we add it as a topping option for lattes?",
+        author: op(server),
+        createdAt: new Date(now - 26 * 3600000).toISOString(),
+        status: "read",
+      },
+    ],
+    handover: [
+      {
+        id: "ho-sample-1",
+        text: "Oat milk is low — one carton left in the fridge. Please order more today.",
+        author: op(barista), shiftName: morning,
+        createdAt: new Date(now - 70 * 60000).toISOString(),
+        ackedBy: [], done: false,
+      },
+      {
+        id: "ho-sample-2",
+        text: "Table 6 wobbles a little — maintenance has been called, keep an eye on it until they come.",
+        author: op(otherServer), shiftName: afternoon,
+        createdAt: new Date(now - 5 * 3600000).toISOString(),
+        ackedBy: cashier
+          ? [{ id: cashier.id, name: cashier.name, at: new Date(now - 4 * 3600000).toISOString() }]
+          : [],
+        done: false,
+      },
+    ],
+  };
+}
+
+function loadNotes() {
+  try {
+    const raw = localStorage.getItem(NOTES_KEY);
+    if (raw == null) {
+      const seeded = seedNotes();
+      try { localStorage.setItem(NOTES_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return {
+        feedback: (Array.isArray(parsed.feedback) ? parsed.feedback : [])
+          .map(normalizeFeedback).filter(Boolean),
+        handover: (Array.isArray(parsed.handover) ? parsed.handover : [])
+          .map(normalizeHandover).filter(Boolean),
+      };
+    }
+  } catch (e) { /* fall through */ }
+  return { feedback: [], handover: [] };
+}
+
+function saveNotes() {
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (e) { /* ignore */ }
+}
+
+/* Rail/dock badge: open handover notes for everyone; the manager also
+   sees unread (status "new") feedback in the count. */
+function notesBadgeCount() {
+  const openHandover = notes.handover.filter((n) => !n.done).length;
+  if (!isManager()) return openHandover;
+  return openHandover + notes.feedback.filter((f) => f.status === "new").length;
+}
+
+function updateNotesBadge() {
+  if (!notesBadge) return;
+  const count = notesBadgeCount();
+  notesBadge.hidden = count === 0;
+  notesBadge.textContent = String(count);
+  const btn = document.getElementById("notes-btn");
+  if (btn) {
+    const label = count ? "Notes (" + count + " open)" : "Notes";
+    btn.title = count
+      ? "Notes — feedback & shift handover (" + count + " open)"
+      : "Notes — feedback & shift handover";
+    btn.setAttribute("aria-label", label);
   }
 }
 
@@ -956,6 +1122,7 @@ const PANEL_META = {
   staff: { icon: "users", label: "Staff panel" },
   report: { icon: "chart", label: "End-of-day report" },
   takeaway: { icon: "bag", label: "Takeaway orders" },
+  notes: { icon: "note", label: "Notes" },
 };
 
 function panelDom(name) {
@@ -963,6 +1130,7 @@ function panelDom(name) {
   if (name === "staff") return { wrap: staffModal, dialog: staffDialog, btn: staffMinimizeBtn, expandLabel: "Expand staff panel", minimizeLabel: "Minimize staff panel" };
   if (name === "report") return { wrap: reportsModal, dialog: reportsDialog, btn: reportsMinimizeBtn, expandLabel: "Expand report panel", minimizeLabel: "Minimize report panel" };
   if (name === "takeaway") return { wrap: takeawayModal, dialog: takeawayDialog, btn: takeawayMinimizeBtn, expandLabel: "Expand takeaway panel", minimizeLabel: "Minimize takeaway panel" };
+  if (name === "notes") return { wrap: notesModal, dialog: notesDialog, btn: notesMinimizeBtn, expandLabel: "Expand notes panel", minimizeLabel: "Minimize notes panel" };
   return null;
 }
 
@@ -990,9 +1158,10 @@ function applyPanelDom(name) {
     if (name === "staff") staffMinimized = state === "minimized";
     if (name === "report") reportMinimized = state === "minimized";
     if (name === "takeaway") takeawayMinimized = state === "minimized";
+    if (name === "notes") notesMinimized = state === "minimized";
   }
   document.body.classList.toggle("modal-open",
-    ["menu", "staff", "report", "takeaway"].some((n) => panelStates[n] === "open"));
+    ["menu", "staff", "report", "takeaway", "notes"].some((n) => panelStates[n] === "open"));
 }
 
 function applyAllPanels() {
@@ -1042,6 +1211,7 @@ function restorePanel(name) {
   else if (name === "staff") openStaffManager();
   else if (name === "report") openReport();
   else if (name === "takeaway") openTakeawayPanel();
+  else if (name === "notes") openNotesPanel();
 }
 
 /* Minimized-panel dock: floating icon stack (phone bottom-right, tablet
@@ -1075,6 +1245,11 @@ function renderDock() {
       const badge = makeEl("span", "dock-badge", String(takeaway.orders.length));
       btn.appendChild(badge);
       label = "Restore takeaway orders — " + takeaway.orders.length + " open";
+    }
+    if (name === "notes" && notesBadgeCount() > 0) {
+      const badge = makeEl("span", "dock-badge", String(notesBadgeCount()));
+      btn.appendChild(badge);
+      label = "Restore notes — " + notesBadgeCount() + " open";
     }
     if (name === "detail") {
       const active = mode === "service" ? tableById(serviceTableId) : selected();
@@ -1403,6 +1578,16 @@ function fillTableCard(el, t) {
       ta.appendChild(document.createTextNode(String(taCount)));
       head.appendChild(ta);
     }
+    const noteText = String(
+      (status === "occupied" && order && order.note) ||
+      (status === "paid" && paidRec && paidRec.note) || "").trim();
+    if (noteText) {
+      const noteIcon = document.createElement("span");
+      noteIcon.className = "table-note-icon";
+      noteIcon.title = "Order note: " + noteText;
+      noteIcon.innerHTML = ICON_SVG.note;
+      head.appendChild(noteIcon);
+    }
   }
   if (density === "tiny") {
     const dot = document.createElement("span");
@@ -1559,6 +1744,7 @@ function render() {
   if (mode === "layout") renderProperties();
   else renderOrderPanel();
   renderTakeawayPanel();
+  renderNotesPanel();
   renderStatus();
   renderPanelChrome();
 }
@@ -1620,6 +1806,7 @@ function renderStatus() {
       (paidCount ? " · " + paidCount + " paid" : "")) +
     (taOpen ? " · " + taOpen + " takeaway" : "");
   updateTakeawayBadge();
+  updateNotesBadge();
   renderDutyStatus();
   statusView.textContent = "View (" + Math.round(-viewX) + ", " +
     Math.round(-viewY) + ") px";
@@ -2009,6 +2196,13 @@ document.getElementById("menu-btn").addEventListener("click", openMenuManager);
 document.getElementById("staff-btn").addEventListener("click", openStaffManager);
 document.getElementById("reports-btn").addEventListener("click", openReport);
 document.getElementById("takeaway-btn").addEventListener("click", openTakeawayPanel);
+document.getElementById("notes-btn").addEventListener("click", openNotesPanel);
+document.getElementById("notes-close-btn").addEventListener("click", closeNotesPanel);
+notesModal.addEventListener("pointerdown", (e) => {
+  if (e.target === notesModal) closeNotesPanel();
+});
+notesMinimizeBtn.addEventListener("click",
+  () => setNotesMinimized(panelStates.notes !== "minimized"));
 document.getElementById("takeaway-close-btn").addEventListener("click", closeTakeawayPanel);
 takeawayModal.addEventListener("pointerdown", (e) => {
   if (e.target === takeawayModal) closeTakeawayPanel();
@@ -2078,6 +2272,7 @@ attachSheetSwipe(document.querySelector("#menu-dialog .dialog-head"), "menu");
 attachSheetSwipe(document.querySelector("#staff-dialog .dialog-head"), "staff");
 attachSheetSwipe(document.querySelector("#reports-dialog .dialog-head"), "report");
 attachSheetSwipe(document.querySelector("#takeaway-dialog .dialog-head"), "takeaway");
+attachSheetSwipe(document.querySelector("#notes-dialog .dialog-head"), "notes");
 menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(panelStates.menu !== "minimized"));
 function setMenuMinimized(next) {
   if (next) minimizePanel("menu"); else openPanel("menu");
@@ -2510,6 +2705,11 @@ function renderReceipt(ctx, rec, isPaid) {
   }
   slip.appendChild(list);
 
+  const orderNote = String(rec.note || "").trim();
+  if (orderNote) {
+    slip.appendChild(makeEl("div", "receipt-note", "Note: " + orderNote));
+  }
+
   const itemsRow = makeEl("div", "receipt-items-row");
   itemsRow.appendChild(makeEl("span", null, "Items:"));
   itemsRow.appendChild(makeEl("span", null, String(orderItemCount(rec))));
@@ -2536,6 +2736,35 @@ function renderReceipt(ctx, rec, isPaid) {
   foot.appendChild(makeEl("div", "receipt-barcode"));
   slip.appendChild(foot);
   return slip;
+}
+
+/* Order note input (table + takeaway bills): compact icon + input row
+   under the receipt. Typing saves immediately without a re-render, so
+   focus/caret are never lost; blur trims and re-renders the slip. */
+function renderOrderNoteRow(ctx, rec) {
+  const row = makeEl("label", "order-note-row");
+  const icon = makeEl("span", "order-note-icon");
+  icon.innerHTML = iconSvg("note");
+  row.appendChild(icon);
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = ctx.kind === "takeaway" ? "ta-order-note" : "order-note";
+  input.className = "order-note-input";
+  input.placeholder = "Order note (e.g. birthday, allergy, call when ready)";
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Order note");
+  input.value = rec.note || "";
+  input.addEventListener("input", () => {
+    rec.note = input.value;
+    ctxSave(ctx);
+  });
+  input.addEventListener("change", () => {
+    rec.note = input.value.trim();
+    ctxSave(ctx);
+    render();
+  });
+  row.appendChild(input);
+  return row;
 }
 
 function renderOrderPanel() {
@@ -2674,6 +2903,7 @@ function renderOrderPanel() {
     orderBodyEl.appendChild(makeEl("p", "panel-note", "No items yet."));
   } else {
     orderBodyEl.appendChild(renderReceipt(tableCtx(table), order, false));
+    orderBodyEl.appendChild(renderOrderNoteRow(tableCtx(table), order));
   }
 
   const actions = makeEl("div", "order-actions");
@@ -2700,6 +2930,7 @@ function renderOrderPanel() {
           total: orderTotal(order),
           openedBy: order.openedBy || null,
           closedBy: currentOperator(),
+          note: String(order.note || "").trim(),
         };
         recordSale(table, order, paid[table.id]);
         delete orders[table.id];
@@ -3067,6 +3298,12 @@ function renderTakeawayPanel(force) {
       title.innerHTML = iconSvg("bag");
       title.appendChild(makeEl("span", null,
         rec.code + (rec.guestName ? " · " + rec.guestName : "")));
+      if (String(rec.note || "").trim()) {
+        const noteIcon = makeEl("span", "ta-note-icon");
+        noteIcon.title = "Order note: " + String(rec.note).trim();
+        noteIcon.innerHTML = iconSvg("note");
+        title.appendChild(noteIcon);
+      }
       main.appendChild(title);
       main.appendChild(makeEl("span", "ta-order-meta",
         formatTime(new Date(rec.openedAt)) + " · " + elapsedMinutes(rec) +
@@ -3149,6 +3386,7 @@ function renderTakeawayPanel(force) {
   } else {
     takeawayBody.appendChild(renderReceipt(ctx, order, false));
   }
+  takeawayBody.appendChild(renderOrderNoteRow(ctx, order));
 
   const actions = makeEl("div", "order-actions");
   const addBtn = iconBtn("primary-btn action-center", "plus", "Add items");
@@ -3174,6 +3412,7 @@ function renderTakeawayPanel(force) {
         openedBy: order.openedBy || null,
         closedAt,
         closedBy: currentOperator(),
+        note: String(order.note || "").trim(),
       });
       takeaway.orders = takeaway.orders.filter((o) => o.id !== order.id);
       saveTakeaway();
@@ -3197,6 +3436,360 @@ function renderTakeawayPanel(force) {
   });
   actions.appendChild(cancelBtn);
   takeawayBody.appendChild(actions);
+}
+
+/* ---------------- Notes panel: feedback + handover ---------------- */
+function openNotesPanel() {
+  openPanel("notes");
+  renderNotesPanel(true);
+}
+
+function closeNotesPanel() {
+  closePanel("notes");
+  render();
+}
+
+function setNotesMinimized(next) {
+  if (next) minimizePanel("notes"); else openPanel("notes");
+}
+
+function noteTimeLabel(iso) {
+  const date = new Date(iso);
+  const today = dateKey(new Date());
+  const yesterday = dateKey(addDays(new Date(), -1));
+  const key = dateKey(date);
+  if (key === today) return "Today " + formatTime(date);
+  if (key === yesterday) return "Yesterday " + formatTime(date);
+  return formatDateTime(date);
+}
+
+function renderNotesPanel(force) {
+  if (panelStates.notes === "closed") return;
+  // Never rebuild under a notes textarea while typing.
+  const activeId = document.activeElement && document.activeElement.id;
+  if (!force && (activeId === "feedback-text" || activeId === "handover-text")) return;
+  notesBody.innerHTML = "";
+
+  const tabs = makeEl("div", "staff-tabs notes-tabs");
+  for (const [key, label] of [["feedback", "Feedback"], ["handover", "Handover"]]) {
+    const btn = makeEl("button", "staff-tab" + (notesTab === key ? " active" : ""), label);
+    btn.type = "button";
+    btn.dataset.notesTab = key;
+    btn.setAttribute("aria-pressed", String(notesTab === key));
+    btn.addEventListener("click", () => { notesTab = key; renderNotesPanel(true); });
+    tabs.appendChild(btn);
+  }
+  notesBody.appendChild(tabs);
+
+  if (notesTab === "handover") renderHandoverTab();
+  else renderFeedbackTab();
+}
+
+function renderFeedbackTab() {
+  const manager = isManager();
+  const me = loggedInUser();
+
+  /* ---- Submit form (all staff) ---- */
+  const form = makeEl("div", "notes-form");
+  form.appendChild(makeEl("h3", "notes-form-title", "Share feedback"));
+  const chips = makeEl("div", "notes-chips");
+  for (const category of FEEDBACK_CATEGORIES) {
+    const chip = makeEl("button",
+      "notes-chip" + (feedbackCategory === category ? " active" : ""), category);
+    chip.type = "button";
+    chip.dataset.feedbackCategory = category;
+    chip.setAttribute("aria-pressed", String(feedbackCategory === category));
+    chip.addEventListener("click", () => {
+      feedbackCategory = category;
+      renderNotesPanel(true);
+    });
+    chips.appendChild(chip);
+  }
+  form.appendChild(chips);
+
+  const text = document.createElement("textarea");
+  text.id = "feedback-text";
+  text.className = "notes-textarea";
+  text.rows = 3;
+  text.placeholder = "Your idea or feedback for the cafe…";
+  text.setAttribute("aria-label", "Feedback text");
+  text.value = feedbackDraft;
+  text.addEventListener("input", () => { feedbackDraft = text.value; });
+  form.appendChild(text);
+
+  const anonRow = makeEl("div", "notes-anon-row");
+  const anonChip = makeEl("button",
+    "notes-chip notes-anon-chip" + (feedbackAnonymous ? " active" : ""));
+  anonChip.type = "button";
+  anonChip.id = "feedback-anonymous";
+  anonChip.setAttribute("aria-pressed", String(feedbackAnonymous));
+  anonChip.innerHTML = iconSvg(feedbackAnonymous ? "check" : "eye");
+  anonChip.appendChild(makeEl("span", null, "Anonymous"));
+  anonChip.addEventListener("click", () => {
+    feedbackAnonymous = !feedbackAnonymous;
+    renderNotesPanel(true);
+  });
+  anonRow.appendChild(anonChip);
+  form.appendChild(anonRow);
+
+  const sendBtn = iconBtn("primary-btn notes-primary-btn", "send", "Send feedback");
+  sendBtn.id = "feedback-send-btn";
+  sendBtn.appendChild(makeEl("span", null, "Send feedback"));
+  sendBtn.addEventListener("click", () => {
+    const body = feedbackDraft.trim();
+    if (!body) {
+      showToast("Write your feedback first");
+      text.focus();
+      return;
+    }
+    notes.feedback.push({
+      id: "fb-" + Date.now().toString(36) + "-" + (++idCounter),
+      category: feedbackCategory,
+      text: body,
+      author: feedbackAnonymous ? null : currentOperator(),
+      createdAt: new Date().toISOString(),
+      status: "new",
+    });
+    feedbackDraft = "";
+    saveNotes();
+    showToast("Feedback sent — thank you!");
+    render();
+    renderNotesPanel(true);
+  });
+  form.appendChild(sendBtn);
+  notesBody.appendChild(form);
+
+  /* ---- List: manager sees all, staff only their own named ones ---- */
+  const heading = makeEl("h3", "notes-list-title",
+    manager ? "All feedback" : "Your submissions");
+  notesBody.appendChild(heading);
+
+  if (manager) {
+    const filters = makeEl("div", "notes-chips notes-filter-chips");
+    for (const [key, label] of [["all", "All"], ["new", "New"], ["read", "Read"], ["done", "Done"]]) {
+      const chip = makeEl("button",
+        "notes-chip" + (feedbackFilter === key ? " active" : ""), label);
+      chip.type = "button";
+      chip.dataset.feedbackFilter = key;
+      chip.setAttribute("aria-pressed", String(feedbackFilter === key));
+      chip.addEventListener("click", () => {
+        feedbackFilter = key;
+        renderNotesPanel(true);
+      });
+      filters.appendChild(chip);
+    }
+    notesBody.appendChild(filters);
+  }
+
+  let visible = [...notes.feedback]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  if (manager) {
+    if (feedbackFilter !== "all") {
+      visible = visible.filter((f) => f.status === feedbackFilter);
+    }
+  } else {
+    visible = visible.filter((f) => f.author && me && f.author.id === me.id);
+  }
+
+  if (!visible.length) {
+    notesBody.appendChild(makeEl("p", "panel-note notes-empty",
+      manager ? "No feedback here yet."
+        : "Nothing yet — feedback you send with your name will show up here."));
+    return;
+  }
+
+  const list = makeEl("div", "notes-list");
+  for (const entry of visible) {
+    const card = makeEl("div", "note-card feedback-card status-" + entry.status);
+    card.dataset.feedbackId = entry.id;
+    const head = makeEl("div", "note-card-head");
+    head.appendChild(makeEl("span", "note-category-pill", entry.category));
+    head.appendChild(makeEl("span", "note-status-pill " + entry.status,
+      entry.status.charAt(0).toUpperCase() + entry.status.slice(1)));
+    head.appendChild(makeEl("span", "note-card-meta",
+      (entry.author ? entry.author.name : "Anonymous") + " · " +
+      noteTimeLabel(entry.createdAt)));
+    card.appendChild(head);
+    card.appendChild(makeEl("p", "note-card-text", entry.text));
+    if (manager) {
+      const actions = makeEl("div", "note-card-actions");
+      if (entry.status === "new") {
+        const readBtn = iconBtn("small-btn", "eye", "Mark as read");
+        readBtn.dataset.feedbackRead = entry.id;
+        readBtn.addEventListener("click", () => {
+          entry.status = "read";
+          saveNotes();
+          render();
+          renderNotesPanel(true);
+        });
+        actions.appendChild(readBtn);
+      }
+      if (entry.status !== "done") {
+        const doneBtn = iconBtn("small-btn", "check", "Mark as done");
+        doneBtn.dataset.feedbackDone = entry.id;
+        doneBtn.addEventListener("click", () => {
+          entry.status = "done";
+          saveNotes();
+          render();
+          renderNotesPanel(true);
+        });
+        actions.appendChild(doneBtn);
+      }
+      const delBtn = iconBtn("danger-btn small-btn", "trash", "Delete feedback");
+      delBtn.dataset.feedbackDelete = entry.id;
+      delBtn.addEventListener("click", () => {
+        if (!window.confirm("Delete this feedback?")) return;
+        notes.feedback = notes.feedback.filter((f) => f.id !== entry.id);
+        saveNotes();
+        render();
+        renderNotesPanel(true);
+      });
+      actions.appendChild(delBtn);
+      card.appendChild(actions);
+    }
+    list.appendChild(card);
+  }
+  notesBody.appendChild(list);
+}
+
+function renderHandoverTab() {
+  const me = loggedInUser();
+  const manager = isManager();
+
+  /* ---- Add form (all staff) ---- */
+  const form = makeEl("div", "notes-form");
+  form.appendChild(makeEl("h3", "notes-form-title", "Leave a handover note"));
+  const text = document.createElement("textarea");
+  text.id = "handover-text";
+  text.className = "notes-textarea";
+  text.rows = 3;
+  text.placeholder = "For the next shift — stock, equipment, guests to watch…";
+  text.setAttribute("aria-label", "Handover note text");
+  text.value = handoverDraft;
+  text.addEventListener("input", () => { handoverDraft = text.value; });
+  form.appendChild(text);
+
+  const addBtn = iconBtn("primary-btn notes-primary-btn", "plus", "Add handover note");
+  addBtn.id = "handover-add-btn";
+  addBtn.appendChild(makeEl("span", null, "Add note"));
+  addBtn.addEventListener("click", () => {
+    const body = handoverDraft.trim();
+    if (!body) {
+      showToast("Write the handover note first");
+      text.focus();
+      return;
+    }
+    const shift = shiftForTime(new Date());
+    notes.handover.push({
+      id: "ho-" + Date.now().toString(36) + "-" + (++idCounter),
+      text: body,
+      author: currentOperator(),
+      shiftName: shift ? shift.name : "Off-shift",
+      createdAt: new Date().toISOString(),
+      ackedBy: [],
+      done: false,
+    });
+    handoverDraft = "";
+    saveNotes();
+    showToast("Handover note added");
+    render();
+    renderNotesPanel(true);
+  });
+  form.appendChild(addBtn);
+  notesBody.appendChild(form);
+
+  /* ---- Grouped list: Today / Yesterday / Earlier ---- */
+  const sorted = [...notes.handover]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  if (!sorted.length) {
+    notesBody.appendChild(makeEl("p", "panel-note notes-empty",
+      "No handover notes yet."));
+    return;
+  }
+  const todayKey = dateKey(new Date());
+  const yesterdayKey = dateKey(addDays(new Date(), -1));
+  const groups = [
+    ["Today", sorted.filter((n) => dateKey(new Date(n.createdAt)) === todayKey)],
+    ["Yesterday", sorted.filter((n) => dateKey(new Date(n.createdAt)) === yesterdayKey)],
+    ["Earlier", sorted.filter((n) => {
+      const key = dateKey(new Date(n.createdAt));
+      return key !== todayKey && key !== yesterdayKey;
+    })],
+  ];
+
+  for (const [label, entries] of groups) {
+    if (!entries.length) continue;
+    notesBody.appendChild(makeEl("h3", "notes-list-title", label));
+    const list = makeEl("div", "notes-list");
+    for (const entry of entries) {
+      const mine = Boolean(entry.author && me && entry.author.id === me.id);
+      const canManage = manager || mine;
+      const ackedByMe = Boolean(me && entry.ackedBy.some((a) => a.id === me.id));
+      const card = makeEl("div",
+        "note-card handover-card" + (entry.done ? " done" : ""));
+      card.dataset.handoverId = entry.id;
+      card.appendChild(makeEl("p", "note-card-text", entry.text));
+      const metaParts = [
+        entry.author ? entry.author.name : "Unknown",
+        entry.shiftName,
+        formatTime(new Date(entry.createdAt)),
+      ];
+      if (entry.ackedBy.length) {
+        metaParts.push(entry.ackedBy.length === 1
+          ? "Acked by " + entry.ackedBy[0].name
+          : "Acked by " + entry.ackedBy.length + " people");
+      }
+      if (entry.done) metaParts.push("Done");
+      card.appendChild(makeEl("p", "note-card-meta-line", metaParts.join(" · ")));
+
+      const actions = makeEl("div", "note-card-actions");
+      const ackBtn = makeEl("button",
+        "notes-ack-btn" + (ackedByMe ? " acked" : ""));
+      ackBtn.type = "button";
+      ackBtn.dataset.handoverAck = entry.id;
+      ackBtn.disabled = ackedByMe || !me;
+      ackBtn.setAttribute("aria-label",
+        ackedByMe ? "Acknowledged" : "Acknowledge handover note");
+      ackBtn.innerHTML = iconSvg("check");
+      ackBtn.appendChild(makeEl("span", null, ackedByMe ? "Acked" : "Ack"));
+      ackBtn.addEventListener("click", () => {
+        if (!me || entry.ackedBy.some((a) => a.id === me.id)) return;
+        entry.ackedBy.push({
+          id: me.id, name: me.name, at: new Date().toISOString(),
+        });
+        saveNotes();
+        render();
+        renderNotesPanel(true);
+      });
+      actions.appendChild(ackBtn);
+      if (canManage) {
+        const doneBtn = iconBtn("small-btn", entry.done ? "undo" : "check",
+          entry.done ? "Reopen note" : "Mark as done");
+        doneBtn.dataset.handoverDone = entry.id;
+        doneBtn.addEventListener("click", () => {
+          entry.done = !entry.done;
+          saveNotes();
+          render();
+          renderNotesPanel(true);
+        });
+        actions.appendChild(doneBtn);
+        const delBtn = iconBtn("danger-btn small-btn", "trash",
+          "Delete handover note");
+        delBtn.dataset.handoverDelete = entry.id;
+        delBtn.addEventListener("click", () => {
+          if (!window.confirm("Delete this handover note?")) return;
+          notes.handover = notes.handover.filter((n) => n.id !== entry.id);
+          saveNotes();
+          render();
+          renderNotesPanel(true);
+        });
+        actions.appendChild(delBtn);
+      }
+      card.appendChild(actions);
+      list.appendChild(card);
+    }
+    notesBody.appendChild(list);
+  }
 }
 
 /* ---------------- Menu manager ---------------- */
@@ -3707,6 +4300,7 @@ function applyPermissions() {
   if (!menuModal.hidden) renderMenuManager();
   if (!staffModal.hidden) renderStaffManager();
   if (!takeawayModal.hidden) renderTakeawayPanel(true);
+  if (!notesModal.hidden) renderNotesPanel(true);
 }
 function loginAs(person) {
   session = { staffId: person.id, loginAt: Date.now() };
@@ -3738,6 +4332,7 @@ function logout() {
   const activeTa = takeawayOrderById(activeTakeawayId);
   if (activeTa) pruneEmptyTakeaway(activeTa, true);
   closePanel("takeaway");
+  closePanel("notes");
   hideContextMenu();
   render();
   renderLogin();
@@ -5023,6 +5618,10 @@ function renderReport() {
           formatVND(line.qty * line.unitPrice)));
         detail.appendChild(lineRow);
       }
+      if (String(rec.note || "").trim()) {
+        detail.appendChild(makeEl("p", "report-bill-note",
+          "Note: " + String(rec.note).trim()));
+      }
       detail.appendChild(makeEl("p", "report-bill-meta",
         "Opened " + formatDateTime(new Date(rec.openedAt)) +
         (rec.openedBy ? " · Served by " + rec.openedBy.name : "") +
@@ -5098,6 +5697,9 @@ window.CafeManager = {
   getPaid: () => JSON.parse(JSON.stringify(paid)),
   getSales: () => JSON.parse(JSON.stringify(sales)),
   getTakeaway: () => JSON.parse(JSON.stringify(takeaway)),
+  getNotes: () => JSON.parse(JSON.stringify(notes)),
+  openNotesPanel,
+  notesBadgeCount,
   openTakeawayPanel,
   createTakeawayOrder: () => {
     const order = createTakeawayOrder();
