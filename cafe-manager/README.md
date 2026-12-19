@@ -175,11 +175,18 @@ managers):
 - "Add items": compact panel — the Back button sits in the header row
   with the table name, group and status pill (same in the options
   sheet), category tabs form one horizontally scrollable strip, and
-  item rows are tight (~46px, still ≥44px touch height on phone)
-  so more drinks fit per screen. Single-column item rows. Row contents
-  (name/hint, price, plus badge) are vertically centered on the row,
-  and tabs/segment chips have fixed heights with centered labels so
-  siblings never shift up or down relative to each other.
+  item rows are a compact list (~60px) with a circular item avatar
+  (48px) on the left, name (max 2 lines) + hint in the middle, price
+  and plus badge on the right. Single-column item rows. Row contents
+  (avatar, name/hint, price, plus badge) are vertically centered on
+  the row, and tabs/segment chips have fixed heights with centered
+  labels so siblings never shift up or down relative to each other.
+  Best sellers carry an amber star dot on the avatar corner and
+  "Best seller" in the hint; sold-out items show a grayscale avatar
+  plus a SOLD OUT pill, a muted plus, and cannot be added (tapping
+  toasts "… is sold out"). The options sheet header shows the same
+  avatar at 56px beside the item name. The receipt slip stays
+  text-only (no avatars).
   Items with sizes/toppings open
   an options sheet (size S/M/L, toppings with extra prices, note,
   quantity, live line total); plain items (e.g. Espresso, cakes) are
@@ -264,7 +271,23 @@ panel (minimizable to its header bar): items grouped by
 category (Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded), add /
 edit / delete items (name, category, base price, optional S/M/L prices,
 Toppings modifier group), add categories. A category that
-still has items cannot be deleted.
+still has items cannot be deleted. Item rows show the circular avatar
+(40px) plus Sold out / Best seller state; non-managers see the same
+list read-only, without the editor.
+
+Each item has an avatar — `{type:"preset",id}` (one of ~11 flat
+illustrations: iced/hot/salt coffee, tea, milk tea, matcha, juice,
+smoothie, croissant, cake, snack), `{type:"photo",dataUrl}`, or null
+(category default at render) — plus `soldOut` and `bestSeller` flags,
+all stored in `cafe-manager-menu-v1`. Stored menus from before avatars
+are migrated on load: preset by name/category heuristic, `soldOut`
+false, `bestSeller` for Salt Coffee and Iced Milk Coffee. The item
+form (Manager only) has an avatar editor: 72px circle preview,
+"Upload photo" (center-cropped square, resized to 192px JPEG ~0.8 and
+stored as a data URL; if localStorage quota rejects the save, the
+change is reverted with a toast), a preset picker row, "Remove photo"
+(back to the heuristic preset), and Sold out / Best seller toggle
+chips.
 
 ### Staff & weekly shift schedule
 

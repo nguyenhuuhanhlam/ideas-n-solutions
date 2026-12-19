@@ -776,17 +776,58 @@ button.takeaway-tag:hover { background: #fbeecd; }
 .category-tab.active { background: #26221d; color: #fff; border-color: #26221d; }
 .menu-item-list { display: flex; flex-direction: column; gap: 5px; }
 .menu-item-row {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  min-height: 46px;
-  padding: 6px 10px; text-align: left; height: auto;
-  border-radius: 10px;
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  min-height: 60px;
+  padding: 5px 10px; text-align: left; height: auto;
+  border-radius: 12px;
 }
 .menu-item-main {
   flex: 1; min-width: 0; display: flex; flex-direction: column;
-  justify-content: center; gap: 0;
+  justify-content: center; gap: 1px;
+}
+.menu-item-name-row {
+  display: flex; align-items: center; gap: 7px; min-width: 0;
 }
 .menu-item-name { font-weight: 600; font-size: 14.5px; line-height: 1.25; }
-.menu-item-hint { font-size: 11.5px; color: #8a8170; line-height: 1.25; }
+.menu-item-hint {
+  font-size: 11.5px; color: #8a8170; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sold-out-pill {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: .4px;
+  line-height: 1.3; color: #a33b2e; background: #fbe9e4;
+  border: 1px solid #f0c4b8; border-radius: 999px; padding: 1px 7px;
+}
+.menu-item-row.sold-out { cursor: default; }
+.menu-item-row.sold-out .menu-item-name,
+.menu-item-row.sold-out .menu-item-price { color: #b3a888; }
+.menu-item-row.sold-out .menu-item-plus {
+  background: #e7dfca; color: #a29372;
+}
+
+/* Circular item avatar: preset illustration or uploaded photo. */
+.item-avatar-wrap {
+  position: relative; flex: none; display: inline-flex;
+  align-items: center; justify-content: center;
+}
+.item-avatar {
+  display: block; width: 100%; height: 100%;
+  border-radius: 50%; overflow: hidden;
+}
+.item-avatar svg, .item-avatar img {
+  display: block; width: 100%; height: 100%;
+}
+.item-avatar img { object-fit: cover; }
+.item-avatar-wrap.sold-out .item-avatar {
+  filter: grayscale(1); opacity: .55;
+}
+.avatar-star {
+  position: absolute; top: -2px; right: -2px; z-index: 2;
+  border-radius: 50%; background: #e8a51c;
+  border: 2px solid #fffdf8; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+}
+.avatar-star svg { display: block; width: 62%; height: 62%; }
 .menu-item-price {
   display: inline-flex; align-items: center; flex: none;
   font-size: 13.5px; line-height: 1.2; color: #2a7f76; font-weight: 700;
@@ -799,7 +840,14 @@ button.takeaway-tag:hover { background: #fbeecd; }
 }
 
 /* ---------- Options sheet ---------- */
-.options-title { font-size: 15px; margin: 8px 0 2px; }
+.options-head {
+  display: flex; align-items: center; gap: 12px; margin: 8px 0 2px;
+}
+.options-title-wrap {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  justify-content: center; gap: 1px;
+}
+.options-title { font-size: 16px; margin: 0; }
 .options-label { font-size: 13px; font-weight: 700; color: #5c5546; margin: 10px 0 5px; }
 .options-label.inline { margin: 0; }
 .segmented { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -972,8 +1020,59 @@ body.vp-phone .ta-toggle-chip { height: 42px; }
 }
 .menu-check { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; line-height: 1.25; cursor: pointer; }
 .menu-sizes-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.menu-sizes-row input { min-width: 0; width: 100%; }
 .menu-mods-row { display: flex; gap: 18px; flex-wrap: wrap; }
 .menu-form-actions { display: flex; gap: 8px; }
+.menu-manager-item.sold-out .menu-manager-name { color: #b3a888; }
+
+/* Item avatar editor in the menu form. */
+.avatar-editor { display: flex; align-items: center; gap: 14px; }
+.avatar-preview { flex: none; display: flex; align-items: center; }
+.avatar-controls {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
+}
+.avatar-btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.avatar-upload-btn, .avatar-remove-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; height: 32px; padding: 0 13px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; line-height: 1;
+}
+.avatar-upload-btn svg {
+  width: 15px; height: 15px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.preset-row {
+  display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; padding: 3px;
+}
+.preset-row::-webkit-scrollbar { display: none; }
+.preset-btn {
+  flex: none; width: 42px; height: 42px; padding: 2px;
+  border: 1px solid transparent; border-radius: 50%; background: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.preset-btn:hover { background: #f6f1e3; }
+.preset-btn.selected {
+  border-color: #2a7f76; background: #e2efec;
+  box-shadow: 0 0 0 1px #2a7f76;
+}
+.avatar-note { font-size: 11.5px; color: #8a8170; line-height: 1.3; }
+.menu-flag-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toggle-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 32px; padding: 0 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; line-height: 1;
+  color: #5a5344; background: #fffdf8;
+}
+.toggle-chip.active {
+  background: #e2efec; border-color: #2a7f76; color: #1f6a61;
+}
+#menu-item-sold-out.active {
+  background: #fbe9e4; border-color: #d98a76; color: #a33b2e;
+}
+#menu-item-best-seller.active {
+  background: #fdf3dd; border-color: #e8a51c; color: #8a5f08;
+}
 
 /* ---------- Floating detail panel chrome ---------- */
 .panel-head {
@@ -1845,7 +1944,11 @@ body.vp-phone .topping-row { min-height: 42px; }
 /* Compact order panel keeps comfortable touch targets on phone. */
 body.vp-phone .back-btn { width: 40px; height: 40px; border-radius: 11px; }
 body.vp-phone .category-tabs { margin: 6px 0; }
-body.vp-phone .menu-item-row { min-height: 46px; padding: 6px 10px; }
+body.vp-phone .menu-item-row { min-height: 60px; padding: 5px 10px; }
+body.vp-phone .toggle-chip,
+body.vp-phone .avatar-upload-btn,
+body.vp-phone .avatar-remove-btn { height: 40px; }
+body.vp-phone .preset-btn { width: 46px; height: 46px; }
 body.vp-phone .staff-tab { min-height: 44px; }
 
 body.vp-phone #panel-dock {

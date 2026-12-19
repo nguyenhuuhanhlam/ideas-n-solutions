@@ -41,6 +41,159 @@ const TOPPINGS = [
   { name: "Extra Shot", price: 10000 },
 ];
 
+/* Preset item avatars: flat SVG illustrations in pastel circles
+   (viewBox 0 0 100 100), adapted from the menu-avatar sketch.
+   An item avatar is {type:"preset",id} | {type:"photo",dataUrl} | null;
+   null falls back to a preset chosen by category at render time. */
+const AVATAR_PRESETS = {
+  "iced-coffee": { label: "Iced coffee", svg:
+    '<circle cx="50" cy="50" r="50" fill="#f6e3c8"/>' +
+    '<rect x="57" y="10" width="6" height="34" rx="3" fill="#c9573f" transform="rotate(14 60 27)"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M31.6 44 L68.4 44 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#8a5a33"/>' +
+    '<path d="M33.4 66 L66.6 66 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#e8c491"/>' +
+    '<rect x="38" y="36" width="11" height="11" rx="2.5" fill="#ffffff" opacity=".85" transform="rotate(-12 43 41)"/>' +
+    '<rect x="52" y="38" width="10" height="10" rx="2.5" fill="#ffffff" opacity=".7" transform="rotate(16 57 43)"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="none" stroke="#d9c39a" stroke-width="2.4"/>' },
+  "hot-coffee": { label: "Hot coffee", svg:
+    '<circle cx="50" cy="50" r="50" fill="#f3e2d3"/>' +
+    '<path d="M40 16c0 5 4 6 4 11M54 16c0 5 4 6 4 11" fill="none" stroke="#b07a45" stroke-width="3.4" stroke-linecap="round"/>' +
+    '<ellipse cx="50" cy="84" rx="28" ry="4.5" fill="#e4cdb2"/>' +
+    '<path d="M26 42h42v22a14 14 0 0 1-14 14H40a14 14 0 0 1-14-14z" fill="#fdf6ea" stroke="#d9c39a" stroke-width="2.4"/>' +
+    '<ellipse cx="47" cy="42" rx="21" ry="4.6" fill="#6b4630"/>' +
+    '<ellipse cx="47" cy="41.4" rx="13" ry="2.8" fill="#a9744f"/>' +
+    '<path d="M68 47h4a8 8 0 0 1 0 16h-5" fill="none" stroke="#d9c39a" stroke-width="3.4"/>' },
+  "salt-coffee": { label: "Salt coffee", svg:
+    '<circle cx="50" cy="50" r="50" fill="#e9ddcb"/>' +
+    '<path d="M28 38 L72 38 L67.5 84 Q67 88 63 88 L37 88 Q33 88 32.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M29.8 56 L70.2 56 L67.5 84 Q67 88 63 88 L37 88 Q33 88 32.5 84 Z" fill="#5d3d22"/>' +
+    '<path d="M28 38 L72 38 L70.2 56 L29.8 56 Z" fill="#f7ead2"/>' +
+    '<ellipse cx="50" cy="38" rx="22" ry="5.5" fill="#fff8ec"/>' +
+    '<circle cx="41" cy="36.5" r="2.2" fill="#e5d3ae"/><circle cx="54" cy="35.8" r="1.8" fill="#e5d3ae"/>' +
+    '<circle cx="61" cy="37.5" r="1.5" fill="#e5d3ae"/>' +
+    '<path d="M28 38 L72 38 L67.5 84 Q67 88 63 88 L37 88 Q33 88 32.5 84 Z" fill="none" stroke="#d9c39a" stroke-width="2.4"/>' },
+  "tea": { label: "Tea", svg:
+    '<circle cx="50" cy="50" r="50" fill="#fbe3cf"/>' +
+    '<rect x="58" y="9" width="6" height="34" rx="3" fill="#2a7f76" transform="rotate(14 61 26)"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M31.4 42 L68.6 42 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#e8933c"/>' +
+    '<path d="M32.6 58 L67.4 58 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#d97c26"/>' +
+    '<circle cx="46" cy="62" r="10" fill="#f7b267"/>' +
+    '<circle cx="46" cy="62" r="6.4" fill="#fbd9a8"/>' +
+    '<circle cx="46" cy="62" r="2.6" fill="#c96a4a"/>' +
+    '<path d="M38 34 Q30 24 22 27 Q26 37 38 34Z" fill="#5da271"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="none" stroke="#e3bd8d" stroke-width="2.4"/>' },
+  "milk-tea": { label: "Milk tea", svg:
+    '<circle cx="50" cy="50" r="50" fill="#f7e8d5"/>' +
+    '<rect x="56" y="8" width="9" height="38" rx="4" fill="#7d4a6b" transform="rotate(13 60 27)"/>' +
+    '<path d="M29 34 L71 34 L66.5 84 Q66 88 62 88 L38 88 Q34 88 33.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M30.6 44 L69.4 44 L66.5 84 Q66 88 62 88 L38 88 Q34 88 33.5 84 Z" fill="#d9a05f"/>' +
+    '<path d="M32.4 68 L67.6 68 L66.5 84 Q66 88 62 88 L38 88 Q34 88 33.5 84 Z" fill="#b97e3e"/>' +
+    '<circle cx="41" cy="80" r="4.6" fill="#3d2a1a"/><circle cx="51" cy="82" r="4.6" fill="#3d2a1a"/>' +
+    '<circle cx="60" cy="79" r="4.6" fill="#3d2a1a"/><circle cx="46" cy="74" r="4.2" fill="#4a3421"/>' +
+    '<path d="M29 34 L71 34 L66.5 84 Q66 88 62 88 L38 88 Q34 88 33.5 84 Z" fill="none" stroke="#e3bd8d" stroke-width="2.4"/>' },
+  "matcha": { label: "Matcha", svg:
+    '<circle cx="50" cy="50" r="50" fill="#e2efdb"/>' +
+    '<rect x="57" y="10" width="6" height="34" rx="3" fill="#7d4a6b" transform="rotate(14 60 27)"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M31.6 44 L68.4 44 L66.8 64 L33.2 64 Z" fill="#6fa860"/>' +
+    '<path d="M33.2 64 L66.8 64 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#f4ecd9"/>' +
+    '<rect x="39" y="36" width="11" height="11" rx="2.5" fill="#ffffff" opacity=".85" transform="rotate(-10 44 41)"/>' +
+    '<rect x="53" y="37" width="10" height="10" rx="2.5" fill="#ffffff" opacity=".7" transform="rotate(15 58 42)"/>' +
+    '<path d="M30 32 L70 32 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="none" stroke="#b9d3a8" stroke-width="2.4"/>' },
+  "juice": { label: "Juice", svg:
+    '<circle cx="50" cy="50" r="50" fill="#fdeeda"/>' +
+    '<rect x="58" y="10" width="6" height="34" rx="3" fill="#2a7f76" transform="rotate(14 61 27)"/>' +
+    '<path d="M30 34 L70 34 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M31.4 44 L68.6 44 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#f59b23"/>' +
+    '<path d="M32.6 62 L67.4 62 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#e8850f"/>' +
+    '<circle cx="29" cy="33" r="11" fill="#f7b267"/>' +
+    '<circle cx="29" cy="33" r="8.6" fill="#fbd9a8"/>' +
+    '<path d="M29 25v16M21.5 29l15 8M36.5 29l-15 8" stroke="#f59b23" stroke-width="2"/>' +
+    '<path d="M30 34 L70 34 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="none" stroke="#eec27f" stroke-width="2.4"/>' },
+  "smoothie": { label: "Smoothie", svg:
+    '<circle cx="50" cy="50" r="50" fill="#fbe4ec"/>' +
+    '<rect x="58" y="12" width="6" height="32" rx="3" fill="#2a7f76" transform="rotate(14 61 28)"/>' +
+    '<path d="M30 40 L70 40 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#fdf6ea"/>' +
+    '<path d="M31.4 48 L68.6 48 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#e56b8c"/>' +
+    '<path d="M32.6 66 L67.4 66 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="#d14f74"/>' +
+    '<path d="M33 42 Q36 30 46 32 Q48 24 55 27 Q66 28 67 42 Q50 47 33 42Z" fill="#fff3f6"/>' +
+    '<circle cx="50" cy="29" r="5" fill="#c23b5e"/>' +
+    '<path d="M54 25 Q60 17 67 19 Q63 27 54 25Z" fill="#5da271"/>' +
+    '<path d="M30 40 L70 40 L65.5 84 Q65 88 61 88 L39 88 Q35 88 34.5 84 Z" fill="none" stroke="#eba9bd" stroke-width="2.4"/>' },
+  "croissant": { label: "Croissant", svg:
+    '<circle cx="50" cy="50" r="50" fill="#f8e8c9"/>' +
+    '<path d="M14 66 Q10 44 30 34 Q40 22 50 22 Q60 22 70 34 Q90 44 86 66 Q84 78 72 76 Q64 74 62 66 L38 66 Q36 74 28 76 Q16 78 14 66Z" fill="#e0a24e"/>' +
+    '<path d="M38 66 Q36 44 44 28 Q48 24 50 22 Q52 24 56 28 Q64 44 62 66 Q50 70 38 66Z" fill="#edae55"/>' +
+    '<path d="M30 34 Q34 50 32 68 M70 34 Q66 50 68 68" stroke="#c47f30" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    '<path d="M44 30 Q50 26 56 30" stroke="#c47f30" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    '<ellipse cx="50" cy="82" rx="26" ry="4" fill="#ecd9ae"/>' },
+  "cake": { label: "Cake", svg:
+    '<circle cx="50" cy="50" r="50" fill="#efe0ea"/>' +
+    '<ellipse cx="50" cy="82" rx="30" ry="4.5" fill="#e0c9d8"/>' +
+    '<path d="M24 78 L76 78 L76 40 L24 58 Z" fill="#f3e6d2"/>' +
+    '<path d="M24 58 L76 40 L76 47 L24 65 Z" fill="#6b4630"/>' +
+    '<path d="M24 71 L76 62 L76 68 L24 76 Z" fill="#a9744f" opacity=".55"/>' +
+    '<path d="M24 58 L76 40 L68 33 L18 50 Z" fill="#7a5138"/>' +
+    '<circle cx="34" cy="48" r="1.7" fill="#5d3d22"/><circle cx="46" cy="44" r="1.7" fill="#5d3d22"/>' +
+    '<circle cx="58" cy="40" r="1.7" fill="#5d3d22"/>' +
+    '<ellipse cx="63" cy="34" rx="5.5" ry="4" fill="#4a2f1c" transform="rotate(-24 63 34)"/>' +
+    '<path d="M59 36 Q63 32 67 32" stroke="#2f1d10" stroke-width="1.6" fill="none"/>' },
+  "snack": { label: "Snack", svg:
+    '<circle cx="50" cy="50" r="50" fill="#efe8d8"/>' +
+    '<ellipse cx="50" cy="86" rx="27" ry="4" fill="#ddd0b2"/>' +
+    '<path d="M18 52h64a32 26 0 0 1-64 0z" fill="#2a7f76"/>' +
+    '<path d="M18 52h64a32 26 0 0 1-8 18H26a32 26 0 0 1-8-18z" fill="#1f6a61"/>' +
+    '<ellipse cx="50" cy="52" rx="32" ry="6" fill="#e8d9b8"/>' +
+    '<ellipse cx="34" cy="48" rx="7" ry="4.4" fill="#d9b878" transform="rotate(-24 34 48)"/>' +
+    '<ellipse cx="50" cy="44" rx="7.4" ry="4.6" fill="#c9a35c" transform="rotate(12 50 44)"/>' +
+    '<ellipse cx="65" cy="48" rx="7" ry="4.4" fill="#e0c188" transform="rotate(28 65 48)"/>' +
+    '<ellipse cx="42" cy="52" rx="6.4" ry="4" fill="#b98f45" transform="rotate(20 42 52)"/>' +
+    '<ellipse cx="58" cy="53" rx="6.4" ry="4" fill="#d9b878" transform="rotate(-18 58 53)"/>' },
+};
+const AVATAR_STAR_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#fff"/></svg>';
+
+/* Heuristic preset for an item name / category name (seed + migration). */
+function presetForItem(name, categoryName) {
+  const n = String(name || "").toLowerCase();
+  if (n.includes("salt")) return "salt-coffee";
+  if (n.includes("matcha")) return "matcha";
+  if (n.includes("milk tea") || n.includes("bubble") || n.includes("pearl tea")) return "milk-tea";
+  if (n.includes("croissant") || n.includes("banh") || n.includes("bread")) return "croissant";
+  if (n.includes("tiramisu") || n.includes("cheesecake") || n.includes("cake")) return "cake";
+  if (n.includes("seed") || n.includes("snack") || n.includes("nut") || n.includes("chip")) return "snack";
+  if (n.includes("smoothie") || n.includes("avocado") || n.includes("mango")) return "smoothie";
+  if (n.includes("juice") || n.includes("orange") || n.includes("lemonade")) return "juice";
+  if (n.includes("tea")) return "tea";
+  if (n.includes("espresso") || n.includes("americano") || n.includes("latte") ||
+      n.includes("cappuccino") || n.includes("hot")) return "hot-coffee";
+  if (n.includes("iced") || n.includes("bac xiu") || n.includes("cold brew") ||
+      n.includes("coffee")) return "iced-coffee";
+  return defaultPresetForCategory(categoryName);
+}
+function defaultPresetForCategory(categoryName) {
+  const c = String(categoryName || "").toLowerCase();
+  if (c.includes("coffee")) return "iced-coffee";
+  if (c.includes("tea")) return "tea";
+  if (c.includes("juice") || c.includes("smoothie")) return "juice";
+  if (c.includes("cake") || c.includes("snack")) return "cake";
+  return "snack";
+}
+function isBestSellerName(name) {
+  const n = String(name || "").trim().toLowerCase();
+  return n === "salt coffee" || n === "iced milk coffee";
+}
+function validAvatar(avatar) {
+  if (!avatar || typeof avatar !== "object") return false;
+  if (avatar.type === "preset") return Boolean(AVATAR_PRESETS[avatar.id]);
+  if (avatar.type === "photo") {
+    return typeof avatar.dataUrl === "string" &&
+      avatar.dataUrl.startsWith("data:image/");
+  }
+  return false;
+}
+
 function seedMenu() {
   const cats = [
     { id: "cat-coffee", name: "Coffee" },
@@ -48,10 +201,14 @@ function seedMenu() {
     { id: "cat-juice", name: "Juice & Smoothie" },
     { id: "cat-cake", name: "Cake & Snacks" },
   ];
+  const catName = (id) => (cats.find((c) => c.id === id) || {}).name || "";
   const item = (id, name, categoryId, price, sizes, toppings) => ({
     id, name, categoryId, price,
     sizes: sizes ? { S: sizes[0], M: sizes[1], L: sizes[2] } : null,
     modifiers: { toppings: Boolean(toppings) },
+    avatar: { type: "preset", id: presetForItem(name, catName(categoryId)) },
+    soldOut: false,
+    bestSeller: isBestSellerName(name),
   });
   const items = [
     item("m-iced-black", "Iced Black Coffee", "cat-coffee", 25000, [25000, 30000, 35000], 1),
@@ -154,6 +311,7 @@ const ICON_PATHS = {
   note: '<path d="M6 3.5h9L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5z"/><path d="M14.5 3.5v4.5H19M8.5 12h7M8.5 15.5h5"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   send: '<path d="M21 3.5L10.5 14M21 3.5l-6.8 17-3.7-6.5L4 10.3z"/>',
+  upload: '<path d="M12 15V4M7.5 8L12 3.5 16.5 8"/><path d="M4.5 19.5h15"/>',
 };
 function iconSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
@@ -370,12 +528,31 @@ function loadMenu() {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.items)) {
         // Migration: sugar/ice levels were removed — strip them from
-        // stored menus, keep only the toppings modifier flag.
+        // stored menus, keep only the toppings modifier flag. Items
+        // from before avatars get a preset by name/category heuristic,
+        // soldOut false, bestSeller for the two house favourites.
         let changed = false;
+        const catName = (id) =>
+          (parsed.categories.find((c) => c.id === id) || {}).name || "";
         for (const item of parsed.items) {
           const mods = item.modifiers || {};
           if ("sugar" in mods || "ice" in mods || !("toppings" in mods)) changed = true;
           item.modifiers = { toppings: Boolean(mods.toppings) };
+          if (!("avatar" in item) || (item.avatar !== null && !validAvatar(item.avatar))) {
+            item.avatar = {
+              type: "preset",
+              id: presetForItem(item.name, catName(item.categoryId)),
+            };
+            changed = true;
+          }
+          if (typeof item.soldOut !== "boolean") {
+            item.soldOut = Boolean(item.soldOut);
+            changed = true;
+          }
+          if (typeof item.bestSeller !== "boolean") {
+            item.bestSeller = isBestSellerName(item.name);
+            changed = true;
+          }
         }
         if (changed) {
           try { localStorage.setItem(MENU_KEY, JSON.stringify(parsed)); } catch (e) { /* ignore */ }
@@ -389,8 +566,15 @@ function loadMenu() {
   return seed;
 }
 
+/* Returns false when storage rejects the write (quota — photo avatars
+   are the usual cause) so callers can revert and tell the user. */
 function saveMenu() {
-  try { localStorage.setItem(MENU_KEY, JSON.stringify(menu)); } catch (e) { /* ignore */ }
+  try {
+    localStorage.setItem(MENU_KEY, JSON.stringify(menu));
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function loadOrders() {
@@ -3111,6 +3295,99 @@ function renderReserveForm(table) {
   orderBodyEl.appendChild(actions);
 }
 
+/* Circular item avatar (preset illustration or uploaded photo).
+   Best sellers get an amber star dot on the corner; sold-out items
+   render grayscale via the .sold-out class on the wrapper. */
+function itemCategoryName(item) {
+  const cat = menu.categories.find((c) => c.id === item.categoryId);
+  return cat ? cat.name : "";
+}
+function renderItemAvatar(item, size) {
+  const wrap = makeEl("span",
+    "item-avatar-wrap" + (item.soldOut ? " sold-out" : ""));
+  wrap.style.width = size + "px";
+  wrap.style.height = size + "px";
+  const circle = makeEl("span", "item-avatar");
+  const avatar = validAvatar(item.avatar) ? item.avatar : null;
+  if (avatar && avatar.type === "photo") {
+    const img = document.createElement("img");
+    img.src = avatar.dataUrl;
+    img.alt = "";
+    circle.appendChild(img);
+  } else {
+    const presetId = avatar ? avatar.id
+      : defaultPresetForCategory(itemCategoryName(item));
+    circle.innerHTML =
+      '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+      AVATAR_PRESETS[presetId].svg + "</svg>";
+  }
+  wrap.appendChild(circle);
+  if (item.bestSeller) {
+    const badge = makeEl("span", "avatar-star");
+    const badgeSize = Math.max(14, Math.round(size * 0.38));
+    badge.style.width = badgeSize + "px";
+    badge.style.height = badgeSize + "px";
+    badge.title = "Best seller";
+    badge.innerHTML = AVATAR_STAR_SVG;
+    wrap.appendChild(badge);
+  }
+  return wrap;
+}
+
+/* Center-crop rectangle for squaring a photo before resizing. */
+function avatarCropRect(width, height) {
+  const side = Math.min(width, height);
+  return {
+    sx: Math.round((width - side) / 2),
+    sy: Math.round((height - side) / 2),
+    side,
+  };
+}
+
+/* Uploaded photo -> 192px square JPEG data URL (center crop), small
+   enough for localStorage. Rejects when the file cannot be decoded. */
+function processAvatarPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const crop = avatarCropRect(img.naturalWidth, img.naturalHeight);
+        const canvas = document.createElement("canvas");
+        canvas.width = 192;
+        canvas.height = 192;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, crop.sx, crop.sy, crop.side, crop.side,
+          0, 0, 192, 192);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read that photo"));
+    };
+    img.src = url;
+  });
+}
+
+/* Set one item's avatar and persist; on quota failure revert + toast. */
+function setItemAvatar(itemId, avatar) {
+  const item = menu.items.find((i) => i.id === itemId);
+  if (!item) return false;
+  const previous = item.avatar;
+  item.avatar = avatar;
+  if (!saveMenu()) {
+    item.avatar = previous;
+    showToast("Could not save — photo may be too large for local storage");
+    return false;
+  }
+  return true;
+}
+
 function itemDisplayPrice(item) {
   return item.sizes ? item.sizes.M : item.price;
 }
@@ -3138,12 +3415,21 @@ function renderAddItems(ctx, container) {
   const items = menu.items.filter((i) => i.categoryId === activeCategoryId);
   if (!items.length) grid.appendChild(makeEl("p", "panel-note", "No items in this category."));
   for (const item of items) {
-    const btn = makeEl("button", "menu-item-row");
+    const btn = makeEl("button",
+      "menu-item-row" + (item.soldOut ? " sold-out" : ""));
     btn.type = "button";
     btn.dataset.itemId = item.id;
+    if (item.soldOut) btn.setAttribute("aria-disabled", "true");
+    btn.appendChild(renderItemAvatar(item, 48));
     const main = makeEl("span", "menu-item-main");
-    main.appendChild(makeEl("span", "menu-item-name clamp-2", item.name));
+    const nameRow = makeEl("span", "menu-item-name-row");
+    nameRow.appendChild(makeEl("span", "menu-item-name clamp-2", item.name));
+    if (item.soldOut) {
+      nameRow.appendChild(makeEl("span", "sold-out-pill", "SOLD OUT"));
+    }
+    main.appendChild(nameRow);
     const hintParts = [];
+    if (item.bestSeller) hintParts.push("Best seller");
     if (item.sizes) hintParts.push("Size S/M/L");
     if (item.modifiers && item.modifiers.toppings) hintParts.push("Toppings");
     main.appendChild(makeEl("span", "menu-item-hint",
@@ -3154,6 +3440,10 @@ function renderAddItems(ctx, container) {
     plusBadge.innerHTML = iconSvg("plus");
     btn.appendChild(plusBadge);
     btn.addEventListener("click", () => {
+      if (item.soldOut) {
+        showToast(item.name + " is sold out");
+        return;
+      }
       if (itemNeedsOptions(item)) {
         pendingItem = item;
         pendingOptions = {
@@ -3197,7 +3487,22 @@ function renderOptionsSheet(ctx, container) {
   const opts = pendingOptions;
 
   // Back button lives in the order header (see renderOrderPanel).
-  container.appendChild(makeEl("h3", "options-title clamp-2", item.name));
+  const optionsHead = makeEl("div", "options-head");
+  optionsHead.appendChild(renderItemAvatar(item, 56));
+  const optionsTitleWrap = makeEl("div", "options-title-wrap");
+  const optionsNameRow = makeEl("div", "menu-item-name-row");
+  optionsNameRow.appendChild(makeEl("h3", "options-title clamp-2", item.name));
+  if (item.soldOut) {
+    optionsNameRow.appendChild(makeEl("span", "sold-out-pill", "SOLD OUT"));
+  }
+  optionsTitleWrap.appendChild(optionsNameRow);
+  const optionsHint = [];
+  if (item.bestSeller) optionsHint.push("Best seller");
+  optionsHint.push(formatVND(itemDisplayPrice(item)));
+  optionsTitleWrap.appendChild(
+    makeEl("span", "menu-item-hint", optionsHint.join(" · ")));
+  optionsHead.appendChild(optionsTitleWrap);
+  container.appendChild(optionsHead);
 
   if (item.sizes) {
     container.appendChild(makeEl("div", "options-label", "Size"));
@@ -3288,6 +3593,10 @@ function renderOptionsSheet(ctx, container) {
   addBtn.appendChild(makeEl("span", "options-add-text", addLabel));
   addBtn.id = "opt-add-btn";
   addBtn.addEventListener("click", () => {
+    if (item.soldOut) {
+      showToast(item.name + " is sold out");
+      return;
+    }
     addOrderLine(ctx, {
       lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
       itemId: item.id,
@@ -3912,15 +4221,24 @@ function renderMenuManager() {
     const items = menu.items.filter((i) => i.categoryId === cat.id);
     if (!items.length) section.appendChild(makeEl("p", "panel-note", "No items."));
     for (const item of items) {
-      const row = makeEl("div", "menu-manager-item");
+      const row = makeEl("div",
+        "menu-manager-item" + (item.soldOut ? " sold-out" : ""));
       row.dataset.itemId = item.id;
+      row.appendChild(renderItemAvatar(item, 40));
       const info = makeEl("div", "menu-manager-info");
-      info.appendChild(makeEl("span", "menu-manager-name clamp-2", item.name));
+      const nameRow = makeEl("span", "menu-item-name-row");
+      nameRow.appendChild(makeEl("span", "menu-manager-name clamp-2", item.name));
+      if (item.soldOut) {
+        nameRow.appendChild(makeEl("span", "sold-out-pill", "SOLD OUT"));
+      }
+      info.appendChild(nameRow);
       const priceText = item.sizes
         ? "S " + formatVND(item.sizes.S) + " · M " + formatVND(item.sizes.M) + " · L " + formatVND(item.sizes.L)
         : formatVND(item.price);
-      const mods = item.modifiers && item.modifiers.toppings ? "Toppings" : "";
-      info.appendChild(makeEl("span", "menu-manager-meta", priceText + (mods ? " · " + mods : "")));
+      const metaParts = [priceText];
+      if (item.bestSeller) metaParts.push("Best seller");
+      if (item.modifiers && item.modifiers.toppings) metaParts.push("Toppings");
+      info.appendChild(makeEl("span", "menu-manager-meta", metaParts.join(" · ")));
       row.appendChild(info);
       const edit = iconBtn("small-btn", "pencil", "Edit");
       edit.dataset.editItem = item.id;
@@ -3993,6 +4311,136 @@ function renderMenuManager() {
     catSelect.appendChild(opt);
   }
   field("Category", catSelect);
+
+  /* Avatar editor: photo upload (center-cropped to a circle), preset
+     picker, remove photo, plus Sold out / Best seller toggles. State
+     lives in this closure until Save, so typing in other fields is
+     never lost by preview updates. */
+  let formAvatar = editing && validAvatar(editing.avatar)
+    ? JSON.parse(JSON.stringify(editing.avatar)) : null;
+  let formSoldOut = Boolean(editing && editing.soldOut);
+  let formBestSeller = Boolean(editing && editing.bestSeller);
+
+  const avatarField = makeEl("div", "menu-field avatar-field");
+  avatarField.appendChild(makeEl("span", null, "Avatar"));
+  const avatarEditor = makeEl("div", "avatar-editor");
+  const avatarPreview = makeEl("div", "avatar-preview");
+  avatarPreview.id = "menu-item-avatar-preview";
+  avatarEditor.appendChild(avatarPreview);
+  const avatarControls = makeEl("div", "avatar-controls");
+  const avatarBtnRow = makeEl("div", "avatar-btn-row");
+  const uploadBtn = makeEl("button", "avatar-upload-btn");
+  uploadBtn.type = "button";
+  uploadBtn.id = "menu-item-avatar-upload";
+  uploadBtn.innerHTML = iconSvg("upload");
+  uploadBtn.appendChild(makeEl("span", null, "Upload photo"));
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/*";
+  fileInput.id = "menu-item-avatar-file";
+  fileInput.hidden = true;
+  uploadBtn.addEventListener("click", () => fileInput.click());
+  const removePhotoBtn = makeEl("button", "avatar-remove-btn", "Remove photo");
+  removePhotoBtn.type = "button";
+  removePhotoBtn.id = "menu-item-avatar-remove";
+  avatarBtnRow.appendChild(uploadBtn);
+  avatarBtnRow.appendChild(removePhotoBtn);
+  avatarBtnRow.appendChild(fileInput);
+  avatarControls.appendChild(avatarBtnRow);
+  const presetRow = makeEl("div", "preset-row");
+  const presetBtns = {};
+  for (const [presetId, preset] of Object.entries(AVATAR_PRESETS)) {
+    const presetBtn = makeEl("button", "preset-btn");
+    presetBtn.type = "button";
+    presetBtn.dataset.presetId = presetId;
+    presetBtn.title = preset.label;
+    presetBtn.setAttribute("aria-label", "Avatar: " + preset.label);
+    presetBtn.appendChild(renderItemAvatar(
+      { avatar: { type: "preset", id: presetId } }, 36));
+    presetBtn.addEventListener("click", () => {
+      formAvatar = { type: "preset", id: presetId };
+      refreshAvatarEditor();
+    });
+    presetBtns[presetId] = presetBtn;
+    presetRow.appendChild(presetBtn);
+  }
+  avatarControls.appendChild(presetRow);
+  avatarControls.appendChild(makeEl("span", "avatar-note",
+    "Photo is center-cropped to a circle."));
+  avatarEditor.appendChild(avatarControls);
+  avatarField.appendChild(avatarEditor);
+  form.appendChild(avatarField);
+
+  const flagRow = makeEl("div", "menu-flag-row");
+  const soldOutChip = makeEl("button", "toggle-chip", "Sold out");
+  soldOutChip.type = "button";
+  soldOutChip.id = "menu-item-sold-out";
+  const bestSellerChip = makeEl("button", "toggle-chip", "Best seller");
+  bestSellerChip.type = "button";
+  bestSellerChip.id = "menu-item-best-seller";
+  soldOutChip.addEventListener("click", () => {
+    formSoldOut = !formSoldOut;
+    refreshAvatarEditor();
+  });
+  bestSellerChip.addEventListener("click", () => {
+    formBestSeller = !formBestSeller;
+    refreshAvatarEditor();
+  });
+  flagRow.appendChild(soldOutChip);
+  flagRow.appendChild(bestSellerChip);
+  form.appendChild(flagRow);
+
+  function refreshAvatarEditor() {
+    avatarPreview.innerHTML = "";
+    avatarPreview.appendChild(renderItemAvatar({
+      name: nameInput.value,
+      categoryId: catSelect.value,
+      avatar: formAvatar,
+      soldOut: formSoldOut,
+      bestSeller: formBestSeller,
+    }, 72));
+    for (const [presetId, presetBtn] of Object.entries(presetBtns)) {
+      const selected = Boolean(formAvatar &&
+        formAvatar.type === "preset" && formAvatar.id === presetId);
+      presetBtn.classList.toggle("selected", selected);
+      presetBtn.setAttribute("aria-pressed", String(selected));
+    }
+    const selectedBtn = formAvatar && formAvatar.type === "preset"
+      ? presetBtns[formAvatar.id] : null;
+    if (selectedBtn) {
+      // Keep the selected preset visible in the scrollable row.
+      requestAnimationFrame(() => {
+        presetRow.scrollLeft = selectedBtn.offsetLeft - presetRow.offsetLeft -
+          presetRow.clientWidth / 2 + selectedBtn.clientWidth / 2;
+      });
+    }
+    removePhotoBtn.disabled = !(formAvatar && formAvatar.type === "photo");
+    soldOutChip.classList.toggle("active", formSoldOut);
+    soldOutChip.setAttribute("aria-pressed", String(formSoldOut));
+    bestSellerChip.classList.toggle("active", formBestSeller);
+    bestSellerChip.setAttribute("aria-pressed", String(formBestSeller));
+  }
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    processAvatarPhoto(file).then((dataUrl) => {
+      formAvatar = { type: "photo", dataUrl };
+      refreshAvatarEditor();
+    }).catch(() => showToast("Could not read that photo"));
+  });
+  removePhotoBtn.addEventListener("click", () => {
+    const cat = menu.categories.find((c) => c.id === catSelect.value);
+    formAvatar = {
+      type: "preset",
+      id: presetForItem(nameInput.value, cat ? cat.name : ""),
+    };
+    refreshAvatarEditor();
+  });
+  catSelect.addEventListener("change", () => {
+    if (!formAvatar) refreshAvatarEditor();
+  });
+  refreshAvatarEditor();
 
   const priceInput = document.createElement("input");
   priceInput.type = "number";
@@ -4077,11 +4525,22 @@ function renderMenuManager() {
       modifiers: {
         toppings: modChecks.toppings.checked,
       },
+      avatar: formAvatar ? JSON.parse(JSON.stringify(formAvatar)) : null,
+      soldOut: formSoldOut,
+      bestSeller: formBestSeller,
     };
+    const menuSnapshot = JSON.stringify(menu);
     if (editing) Object.assign(editing, data);
     else menu.items.push({ id: "m-" + Date.now().toString(36) + "-" + (++idCounter), ...data });
+    if (!saveMenu()) {
+      // Quota (usually a photo avatar): revert the whole menu change.
+      menu = JSON.parse(menuSnapshot);
+      showToast("Could not save — photo may be too large for local storage");
+      renderMenuManager();
+      render();
+      return;
+    }
     editingItemId = null;
-    saveMenu();
     renderMenuManager();
     render();
   });
@@ -5769,6 +6228,10 @@ window.CafeManager = {
   setMode,
   openTableOrder,
   getMenu: () => JSON.parse(JSON.stringify(menu)),
+  openMenuManager,
+  setItemAvatar,
+  avatarCropRect,
+  presetForItem,
   getOrders: () => JSON.parse(JSON.stringify(orders)),
   getReservations: () => JSON.parse(JSON.stringify(reservations)),
   getPaid: () => JSON.parse(JSON.stringify(paid)),
