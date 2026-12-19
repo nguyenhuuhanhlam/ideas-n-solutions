@@ -88,8 +88,11 @@ body {
 /* ---- Content ---- */
 main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
 .day-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin-bottom: 16px;
+}
+.head-controls {
+  display: flex; align-items: center; gap: 14px; flex: 0 0 auto;
 }
 .day-head h2 { margin: 0; font-size: 24px; font-weight: 500; line-height: 1.334; }
 .muted { color: var(--text-2); }
@@ -111,12 +114,17 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
 }
 
 /* ---- Auto-read switch (Material) ---- */
-.auto-row { display: flex; justify-content: flex-end; margin: -6px 0 14px; }
 .switch-wrap {
-  display: flex; align-items: center; gap: 10px; cursor: pointer;
-  min-height: 44px; padding: 4px 2px;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  min-height: 44px; padding: 4px 0;
 }
-.switch-text { font-size: 14.5px; font-weight: 500; color: var(--text-2); }
+.switch-text { font-size: 14px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+@media (max-width: 420px) {
+  .day-head h2 { font-size: 21px; }
+  .head-controls { gap: 10px; }
+  .switch-text { font-size: 13px; }
+  .head-controls .ghost { padding: 6px 11px; }
+}
 .switch { position: relative; display: inline-block; width: 52px; height: 32px; flex: 0 0 auto; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .switch .track {
