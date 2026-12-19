@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261219d">
+<link rel="stylesheet" href="style.css?v=20261219e">
 </head>
 <body>
 <div id="app">
@@ -154,6 +154,34 @@
   </div>
 </div>
 
+<!-- Edit/add item dialog: opens over the Menu dialog. -->
+<div id="menu-edit-modal" hidden>
+  <div id="menu-edit-dialog" role="dialog" aria-modal="true" aria-label="Edit menu item">
+    <button type="button" class="sheet-handle menu-sub-handle" id="menu-edit-handle" aria-label="Close item editor" title="Close"><span></span></button>
+    <div class="dialog-head">
+      <h2 id="menu-edit-title">Edit item</h2>
+      <div class="dialog-head-actions">
+        <button type="button" id="menu-edit-close-btn" class="icon-btn small-btn" aria-label="Close item editor" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div id="menu-edit-body"></div>
+  </div>
+</div>
+
+<!-- Category management dialog: opens over the Menu dialog. -->
+<div id="menu-categories-modal" hidden>
+  <div id="menu-categories-dialog" role="dialog" aria-modal="true" aria-label="Edit categories">
+    <button type="button" class="sheet-handle menu-sub-handle" id="menu-categories-handle" aria-label="Close category editor" title="Close"><span></span></button>
+    <div class="dialog-head">
+      <h2>Categories</h2>
+      <div class="dialog-head-actions">
+        <button type="button" id="menu-categories-close-btn" class="icon-btn small-btn" aria-label="Close category editor" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div id="menu-categories-body"></div>
+  </div>
+</div>
+
 <div id="staff-modal" hidden>
   <div id="staff-dialog" role="dialog" aria-modal="false" aria-label="Staff and shift schedule">
     <button type="button" class="sheet-handle" data-sheet-handle="staff" aria-label="Minimize staff panel" title="Minimize"><span></span></button>
@@ -225,6 +253,6 @@
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=20261219d"></script>
+<script src="app.js?v=20261219e"></script>
 </body>
 </html>

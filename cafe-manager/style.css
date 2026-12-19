@@ -2195,3 +2195,167 @@ body.vp-phone .notes-tabs .staff-tab { min-height: 44px; }
   margin: 7px 0 0; font-size: 12.5px; line-height: 1.45; color: #444;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+
+/* ---------- Menu manager: category tabs + editor dialogs ---------- */
+.menu-manager-tabs-wrap {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px;
+}
+.menu-manager-tabs {
+  flex: 1; min-width: 0;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
+  overflow-x: auto; scrollbar-width: none; padding: 2px;
+}
+.menu-manager-tabs::-webkit-scrollbar { display: none; }
+.menu-manager-tab {
+  flex-shrink: 0; height: 34px; padding: 0 8px 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 999px; background: #fffdf8; color: #5a5344;
+  font-size: 14px; line-height: 1; white-space: nowrap;
+}
+.menu-manager-tab-name {
+  display: inline-flex; align-items: center; line-height: 1;
+}
+.menu-tab-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; background: #efe9da; color: #6f675a;
+  font-size: 11.5px; font-weight: 700; line-height: 1;
+}
+.menu-manager-tab.active {
+  background: #2a7f76; border-color: #2a7f76; color: #fff; font-weight: 600;
+}
+.menu-manager-tab.active .menu-tab-count {
+  background: rgba(255, 255, 255, 0.24); color: #fff;
+}
+.icon-btn.menu-categories-btn {
+  width: 34px; height: 34px; border-radius: 50%; flex: none;
+}
+.icon-btn.menu-add-item-btn,
+.icon-btn.menu-save-btn,
+.icon-btn.menu-categories-done-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content; min-width: min(200px, 100%); height: 42px;
+  margin: 12px auto 2px; padding: 0 20px; border-radius: 12px;
+  font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.menu-add-item-btn svg, .menu-save-btn svg,
+.menu-categories-done-btn svg { width: 17px; height: 17px; }
+.icon-btn.menu-save-btn { margin: 0; }
+.menu-cat-count { font-size: 12px; color: #8a8170; line-height: 1.25; }
+.menu-manager-item.editable { cursor: pointer; border-radius: 10px; }
+.menu-manager-item.editable:hover { background: #faf6ea; }
+.menu-manager-item.editable:focus-visible {
+  outline: 2px solid #2a7f76; outline-offset: 1px;
+}
+.menu-manager-price {
+  display: inline-flex; align-items: center; flex: none;
+  font-size: 13.5px; line-height: 1.2; color: #2a7f76;
+  font-weight: 700; white-space: nowrap;
+}
+.menu-manager-item.sold-out .menu-manager-price { color: #b3a888; }
+
+/* Editor dialogs over the Menu dialog: dimmed backdrop, centered card
+   on desktop/tablet, bottom sheet on phone. */
+#menu-edit-modal, #menu-categories-modal {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  background: rgba(38, 34, 29, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+#menu-edit-dialog, #menu-categories-dialog {
+  background: rgba(255, 253, 248, 0.99); border: 1px solid #e3dccb;
+  border-radius: 16px; width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 18px; box-shadow: 0 20px 56px rgba(0, 0, 0, 0.38);
+}
+.menu-sub-handle { display: none; }
+.menu-edit-form {
+  margin-top: 12px; border-top: 0; padding-top: 0;
+}
+.menu-edit-actions { margin-top: 6px; }
+.menu-edit-actions .icon-btn { width: 38px; height: 38px; border-radius: 12px; }
+.menu-edit-actions .icon-btn.menu-save-btn {
+  width: fit-content; min-width: min(200px, 100%); height: 42px;
+}
+.menu-categories-list {
+  display: flex; flex-direction: column; margin-top: 10px;
+}
+.menu-category-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 0; border-bottom: 1px solid #eee5d2;
+}
+.menu-category-name {
+  flex: 1; min-width: 0;
+  font: inherit; font-size: 14.5px; font-weight: 600; color: #26221d;
+  padding: 7px 10px; border: 1px solid #cfc6ae; border-radius: 9px;
+  background: #fff;
+}
+.menu-category-count {
+  display: inline-flex; align-items: center; flex: none;
+  font-size: 12.5px; color: #8a8170; line-height: 1.25; white-space: nowrap;
+}
+.icon-btn.menu-add-category-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: fit-content; height: 38px; padding: 0 16px; border-radius: 10px;
+  font-size: 14px; font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.menu-add-category-btn svg { width: 16px; height: 16px; }
+#menu-categories-dialog .menu-add-row { align-items: center; }
+#menu-categories-dialog .menu-add-row input {
+  min-width: 0; font: inherit; font-size: 14px; color: #26221d;
+  padding: 8px 10px; border: 1px solid #cfc6ae; border-radius: 9px;
+  background: #fff;
+}
+
+body.vp-tablet #menu-edit-dialog,
+body.vp-tablet #menu-categories-dialog {
+  width: min(520px, 94vw); max-height: 88dvh;
+}
+body.vp-tablet .menu-manager-tab { height: 38px; }
+body.vp-phone .menu-manager-tab { height: 40px; min-height: 40px; }
+body.vp-phone .icon-btn.menu-categories-btn { width: 40px; height: 40px; }
+body.vp-phone #menu-edit-modal,
+body.vp-phone #menu-categories-modal {
+  padding: 0; align-items: flex-end; justify-content: stretch;
+}
+body.vp-phone #menu-edit-dialog,
+body.vp-phone #menu-categories-dialog {
+  width: 100vw; max-height: 92dvh;
+  border-radius: 22px 22px 0 0;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+body.vp-phone .menu-sub-handle { display: flex; }
+body.vp-phone #menu-edit-dialog .dialog-head,
+body.vp-phone #menu-categories-dialog .dialog-head {
+  position: sticky; top: 30px; z-index: 3;
+  padding: 4px 0 10px;
+  background: rgba(255, 253, 248, 0.98);
+}
+body.vp-phone #menu-edit-dialog .dialog-head-actions .icon-btn,
+body.vp-phone #menu-categories-dialog .dialog-head-actions .icon-btn {
+  width: 44px; height: 44px; border-radius: 12px;
+}
+body.vp-phone .menu-category-row .icon-btn.small-btn {
+  width: 40px; height: 40px; border-radius: 11px;
+}
+body.vp-phone .menu-manager-item .icon-btn.small-btn {
+  width: 40px; height: 40px; border-radius: 11px;
+}
+/* Phone landscape: centered modal sheets like the other dialogs. */
+body.vp-phone.vp-short #menu-edit-modal,
+body.vp-phone.vp-short #menu-categories-modal {
+  padding: 8px; align-items: center; justify-content: center;
+}
+body.vp-phone.vp-short #menu-edit-dialog,
+body.vp-phone.vp-short #menu-categories-dialog {
+  width: min(520px, 94vw); max-height: 94dvh;
+  border-radius: 16px; padding: 0 16px 16px;
+}
+body.vp-phone.vp-short .menu-sub-handle { display: none; }
+body.vp-phone.vp-short #menu-edit-dialog .dialog-head,
+body.vp-phone.vp-short #menu-categories-dialog .dialog-head {
+  top: 0; padding-top: 12px;
+}

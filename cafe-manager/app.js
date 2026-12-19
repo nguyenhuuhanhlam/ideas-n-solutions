@@ -374,7 +374,9 @@ let reserveDraft = null; // in-progress reservation form, survives re-renders
 let activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
 let pendingItem = null;
 let pendingOptions = null;
-let editingItemId = null;
+let menuManagerTab = "all"; // "all" | categoryId (session-only)
+let menuItemDialog = null; // null | { itemId: string|null, categoryId }
+let menuCategoriesDialogOpen = false;
 let tool = "select";
 let layoutTool = "select";
 let viewX = 0; // px offset of world origin (0,0) from canvas top-left
@@ -455,6 +457,13 @@ const panelCollapseBtn = document.getElementById("panel-collapse-btn");
 const panelTab = document.getElementById("panel-tab");
 const menuDialog = document.getElementById("menu-dialog");
 const menuMinimizeBtn = document.getElementById("menu-minimize-btn");
+const menuEditModal = document.getElementById("menu-edit-modal");
+const menuEditDialog = document.getElementById("menu-edit-dialog");
+const menuEditBody = document.getElementById("menu-edit-body");
+const menuEditTitle = document.getElementById("menu-edit-title");
+const menuCategoriesModal = document.getElementById("menu-categories-modal");
+const menuCategoriesDialog = document.getElementById("menu-categories-dialog");
+const menuCategoriesBody = document.getElementById("menu-categories-body");
 const staffModal = document.getElementById("staff-modal");
 const staffDialog = document.getElementById("staff-dialog");
 const staffManagerBody = document.getElementById("staff-manager-body");
@@ -2461,6 +2470,22 @@ document.getElementById("menu-close-btn").addEventListener("click", closeMenuMan
 menuModal.addEventListener("pointerdown", (e) => {
   if (e.target === menuModal) closeMenuManager();
 });
+/* Item / category editor dialogs sit over the Menu dialog: backdrop
+   click or the close button discards and returns to the list. */
+document.getElementById("menu-edit-close-btn")
+  .addEventListener("click", closeMenuItemDialog);
+document.getElementById("menu-edit-handle")
+  .addEventListener("click", closeMenuItemDialog);
+menuEditModal.addEventListener("pointerdown", (e) => {
+  if (e.target === menuEditModal) closeMenuItemDialog();
+});
+document.getElementById("menu-categories-close-btn")
+  .addEventListener("click", closeMenuCategoriesDialog);
+document.getElementById("menu-categories-handle")
+  .addEventListener("click", closeMenuCategoriesDialog);
+menuCategoriesModal.addEventListener("pointerdown", (e) => {
+  if (e.target === menuCategoriesModal) closeMenuCategoriesDialog();
+});
 panelCollapseBtn.addEventListener("click", collapsePanel);
 panelTab.addEventListener("click", () => { expandPanel(); render(); });
 
@@ -2512,7 +2537,11 @@ attachSheetSwipe(document.querySelector("#takeaway-dialog .dialog-head"), "takea
 attachSheetSwipe(document.querySelector("#notes-dialog .dialog-head"), "notes");
 menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(panelStates.menu !== "minimized"));
 function setMenuMinimized(next) {
-  if (next) minimizePanel("menu"); else openPanel("menu");
+  if (next) {
+    closeMenuItemDialog();
+    closeMenuCategoriesDialog();
+    minimizePanel("menu");
+  } else openPanel("menu");
 }
 
 for (const btn of document.querySelectorAll(".tool-btn")) {
@@ -2641,6 +2670,14 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !typing) {
     spaceDown = true;
     e.preventDefault();
+    return;
+  }
+  if (e.key === "Escape" && menuItemDialog) {
+    closeMenuItemDialog();
+    return;
+  }
+  if (e.key === "Escape" && menuCategoriesDialogOpen) {
+    closeMenuCategoriesDialog();
     return;
   }
   if (e.key === "Escape" && !takeawayModal.hidden &&
@@ -4176,19 +4213,35 @@ function renderHandoverTab() {
   }
 }
 
-/* ---------------- Menu manager ---------------- */
+/* ---------------- Menu manager ----------------
+   Category tabs filter the item list (All = grouped sections).
+   Add/edit opens a dialog over the Menu dialog; category CRUD lives
+   in its own small dialog behind the pencil at the end of the tabs. */
 function openMenuManager() {
   openPanel("menu");
   renderMenuManager();
+  menuDialog.scrollTop = 0;
 }
 
 function closeMenuManager() {
+  closeMenuItemDialog();
+  closeMenuCategoriesDialog();
   closePanel("menu");
-  editingItemId = null;
   render();
 }
 
+function menuCategoryItemCount(categoryId) {
+  return menu.items.filter((i) => i.categoryId === categoryId).length;
+}
+
 function renderMenuManager() {
+  const prevScroll = menuDialog.scrollTop;
+  const prevTabs = menuManagerBody.querySelector(".menu-manager-tabs");
+  const prevTabsScroll = prevTabs ? prevTabs.scrollLeft : 0;
+  if (menuManagerTab !== "all" &&
+      !menu.categories.some((c) => c.id === menuManagerTab)) {
+    menuManagerTab = "all";
+  }
   menuManagerBody.innerHTML = "";
   const manager = isManager();
   if (!manager) {
@@ -4196,33 +4249,86 @@ function renderMenuManager() {
       "View only — managers can change prices and menu items."));
   }
 
-  for (const cat of menu.categories) {
-    const section = makeEl("div", "menu-cat");
-    const head = makeEl("div", "menu-cat-head");
-    head.appendChild(makeEl("h3", null, cat.name));
-    const delCat = iconBtn("danger-btn small-btn", "trash", "Delete category");
-    delCat.dataset.deleteCategory = cat.id;
-    delCat.addEventListener("click", () => {
-      if (!requireManager()) return;
-      if (menu.items.some((i) => i.categoryId === cat.id)) {
-        window.alert("Category “" + cat.name + "” still has items. Move or delete them first.");
+  /* Category tabs: All + one tab per category with an item count.
+     Horizontal scroll strip; the pencil at the end (Manager) opens
+     category management. */
+  const tabsWrap = makeEl("div", "menu-manager-tabs-wrap");
+  const tabs = makeEl("div", "menu-manager-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Menu categories");
+  const tabDefs = [{ id: "all", name: "All", count: menu.items.length }]
+    .concat(menu.categories.map((cat) => ({
+      id: cat.id, name: cat.name, count: menuCategoryItemCount(cat.id),
+    })));
+  let activeTabEl = null;
+  for (const def of tabDefs) {
+    const tab = makeEl("button",
+      "menu-manager-tab" + (def.id === menuManagerTab ? " active" : ""));
+    tab.type = "button";
+    tab.dataset.menuTab = def.id;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(def.id === menuManagerTab));
+    tab.appendChild(makeEl("span", "menu-manager-tab-name", def.name));
+    tab.appendChild(makeEl("span", "menu-tab-count", String(def.count)));
+    tab.addEventListener("click", () => {
+      menuManagerTab = def.id;
+      renderMenuManager();
+      menuDialog.scrollTop = 0;
+    });
+    if (def.id === menuManagerTab) activeTabEl = tab;
+    tabs.appendChild(tab);
+  }
+  tabsWrap.appendChild(tabs);
+  if (manager) {
+    const editCats = iconBtn("menu-categories-btn", "pencil", "Edit categories");
+    editCats.id = "menu-categories-btn";
+    editCats.addEventListener("click", openMenuCategoriesDialog);
+    tabsWrap.appendChild(editCats);
+  }
+  menuManagerBody.appendChild(tabsWrap);
+
+  if (manager) {
+    const addItemBtn = makeEl("button", "icon-btn primary-btn menu-add-item-btn");
+    addItemBtn.type = "button";
+    addItemBtn.id = "menu-add-item-btn";
+    addItemBtn.innerHTML = iconSvg("plus");
+    addItemBtn.appendChild(makeEl("span", null, "Add item"));
+    addItemBtn.addEventListener("click", () => {
+      if (!menu.categories.length) {
+        showToast("Add a category first");
         return;
       }
-      if (window.confirm("Delete category “" + cat.name + "”?")) {
-        menu.categories = menu.categories.filter((c) => c.id !== cat.id);
-        saveMenu();
-        renderMenuManager();
-        render();
-      }
+      const categoryId = menuManagerTab !== "all"
+        ? menuManagerTab : menu.categories[0].id;
+      openMenuItemDialog(null, categoryId);
     });
-    if (manager) head.appendChild(delCat);
-    section.appendChild(head);
+    menuManagerBody.appendChild(addItemBtn);
+  }
 
+  const visibleCats = menuManagerTab === "all"
+    ? menu.categories
+    : menu.categories.filter((c) => c.id === menuManagerTab);
+  if (!menu.categories.length) {
+    menuManagerBody.appendChild(makeEl("p", "panel-note",
+      manager ? "No categories yet — use the pencil to add one."
+        : "No menu categories yet."));
+  }
+  for (const cat of visibleCats) {
+    const section = makeEl("div", "menu-cat");
+    section.dataset.categoryId = cat.id;
+    if (menuManagerTab === "all") {
+      const head = makeEl("div", "menu-cat-head");
+      head.appendChild(makeEl("h3", null, cat.name));
+      head.appendChild(makeEl("span", "menu-cat-count",
+        menuCategoryItemCount(cat.id) + " items"));
+      section.appendChild(head);
+    }
     const items = menu.items.filter((i) => i.categoryId === cat.id);
     if (!items.length) section.appendChild(makeEl("p", "panel-note", "No items."));
     for (const item of items) {
       const row = makeEl("div",
-        "menu-manager-item" + (item.soldOut ? " sold-out" : ""));
+        "menu-manager-item" + (item.soldOut ? " sold-out" : "") +
+        (manager ? " editable" : ""));
       row.dataset.itemId = item.id;
       row.appendChild(renderItemAvatar(item, 40));
       const info = makeEl("div", "menu-manager-info");
@@ -4232,61 +4338,88 @@ function renderMenuManager() {
         nameRow.appendChild(makeEl("span", "sold-out-pill", "SOLD OUT"));
       }
       info.appendChild(nameRow);
-      const priceText = item.sizes
-        ? "S " + formatVND(item.sizes.S) + " · M " + formatVND(item.sizes.M) + " · L " + formatVND(item.sizes.L)
-        : formatVND(item.price);
-      const metaParts = [priceText];
+      const metaParts = [];
+      if (item.sizes) metaParts.push("Size S/M/L");
       if (item.bestSeller) metaParts.push("Best seller");
       if (item.modifiers && item.modifiers.toppings) metaParts.push("Toppings");
-      info.appendChild(makeEl("span", "menu-manager-meta", metaParts.join(" · ")));
+      if (metaParts.length) {
+        info.appendChild(makeEl("span", "menu-manager-meta", metaParts.join(" · ")));
+      }
       row.appendChild(info);
-      const edit = iconBtn("small-btn", "pencil", "Edit");
-      edit.dataset.editItem = item.id;
-      edit.addEventListener("click", () => { editingItemId = item.id; renderMenuManager(); });
-      if (manager) row.appendChild(edit);
-      const del = iconBtn("danger-btn small-btn", "trash", "Delete");
-      del.dataset.deleteItem = item.id;
-      del.addEventListener("click", () => {
-        if (!requireManager()) return;
-        if (window.confirm("Delete “" + item.name + "” from the menu?")) {
-          menu.items = menu.items.filter((i) => i.id !== item.id);
-          if (editingItemId === item.id) editingItemId = null;
-          saveMenu();
-          renderMenuManager();
-          render();
-        }
-      });
-      if (manager) row.appendChild(del);
+      const priceEl = makeEl("span", "menu-manager-price",
+        formatVND(itemDisplayPrice(item)));
+      if (item.sizes) priceEl.title = "Size M price";
+      row.appendChild(priceEl);
+      if (manager) {
+        const edit = iconBtn("small-btn", "pencil", "Edit " + item.name);
+        edit.dataset.editItem = item.id;
+        edit.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openMenuItemDialog(item.id);
+        });
+        row.appendChild(edit);
+        row.title = "Edit " + item.name;
+        row.setAttribute("role", "button");
+        row.tabIndex = 0;
+        row.addEventListener("click", (e) => {
+          if (e.target.closest("button")) return;
+          openMenuItemDialog(item.id);
+        });
+        row.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openMenuItemDialog(item.id);
+          }
+        });
+      }
       section.appendChild(row);
     }
     menuManagerBody.appendChild(section);
   }
 
-  // Add category
-  const addCatRow = makeEl("div", "menu-add-row");
-  const newCatInput = document.createElement("input");
-  newCatInput.type = "text";
-  newCatInput.id = "new-category-name";
-  newCatInput.placeholder = "New category name";
-  const addCatBtn = iconBtn(null, "folderPlus", "Add category");
-  addCatBtn.id = "add-category-btn";
-  addCatBtn.addEventListener("click", () => {
-    if (!requireManager()) return;
-    const name = newCatInput.value.trim();
-    if (!name) return;
-    menu.categories.push({ id: "cat-" + Date.now().toString(36) + "-" + (++idCounter), name });
-    saveMenu();
-    renderMenuManager();
-    render();
-  });
-  addCatRow.appendChild(newCatInput);
-  addCatRow.appendChild(addCatBtn);
-  if (manager) menuManagerBody.appendChild(addCatRow);
+  /* Returning from the edit dialog (or any re-render) keeps the same
+     tab, tab-strip scroll and list scroll position. */
+  tabs.scrollLeft = prevTabsScroll;
+  if (activeTabEl && activeTabEl.offsetWidth) {
+    const left = activeTabEl.getBoundingClientRect().left -
+      tabs.getBoundingClientRect().left + tabs.scrollLeft;
+    const right = left + activeTabEl.offsetWidth;
+    if (left < tabs.scrollLeft) tabs.scrollLeft = Math.max(0, left - 4);
+    else if (right > tabs.scrollLeft + tabs.clientWidth) {
+      tabs.scrollLeft = right - tabs.clientWidth + 4;
+    }
+  }
+  menuDialog.scrollTop = prevScroll;
+}
 
-  // Add / edit item form
-  const editing = editingItemId ? menu.items.find((i) => i.id === editingItemId) : null;
-  const form = makeEl("div", "menu-form");
-  form.appendChild(makeEl("h3", null, editing ? "Edit item" : "Add item"));
+/* ----- Add / edit item dialog (over the Menu dialog) ----- */
+function openMenuItemDialog(itemId, categoryId) {
+  if (!requireManager()) return;
+  menuItemDialog = { itemId: itemId || null, categoryId: categoryId || null };
+  menuEditModal.hidden = false;
+  document.body.classList.add("menu-subdialog-open");
+  renderMenuItemDialog();
+}
+
+function closeMenuItemDialog() {
+  if (!menuItemDialog && menuEditModal.hidden) return;
+  menuItemDialog = null;
+  menuEditModal.hidden = true;
+  menuEditBody.innerHTML = "";
+  if (!menuCategoriesDialogOpen) {
+    document.body.classList.remove("menu-subdialog-open");
+  }
+}
+
+function renderMenuItemDialog() {
+  if (!menuItemDialog) return;
+  let editing = menuItemDialog.itemId
+    ? menu.items.find((i) => i.id === menuItemDialog.itemId) : null;
+  if (menuItemDialog.itemId && !editing) { closeMenuItemDialog(); return; }
+  menuEditTitle.textContent = editing ? "Edit item" : "Add item";
+  menuEditDialog.setAttribute("aria-label", editing ? "Edit menu item" : "Add menu item");
+  menuEditBody.innerHTML = "";
+  const form = makeEl("div", "menu-form menu-edit-form");
 
   function field(labelText, input) {
     const wrap = makeEl("label", "menu-field");
@@ -4307,7 +4440,8 @@ function renderMenuManager() {
     const opt = document.createElement("option");
     opt.value = cat.id;
     opt.textContent = cat.name;
-    if (editing && editing.categoryId === cat.id) opt.selected = true;
+    const selectedId = editing ? editing.categoryId : menuItemDialog.categoryId;
+    if (selectedId === cat.id) opt.selected = true;
     catSelect.appendChild(opt);
   }
   field("Category", catSelect);
@@ -4407,7 +4541,7 @@ function renderMenuManager() {
     }
     const selectedBtn = formAvatar && formAvatar.type === "preset"
       ? presetBtns[formAvatar.id] : null;
-    if (selectedBtn) {
+    if (selectedBtn && typeof requestAnimationFrame === "function") {
       // Keep the selected preset visible in the scrollable row.
       requestAnimationFrame(() => {
         presetRow.scrollLeft = selectedBtn.offsetLeft - presetRow.offsetLeft -
@@ -4495,10 +4629,28 @@ function renderMenuManager() {
   }
   form.appendChild(modsRow);
 
-  const formActions = makeEl("div", "menu-form-actions");
-  const saveBtn = iconBtn("primary-btn", editing ? "check" : "plus",
-    editing ? "Save item" : "Add item");
+  /* Save is the centered primary; Delete left, Cancel right. */
+  const formActions = makeEl("div", "order-actions menu-edit-actions");
+  if (editing) {
+    const deleteBtn = iconBtn("danger-btn action-left", "trash", "Delete item");
+    deleteBtn.id = "menu-item-delete";
+    deleteBtn.addEventListener("click", () => {
+      if (!requireManager()) return;
+      if (!window.confirm("Delete “" + editing.name + "” from the menu?")) return;
+      menu.items = menu.items.filter((i) => i.id !== editing.id);
+      saveMenu();
+      closeMenuItemDialog();
+      renderMenuManager();
+      render();
+      showToast("Item deleted");
+    });
+    formActions.appendChild(deleteBtn);
+  }
+  const saveBtn = makeEl("button", "icon-btn primary-btn action-center menu-save-btn");
+  saveBtn.type = "button";
   saveBtn.id = "menu-item-save";
+  saveBtn.innerHTML = iconSvg(editing ? "check" : "plus");
+  saveBtn.appendChild(makeEl("span", null, editing ? "Save item" : "Add item"));
   saveBtn.addEventListener("click", () => {
     if (!requireManager()) return;
     const name = nameInput.value.trim();
@@ -4529,29 +4681,151 @@ function renderMenuManager() {
       soldOut: formSoldOut,
       bestSeller: formBestSeller,
     };
+    const wasEditing = Boolean(editing);
     const menuSnapshot = JSON.stringify(menu);
     if (editing) Object.assign(editing, data);
     else menu.items.push({ id: "m-" + Date.now().toString(36) + "-" + (++idCounter), ...data });
     if (!saveMenu()) {
-      // Quota (usually a photo avatar): revert the whole menu change.
+      // Quota (usually a photo avatar): revert the whole menu change
+      // and keep the dialog open with the typed form intact.
       menu = JSON.parse(menuSnapshot);
+      if (wasEditing) {
+        editing = menu.items.find((i) => i.id === menuItemDialog.itemId) || null;
+      }
       showToast("Could not save — photo may be too large for local storage");
-      renderMenuManager();
-      render();
       return;
     }
-    editingItemId = null;
+    closeMenuItemDialog();
     renderMenuManager();
     render();
+    showToast(wasEditing ? "Item saved" : "Item added");
   });
   formActions.appendChild(saveBtn);
-  if (editing) {
-    const cancelEdit = iconBtn(null, "undo", "Cancel edit");
-    cancelEdit.addEventListener("click", () => { editingItemId = null; renderMenuManager(); });
-    formActions.appendChild(cancelEdit);
-  }
+  const cancelBtn = iconBtn("action-right", "x", "Cancel");
+  cancelBtn.id = "menu-item-cancel";
+  cancelBtn.addEventListener("click", closeMenuItemDialog);
+  formActions.appendChild(cancelBtn);
   form.appendChild(formActions);
-  if (manager) menuManagerBody.appendChild(form);
+  menuEditBody.appendChild(form);
+  menuEditDialog.scrollTop = 0;
+  if (viewportClass() !== "phone") {
+    // Desktop/tablet: ready to type. Phone: don't pop the keyboard.
+    nameInput.focus();
+    nameInput.select();
+  }
+}
+
+/* ----- Category management dialog (over the Menu dialog) ----- */
+function openMenuCategoriesDialog() {
+  if (!requireManager()) return;
+  menuCategoriesDialogOpen = true;
+  menuCategoriesModal.hidden = false;
+  document.body.classList.add("menu-subdialog-open");
+  renderMenuCategoriesDialog();
+}
+
+function closeMenuCategoriesDialog() {
+  if (!menuCategoriesDialogOpen && menuCategoriesModal.hidden) return;
+  menuCategoriesDialogOpen = false;
+  menuCategoriesModal.hidden = true;
+  menuCategoriesBody.innerHTML = "";
+  if (!menuItemDialog) document.body.classList.remove("menu-subdialog-open");
+}
+
+function renderMenuCategoriesDialog() {
+  if (!menuCategoriesDialogOpen) return;
+  menuCategoriesBody.innerHTML = "";
+  const list = makeEl("div", "menu-categories-list");
+  if (!menu.categories.length) {
+    list.appendChild(makeEl("p", "panel-note", "No categories yet."));
+  }
+  for (const cat of menu.categories) {
+    const row = makeEl("div", "menu-category-row");
+    row.dataset.categoryId = cat.id;
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "menu-category-name";
+    nameInput.value = cat.name;
+    nameInput.setAttribute("aria-label", "Category name");
+    nameInput.addEventListener("change", () => {
+      if (!requireManager()) { renderMenuCategoriesDialog(); return; }
+      const name = nameInput.value.trim();
+      if (!name) { nameInput.value = cat.name; return; }
+      if (name === cat.name) return;
+      cat.name = name;
+      saveMenu();
+      renderMenuManager();
+      render();
+      showToast("Category renamed");
+    });
+    row.appendChild(nameInput);
+    const count = menuCategoryItemCount(cat.id);
+    row.appendChild(makeEl("span", "menu-category-count",
+      count + (count === 1 ? " item" : " items")));
+    const delCat = iconBtn("danger-btn small-btn", "trash",
+      "Delete category " + cat.name);
+    delCat.dataset.deleteCategory = cat.id;
+    delCat.addEventListener("click", () => {
+      if (!requireManager()) return;
+      if (menuCategoryItemCount(cat.id) > 0) {
+        window.alert("Category “" + cat.name + "” still has items. Move or delete them first.");
+        return;
+      }
+      if (!window.confirm("Delete category “" + cat.name + "”?")) return;
+      menu.categories = menu.categories.filter((c) => c.id !== cat.id);
+      if (menuManagerTab === cat.id) menuManagerTab = "all";
+      if (activeCategoryId === cat.id) {
+        activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
+      }
+      saveMenu();
+      renderMenuCategoriesDialog();
+      renderMenuManager();
+      render();
+      showToast("Category deleted");
+    });
+    row.appendChild(delCat);
+    list.appendChild(row);
+  }
+  menuCategoriesBody.appendChild(list);
+
+  const addCatRow = makeEl("div", "menu-add-row");
+  const newCatInput = document.createElement("input");
+  newCatInput.type = "text";
+  newCatInput.id = "new-category-name";
+  newCatInput.placeholder = "New category name";
+  const addCategory = () => {
+    if (!requireManager()) return;
+    const name = newCatInput.value.trim();
+    if (!name) return;
+    menu.categories.push({ id: "cat-" + Date.now().toString(36) + "-" + (++idCounter), name });
+    saveMenu();
+    renderMenuCategoriesDialog();
+    renderMenuManager();
+    render();
+    showToast("Category added");
+    const input = document.getElementById("new-category-name");
+    if (input && viewportClass() !== "phone") input.focus();
+  };
+  newCatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addCategory(); }
+  });
+  const addCatBtn = makeEl("button", "icon-btn primary-btn menu-add-category-btn");
+  addCatBtn.type = "button";
+  addCatBtn.id = "add-category-btn";
+  addCatBtn.innerHTML = iconSvg("folderPlus");
+  addCatBtn.appendChild(makeEl("span", null, "Add"));
+  addCatBtn.addEventListener("click", addCategory);
+  addCatRow.appendChild(newCatInput);
+  addCatRow.appendChild(addCatBtn);
+  menuCategoriesBody.appendChild(addCatRow);
+
+  const doneBtn = makeEl("button", "icon-btn primary-btn menu-categories-done-btn");
+  doneBtn.type = "button";
+  doneBtn.id = "menu-categories-done-btn";
+  doneBtn.innerHTML = iconSvg("check");
+  doneBtn.appendChild(makeEl("span", null, "Done"));
+  doneBtn.addEventListener("click", closeMenuCategoriesDialog);
+  menuCategoriesBody.appendChild(doneBtn);
 }
 
 /* ---------------- Staff, shifts & weekly schedule ---------------- */
@@ -4827,7 +5101,8 @@ function applyPermissions() {
       tool = "select";
       hideContextMenu();
     }
-    editingItemId = null;
+    closeMenuItemDialog();
+    closeMenuCategoriesDialog();
     selectedCell = null;
   }
   render();
@@ -4861,6 +5136,8 @@ function logout() {
   mode = "service";
   tool = "select";
   detailAutoMinimized = false;
+  closeMenuItemDialog();
+  closeMenuCategoriesDialog();
   closePanel("menu");
   closePanel("staff");
   closePanel("report");
@@ -6229,6 +6506,9 @@ window.CafeManager = {
   openTableOrder,
   getMenu: () => JSON.parse(JSON.stringify(menu)),
   openMenuManager,
+  getMenuManagerTab: () => menuManagerTab,
+  isMenuItemDialogOpen: () => Boolean(menuItemDialog),
+  isMenuCategoriesDialogOpen: () => menuCategoriesDialogOpen,
   setItemAvatar,
   avatarCropRect,
   presetForItem,

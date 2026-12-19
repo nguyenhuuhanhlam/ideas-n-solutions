@@ -267,13 +267,26 @@ staff authors.
 ### Menu manager
 
 The "Menu" button (both modes) opens the menu manager as a floating
-panel (minimizable to its header bar): items grouped by
-category (Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded), add /
-edit / delete items (name, category, base price, optional S/M/L prices,
-Toppings modifier group), add categories. A category that
-still has items cannot be deleted. Item rows show the circular avatar
-(40px) plus Sold out / Best seller state; non-managers see the same
-list read-only, without the editor.
+panel (minimizable to its header bar). Category tabs across the top
+(All + one tab per category with an item-count badge, horizontally
+scrollable; Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded)
+filter the item list — All shows grouped sections, a category tab
+shows just that category; the selected tab is remembered for the
+session. Item rows show the circular avatar (40px), name, a hint
+(sizes / Best seller / Toppings), the price, and Sold out state.
+Tapping a row or its pencil (Manager) opens an **edit dialog over the
+Menu dialog** (centered card on desktop/tablet, bottom sheet on
+phone) with the full item form — name, category, base price, optional
+S/M/L prices, Toppings modifier group, avatar editor, Sold out / Best
+seller — and a centered Save primary flanked by Delete (confirm) and
+Cancel; Esc or a backdrop click discards. The centered "Add item"
+pill opens the same dialog empty, preselected to the current tab's
+category (All → first category). Saving returns to the list at the
+same tab and scroll position. The pencil at the end of the tab strip
+(Manager) opens a **Categories dialog** to rename categories, delete
+them (a category that still has items cannot be deleted), and add new
+ones. Non-managers get the same tabs and list read-only, without the
+editor or category management.
 
 Each item has an avatar — `{type:"preset",id}` (one of ~11 flat
 illustrations: iced/hot/salt coffee, tea, milk tea, matcha, juice,
