@@ -192,7 +192,16 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: #6f675a;
   flex: none;
 }
-.table-order-count svg, .status-pill svg, .table-fact svg {
+.table-takeaway-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a6a12;
+  flex: none;
+}
+.table-order-count svg, .table-takeaway-count svg, .status-pill svg, .table-fact svg {
   width: 13px; height: 13px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 2.2;
   stroke-linecap: round; stroke-linejoin: round;
@@ -644,6 +653,35 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
   color: #a39a86; border-color: transparent; background: transparent;
 }
 .line-remove:hover { color: #b3261e; background: transparent; }
+.takeaway-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 3px; padding: 1px 7px;
+  border: 1px solid #e8d9ae; border-radius: 999px;
+  background: #fdf6e3; color: #7a5c05;
+  font: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.6px;
+  line-height: 1.5; vertical-align: middle;
+}
+button.takeaway-tag { cursor: pointer; }
+button.takeaway-tag:hover { background: #fbeecd; }
+.takeaway-tag svg {
+  width: 11px; height: 11px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+/* Bag toggle sits left of the ✕ in the empty bottom-right zone;
+   the ✕ keeps the extreme bottom-right corner. */
+.line-takeaway-toggle {
+  position: absolute; bottom: 1px; right: 24px;
+  width: 26px; height: 26px; padding: 0;
+  border-radius: 8px; border-color: transparent; background: transparent;
+  color: #b3a98f;
+}
+.line-takeaway-toggle svg { width: 15px; height: 15px; }
+.line-takeaway-toggle:hover { background: #fdf6e3; color: #9a6a12; }
+.line-takeaway-toggle.active {
+  background: #fbe7bd; border-color: #e8d9ae; color: #7a5c05;
+}
+.order-status.takeaway { background: #fbe7bd; color: #7a5505; }
 
 .qty-box { display: flex; align-items: center; justify-content: center; gap: 2px; }
 .qty-btn {
@@ -778,6 +816,26 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 .options-qty-row {
   display: flex; align-items: center; justify-content: space-between; margin-top: 16px;
 }
+.ta-toggle-row {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 14px;
+}
+.ta-toggle-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 36px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid #e4ddcf; background: #fffdf8; color: #5a5344;
+  font: inherit; font-size: 14px; font-weight: 600; line-height: 1;
+  cursor: pointer;
+}
+.ta-toggle-chip svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ta-toggle-chip.active {
+  background: #fbe7bd; border-color: #e0c078; color: #7a5c05;
+}
+body.vp-phone .ta-toggle-chip { height: 42px; }
 /* Main Add button: centered pill, icon + total text. */
 .icon-btn.options-add {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -804,6 +862,77 @@ body.panel-expanded #status-line { max-width: calc(100vw - 60px - 446px - 92px);
 }
 #menu-dialog.minimized { width: min(320px, calc(100vw - 24px)); }
 #menu-dialog.minimized #menu-manager-body { display: none; }
+/* ---------- Takeaway panel ---------- */
+.rail-badge {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: #b7791f; color: #fffdf8;
+  border: 2px solid #fffdf8;
+  font-size: 10px; font-weight: 800; line-height: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+#takeaway-modal {
+  position: fixed; inset: 0; z-index: 63;
+  pointer-events: none;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12px;
+}
+#takeaway-dialog {
+  pointer-events: auto;
+  background: rgba(255, 253, 248, 0.99); border: 1px solid #e3dccb;
+  border-radius: 16px; width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 16px 18px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+}
+#takeaway-dialog.minimized { width: min(320px, calc(100vw - 24px)); }
+#takeaway-dialog.minimized #takeaway-body { display: none; }
+.icon-btn.ta-new-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content; min-width: min(220px, 100%); height: 44px;
+  margin: 14px auto 4px; padding: 0 20px; border-radius: 12px;
+  font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.ta-new-btn svg { width: 18px; height: 18px; }
+.ta-empty { text-align: center; margin-top: 16px; }
+.ta-order-list { display: flex; flex-direction: column; margin-top: 10px; }
+.ta-order-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 10px 8px; text-align: left;
+  border: 0; border-bottom: 1px solid #eee5d2; border-radius: 0;
+  background: transparent; color: #26221d; font: inherit; cursor: pointer;
+}
+.ta-order-row:hover { background: #faf6ea; }
+.ta-order-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  justify-content: center; gap: 1px;
+}
+.ta-order-code {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 700; font-size: 15px; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ta-order-code svg, .ta-heading svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: #9a6a12; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ta-order-meta { font-size: 12.5px; color: #8a8170; line-height: 1.25; }
+.ta-order-total {
+  font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ta-order-chevron { display: inline-flex; align-items: center; color: #b3a98f; }
+.ta-order-chevron svg {
+  width: 15px; height: 15px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.ta-heading { display: inline-flex; align-items: center; gap: 7px; }
+.ta-guest-row {
+  display: flex; align-items: center; gap: 10px; margin-top: 12px;
+  font-size: 13px; font-weight: 600; color: #5c5546;
+}
+.ta-guest-row input { flex: 1; min-width: 0; }
 .dialog-head-actions { display: flex; gap: 6px; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; }
 .dialog-head h2 { margin: 0; font-size: 18px; }
@@ -1434,6 +1563,12 @@ button:focus-visible {
   vertical-align: middle; flex: none;
 }
 .report-meta .report-sample-badge { margin-left: 0; }
+.report-type-badge {
+  display: inline-block; padding: 1px 7px; flex: none;
+  border-radius: 999px; background: #fbe7bd; border: 1px solid #e0c078;
+  color: #7a5c05; font-size: 11px; font-weight: 700; line-height: 1.2;
+  vertical-align: middle;
+}
 
 .report-kpis {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
@@ -1611,6 +1746,14 @@ body.vp-tablet #panel-dock {
   width: 13px; height: 13px; border-radius: 50%;
   border: 2px solid #fffdf8; background: #9aa0a6;
 }
+.dock-badge {
+  position: absolute; top: -7px; right: -7px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: #b7791f; color: #fffdf8;
+  border: 2px solid #fffdf8;
+  font-size: 10px; font-weight: 800; line-height: 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
 .dock-dot.occupied { background: #e07b24; }
 .dock-dot.reserved { background: #e8a51c; }
 .dock-dot.paid { background: #2e9e62; }
@@ -1653,7 +1796,8 @@ body.vp-phone #properties {
 body.vp-phone .panel-head { top: 30px; padding-top: 4px; }
 body.vp-phone #menu-modal,
 body.vp-phone #staff-modal,
-body.vp-phone #reports-modal {
+body.vp-phone #reports-modal,
+body.vp-phone #takeaway-modal {
   padding: 0;
   align-items: flex-end;
   justify-content: stretch;
@@ -1661,9 +1805,11 @@ body.vp-phone #reports-modal {
 body.vp-phone #menu-modal { z-index: 65; }
 body.vp-phone #staff-modal { z-index: 66; }
 body.vp-phone #reports-modal { z-index: 67; }
+body.vp-phone #takeaway-modal { z-index: 68; }
 body.vp-phone #menu-dialog,
 body.vp-phone #staff-dialog,
-body.vp-phone #reports-dialog {
+body.vp-phone #reports-dialog,
+body.vp-phone #takeaway-dialog {
   width: 100vw;
   max-height: 92dvh;
   border-radius: 22px 22px 0 0;
@@ -1730,17 +1876,20 @@ body.vp-phone.vp-short #properties {
 body.vp-phone.vp-short .panel-head { top: 0; padding-top: 12px; }
 body.vp-phone.vp-short #menu-modal,
 body.vp-phone.vp-short #staff-modal,
-body.vp-phone.vp-short #reports-modal {
+body.vp-phone.vp-short #reports-modal,
+body.vp-phone.vp-short #takeaway-modal {
   padding: 8px;
   align-items: center;
   justify-content: center;
 }
-body.vp-phone.vp-short #menu-dialog { width: min(560px, 94vw); }
+body.vp-phone.vp-short #menu-dialog,
+body.vp-phone.vp-short #takeaway-dialog { width: min(560px, 94vw); }
 body.vp-phone.vp-short #staff-dialog,
 body.vp-phone.vp-short #reports-dialog { width: min(880px, 94vw); }
 body.vp-phone.vp-short #menu-dialog,
 body.vp-phone.vp-short #staff-dialog,
-body.vp-phone.vp-short #reports-dialog {
+body.vp-phone.vp-short #reports-dialog,
+body.vp-phone.vp-short #takeaway-dialog {
   max-height: 94dvh;
   border-radius: 16px;
   padding: 0 16px 16px;
@@ -1756,12 +1905,14 @@ body.vp-tablet .rail-btn { width: 34px; height: 34px; }
 body.vp-tablet #properties { width: 360px; }
 body.vp-tablet #menu-modal,
 body.vp-tablet #staff-modal,
-body.vp-tablet #reports-modal {
+body.vp-tablet #reports-modal,
+body.vp-tablet #takeaway-modal {
   padding: 16px;
   align-items: center;
   justify-content: center;
 }
-body.vp-tablet #menu-dialog { width: min(560px, 94vw); max-height: 88dvh; }
+body.vp-tablet #menu-dialog,
+body.vp-tablet #takeaway-dialog { width: min(560px, 94vw); max-height: 88dvh; }
 body.vp-tablet #staff-dialog,
 body.vp-tablet #reports-dialog { width: min(880px, 94vw); max-height: 88dvh; }
 body.vp-tablet .dialog-head-actions .icon-btn,

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Cafe Manager</title>
-<link rel="stylesheet" href="style.css?v=20261218l">
+<link rel="stylesheet" href="style.css?v=20261219a">
 </head>
 <body>
 <div id="app">
@@ -43,6 +43,10 @@
     </button>
     <button type="button" id="staff-btn" aria-label="Staff" class="rail-btn icon-btn" title="Open staff &amp; shift schedule">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 15.2c2.3.2 3.9 1.6 4.4 4"/></svg>
+    </button>
+    <button type="button" id="takeaway-btn" aria-label="Takeaway" class="rail-btn icon-btn" title="Takeaway orders">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/></svg>
+      <span id="takeaway-badge" class="rail-badge" hidden></span>
     </button>
     <button type="button" id="reports-btn" aria-label="Reports" class="rail-btn icon-btn" title="End-of-day report">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/></svg>
@@ -174,6 +178,20 @@
   </div>
 </div>
 
+<div id="takeaway-modal" hidden>
+  <div id="takeaway-dialog" role="dialog" aria-modal="false" aria-label="Takeaway orders">
+    <button type="button" class="sheet-handle" data-sheet-handle="takeaway" aria-label="Minimize takeaway panel" title="Minimize"><span></span></button>
+    <div class="dialog-head">
+      <h2>Takeaway</h2>
+      <div class="dialog-head-actions">
+        <button type="button" id="takeaway-minimize-btn" class="icon-btn small-btn" aria-label="Minimize takeaway panel" title="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button type="button" id="takeaway-close-btn" class="icon-btn small-btn" aria-label="Close takeaway panel" title="Close takeaway panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div id="takeaway-body"></div>
+  </div>
+</div>
+
 <div id="login-overlay" hidden>
   <div id="login-card" role="dialog" aria-modal="true" aria-label="Staff login">
     <div class="login-brand">
@@ -189,6 +207,6 @@
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=20261218l"></script>
+<script src="app.js?v=20261219a"></script>
 </body>
 </html>

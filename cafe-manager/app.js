@@ -17,6 +17,7 @@ const SCHEDULE_KEY = "cafe-manager-schedule-v1";
 const CURRENT_STAFF_KEY = "cafe-manager-current-staff-v1";
 const SESSION_KEY = "cafe-manager-session-v1";
 const SALES_KEY = "cafe-manager-sales-v1";
+const TAKEAWAY_KEY = "cafe-manager-takeaway-v1";
 const STAFF_ROLES = ["Barista", "Cashier", "Server", "Manager"];
 const ROLE_COLORS = {
   Barista: "#2a7f76", Cashier: "#3d5a99", Server: "#b7791f", Manager: "#7d4a6b",
@@ -106,6 +107,7 @@ const ICON_SVG = {
   clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
   cup: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.8 2.8 0 0 1 0 5.6H17M7.5 3.5c0 1.4 1.2 1.6 1.2 3M12 3.5c0 1.4 1.2 1.6 1.2 3"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1.1 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/></svg>',
 };
 
 /* Unified icon set: stroke icons, viewBox 24, round caps/joins.
@@ -145,6 +147,7 @@ const ICON_PATHS = {
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.2 15.2c2.3.2 3.9 1.6 4.4 4"/>',
   download: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11"/><path d="M4.5 19.5h15"/>',
   reset: '<path d="M4.5 9a8 8 0 1 1-1 6"/><path d="M4 4v5h5"/>',
+  bag: '<path d="M5.5 8h13l-1.1 11.2a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/>',
 };
 function iconSvg(name) {
   return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON_PATHS[name] + "</svg>";
@@ -197,6 +200,7 @@ if (freshSeed) {
   savePaid();
 }
 let sales = loadSales();
+let takeaway = loadTakeaway();
 let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
@@ -219,15 +223,18 @@ let staffMinimized = false;
    open at a time; desktop keeps the edge tab / header-only dialogs. */
 const panelStates = {
   detail: panelCollapsed ? "minimized" : "open",
-  menu: "closed", staff: "closed", report: "closed",
+  menu: "closed", staff: "closed", report: "closed", takeaway: "closed",
 };
+let takeawayView = "list"; // list | bill | add | options
+let activeTakeawayId = null;
+let takeawayMinimized = false;
 let lastViewportClass = null;
 let staffTab = "schedule"; // schedule | staff | shifts
 let scheduleWeekStart = mondayOf(new Date());
 let selectedCell = null; // { dateKey, shiftId }
 let editingStaffId = null;
 let reportMinimized = false;
-let reportFilters = { preset: "today", date: dateKey(new Date()), shiftId: "all", staffId: "all" };
+let reportFilters = { preset: "today", date: dateKey(new Date()), shiftId: "all", staffId: "all", type: "all" };
 let expandedBillId = null;
 let idCounter = 0;
 
@@ -282,6 +289,11 @@ const reportsDialog = document.getElementById("reports-dialog");
 const reportsBody = document.getElementById("reports-body");
 const reportsMinimizeBtn = document.getElementById("reports-minimize-btn");
 const panelDock = document.getElementById("panel-dock");
+const takeawayModal = document.getElementById("takeaway-modal");
+const takeawayDialog = document.getElementById("takeaway-dialog");
+const takeawayBody = document.getElementById("takeaway-body");
+const takeawayMinimizeBtn = document.getElementById("takeaway-minimize-btn");
+const takeawayBadge = document.getElementById("takeaway-badge");
 
 /* ---------------- Persistence ---------------- */
 function loadTables() {
@@ -469,7 +481,17 @@ function snapshotSaleLine(line) {
       ? line.toppings.map((t) => ({ name: String(t.name || ""), price: Number(t.price) || 0 }))
       : [],
     note: line.note || "",
+    takeaway: Boolean(line.takeaway),
   };
+}
+
+/* Bill type from its lines: all takeaway / some / none. Legacy ledger
+   records have no takeaway flags, so they land on "dine-in". */
+function saleTypeForLines(lines) {
+  const flags = (lines || []).map((l) => Boolean(l.takeaway));
+  if (flags.length && flags.every(Boolean)) return "takeaway";
+  if (flags.some(Boolean)) return "mixed";
+  return "dine-in";
 }
 
 function normalizeOperator(op) {
@@ -523,6 +545,8 @@ function normalizeSale(rec) {
     closedBy: normalizeOperator(rec.closedBy),
     shiftId: rec.shiftId || null,
     shiftName: String(rec.shiftName || "Off-shift"),
+    type: ["dine-in", "takeaway", "mixed"].includes(rec.type)
+      ? rec.type : saleTypeForLines(lines),
     sample: Boolean(rec.sample),
   };
 }
@@ -559,12 +583,18 @@ function seedSampleSales() {
       const [hh, mm] = time.split(":").map(Number);
       const closed = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm);
       const table = tablePool[Math.floor(rand() * tablePool.length)];
-      const lineCount = 1 + (rand() < 0.45 ? 1 : 0) + (rand() < 0.15 ? 1 : 0);
+      const lineCount = Math.min(pool.length,
+        1 + (rand() < 0.45 ? 1 : 0) + (rand() < 0.15 ? 1 : 0));
       const lines = [];
       const used = new Set();
       for (let j = 0; j < lineCount; j++) {
         let idx = (n * 2 + j * 5 + Math.floor(rand() * 4)) % pool.length;
-        while (used.has(idx)) idx = (idx + 1) % pool.length;
+        let guard = 0;
+        while (used.has(idx) && guard < pool.length) {
+          idx = (idx + 1) % pool.length;
+          guard += 1;
+        }
+        if (used.has(idx)) continue;
         used.add(idx);
         const item = pool[idx];
         const qty = 1 + (rand() < 0.25 ? 1 : 0);
@@ -654,19 +684,20 @@ function saveSales() {
 }
 
 /* Append a closed bill to the ledger (shift from the close time). */
-function recordSale(table, order, paidRec) {
-  const closed = new Date(paidRec.paidAt);
+function recordSaleRecord(fields) {
+  const closed = new Date(fields.closedAt);
   const rec = normalizeSale({
-    id: "sale-" + (paidRec.id || table.id) + "-" + closed.getTime(),
-    tableId: table.id,
-    tableName: table.label,
-    group: table.group || "",
-    lines: order.items,
-    total: paidRec.total,
-    openedAt: order.openedAt,
-    openedBy: order.openedBy || null,
-    closedAt: paidRec.paidAt,
-    closedBy: paidRec.closedBy || null,
+    id: fields.id,
+    tableId: fields.tableId || "",
+    tableName: fields.tableName,
+    group: fields.group || "",
+    type: fields.type || saleTypeForLines(fields.lines),
+    lines: fields.lines,
+    total: fields.total,
+    openedAt: fields.openedAt,
+    openedBy: fields.openedBy || null,
+    closedAt: fields.closedAt,
+    closedBy: fields.closedBy || null,
     ...saleShiftFields(closed),
   });
   if (rec) {
@@ -676,6 +707,169 @@ function recordSale(table, order, paidRec) {
   return rec;
 }
 
+function recordSale(table, order, paidRec) {
+  return recordSaleRecord({
+    id: "sale-" + (paidRec.id || table.id) + "-" + new Date(paidRec.paidAt).getTime(),
+    tableId: table.id,
+    tableName: table.label,
+    group: table.group || "",
+    type: saleTypeForLines(order.items),
+    lines: order.items,
+    total: paidRec.total,
+    openedAt: order.openedAt,
+    openedBy: order.openedBy || null,
+    closedAt: paidRec.paidAt,
+    closedBy: paidRec.closedBy || null,
+  });
+}
+
+/* ---------------- Takeaway (counter orders, no table) ----------------
+   Storage: { date, seq, orders } — codes TA-01, TA-02… restart each
+   day. Lines carry takeaway: true (also used for takeaway items added
+   to a seated table's bill). When the key is absent one sample open
+   order is seeded so the feature is visible; cancel it any time. */
+function normalizeTakeawayOrder(rec) {
+  if (!rec || typeof rec !== "object" || !Array.isArray(rec.items)) return null;
+  const openedAt = new Date(rec.openedAt);
+  if (Number.isNaN(openedAt.getTime())) return null;
+  return {
+    id: String(rec.id || "ta-" + openedAt.getTime()),
+    code: String(rec.code || "TA-01"),
+    guestName: String(rec.guestName || ""),
+    items: rec.items,
+    openedAt: rec.openedAt,
+    openedBy: normalizeOperator(rec.openedBy),
+  };
+}
+
+function seedTakeaway() {
+  const today = dateKey(new Date());
+  const sized = menu.items.find((i) => i.sizes);
+  const plain = menu.items.find((i) => !i.sizes);
+  const lines = [];
+  if (sized) {
+    lines.push({
+      lineId: "l-sample-ta-1", itemId: sized.id, name: sized.name,
+      size: "M", toppings: [], note: "", qty: 1,
+      unitPrice: sized.sizes.M, takeaway: true,
+    });
+  }
+  if (plain) {
+    lines.push({
+      lineId: "l-sample-ta-2", itemId: plain.id, name: plain.name,
+      size: null, toppings: [], note: "", qty: 1,
+      unitPrice: plain.price, takeaway: true,
+    });
+  }
+  const opener = currentOperator() ||
+    (() => {
+      const person = staff.find((x) => x.active && x.role === "Manager") ||
+        staff.find((x) => x.active);
+      return person ? { id: person.id, name: person.name } : null;
+    })();
+  return {
+    date: today,
+    seq: 1,
+    orders: lines.length ? [{
+      id: "ta-sample",
+      code: "TA-01",
+      guestName: "Sample guest",
+      items: lines,
+      openedAt: new Date(Date.now() - 12 * 60000).toISOString(),
+      openedBy: opener,
+    }] : [],
+  };
+}
+
+function loadTakeaway() {
+  try {
+    const raw = localStorage.getItem(TAKEAWAY_KEY);
+    if (raw == null) {
+      const seeded = seedTakeaway();
+      try { localStorage.setItem(TAKEAWAY_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return {
+        date: typeof parsed.date === "string" ? parsed.date : dateKey(new Date()),
+        seq: Math.max(0, Math.round(Number(parsed.seq) || 0)),
+        orders: (Array.isArray(parsed.orders) ? parsed.orders : [])
+          .map(normalizeTakeawayOrder)
+          .filter((o) => o && o.items.length),
+      };
+    }
+  } catch (e) { /* fall through */ }
+  return { date: dateKey(new Date()), seq: 0, orders: [] };
+}
+
+function saveTakeaway() {
+  try { localStorage.setItem(TAKEAWAY_KEY, JSON.stringify(takeaway)); } catch (e) { /* ignore */ }
+}
+
+function takeawayOrderById(id) {
+  return takeaway.orders.find((o) => o.id === id) || null;
+}
+
+/* Daily code sequence: a new day restarts at TA-01 (open orders from
+   yesterday keep their codes; skip codes still open to avoid dupes). */
+function nextTakeawayCode() {
+  const today = dateKey(new Date());
+  if (takeaway.date !== today) {
+    takeaway.date = today;
+    takeaway.seq = 0;
+  }
+  let code;
+  do {
+    takeaway.seq += 1;
+    code = "TA-" + String(takeaway.seq).padStart(2, "0");
+  } while (takeaway.orders.some((o) => o.code === code));
+  return code;
+}
+
+function createTakeawayOrder() {
+  const code = nextTakeawayCode();
+  const order = {
+    id: "ta-" + Date.now().toString(36) + "-" + (++idCounter),
+    code,
+    guestName: "",
+    items: [],
+    openedAt: new Date().toISOString(),
+    openedBy: currentOperator(),
+  };
+  takeaway.orders.push(order);
+  saveTakeaway();
+  return order;
+}
+
+/* Drop an empty takeaway order (e.g. just created then abandoned).
+   The order currently open in the panel is kept while viewing it. */
+function pruneEmptyTakeaway(order, force) {
+  if (!order || order.items.length) return false;
+  if (!force && panelStates.takeaway === "open" && activeTakeawayId === order.id) {
+    return false;
+  }
+  takeaway.orders = takeaway.orders.filter((o) => o.id !== order.id);
+  if (activeTakeawayId === order.id) {
+    activeTakeawayId = null;
+    takeawayView = "list";
+  }
+  saveTakeaway();
+  return true;
+}
+
+function updateTakeawayBadge() {
+  if (!takeawayBadge) return;
+  const count = takeaway.orders.length;
+  takeawayBadge.hidden = count === 0;
+  takeawayBadge.textContent = String(count);
+  const btn = document.getElementById("takeaway-btn");
+  if (btn) {
+    btn.title = count ? "Takeaway orders (" + count + " open)" : "Takeaway orders";
+    btn.setAttribute("aria-label",
+      count ? "Takeaway (" + count + " open)" : "Takeaway");
+  }
+}
 
 function normalizeReservation(r) {
   if (!r || typeof r !== "object") return null;
@@ -761,12 +955,14 @@ const PANEL_META = {
   menu: { icon: "book", label: "Menu manager" },
   staff: { icon: "users", label: "Staff panel" },
   report: { icon: "chart", label: "End-of-day report" },
+  takeaway: { icon: "bag", label: "Takeaway orders" },
 };
 
 function panelDom(name) {
   if (name === "menu") return { wrap: menuModal, dialog: menuDialog, btn: menuMinimizeBtn, expandLabel: "Expand menu manager", minimizeLabel: "Minimize menu manager" };
   if (name === "staff") return { wrap: staffModal, dialog: staffDialog, btn: staffMinimizeBtn, expandLabel: "Expand staff panel", minimizeLabel: "Minimize staff panel" };
   if (name === "report") return { wrap: reportsModal, dialog: reportsDialog, btn: reportsMinimizeBtn, expandLabel: "Expand report panel", minimizeLabel: "Minimize report panel" };
+  if (name === "takeaway") return { wrap: takeawayModal, dialog: takeawayDialog, btn: takeawayMinimizeBtn, expandLabel: "Expand takeaway panel", minimizeLabel: "Minimize takeaway panel" };
   return null;
 }
 
@@ -793,9 +989,10 @@ function applyPanelDom(name) {
     if (name === "menu") menuMinimized = state === "minimized";
     if (name === "staff") staffMinimized = state === "minimized";
     if (name === "report") reportMinimized = state === "minimized";
+    if (name === "takeaway") takeawayMinimized = state === "minimized";
   }
   document.body.classList.toggle("modal-open",
-    ["menu", "staff", "report"].some((n) => panelStates[n] === "open"));
+    ["menu", "staff", "report", "takeaway"].some((n) => panelStates[n] === "open"));
 }
 
 function applyAllPanels() {
@@ -844,6 +1041,7 @@ function restorePanel(name) {
   else if (name === "menu") openMenuManager();
   else if (name === "staff") openStaffManager();
   else if (name === "report") openReport();
+  else if (name === "takeaway") openTakeawayPanel();
 }
 
 /* Minimized-panel dock: floating icon stack (phone bottom-right, tablet
@@ -873,6 +1071,11 @@ function renderDock() {
     btn.dataset.panel = name;
     let label = "Restore " + meta.label.toLowerCase();
     btn.innerHTML = iconSvg(meta.icon);
+    if (name === "takeaway" && takeaway.orders.length) {
+      const badge = makeEl("span", "dock-badge", String(takeaway.orders.length));
+      btn.appendChild(badge);
+      label = "Restore takeaway orders — " + takeaway.orders.length + " open";
+    }
     if (name === "detail") {
       const active = mode === "service" ? tableById(serviceTableId) : selected();
       if (active) {
@@ -964,6 +1167,12 @@ function elapsedMinutes(order) {
 function orderItemCount(order) {
   if (!order) return 0;
   return order.items.reduce((sum, line) => sum + line.qty, 0);
+}
+
+function takeawayItemCount(order) {
+  if (!order) return 0;
+  return order.items.reduce(
+    (sum, line) => sum + (line.takeaway ? line.qty : 0), 0);
 }
 
 function reservationFor(tableId) {
@@ -1184,6 +1393,16 @@ function fillTableCard(el, t) {
     count.innerHTML = ICON_SVG.receipt;
     count.appendChild(document.createTextNode(String(itemCount)));
     head.appendChild(count);
+    const taCount = takeawayItemCount(
+      status === "occupied" ? order : status === "paid" ? paidRec : null);
+    if (taCount > 0) {
+      const ta = document.createElement("span");
+      ta.className = "table-takeaway-count";
+      ta.title = taCount + (taCount === 1 ? " item" : " items") + " takeaway";
+      ta.innerHTML = ICON_SVG.bag;
+      ta.appendChild(document.createTextNode(String(taCount)));
+      head.appendChild(ta);
+    }
   }
   if (density === "tiny") {
     const dot = document.createElement("span");
@@ -1339,6 +1558,7 @@ function render() {
   }
   if (mode === "layout") renderProperties();
   else renderOrderPanel();
+  renderTakeawayPanel();
   renderStatus();
   renderPanelChrome();
 }
@@ -1389,14 +1609,17 @@ function renderStatus() {
   const occupied = tables.filter((t) => tableStatus(t) === "occupied").length;
   const reserved = tables.filter((t) => tableStatus(t) === "reserved").length;
   const paidCount = tables.filter((t) => tableStatus(t) === "paid").length;
-  statusCount.textContent = viewportClass() === "phone" &&
+  const taOpen = takeaway.orders.length;
+  statusCount.textContent = (viewportClass() === "phone" &&
       (window.innerHeight || 0) > 500
     ? tables.length + " tables · " + occupied + " occupied" +
       (reserved ? " · " + reserved + " reserved" : "") +
       (paidCount ? " · " + paidCount + " paid" : "")
     : tables.length + " tables · " + occupied +
       " occupied · " + reserved + " reserved" +
-      (paidCount ? " · " + paidCount + " paid" : "");
+      (paidCount ? " · " + paidCount + " paid" : "")) +
+    (taOpen ? " · " + taOpen + " takeaway" : "");
+  updateTakeawayBadge();
   renderDutyStatus();
   statusView.textContent = "View (" + Math.round(-viewX) + ", " +
     Math.round(-viewY) + ") px";
@@ -1785,6 +2008,13 @@ function setMode(next) {
 document.getElementById("menu-btn").addEventListener("click", openMenuManager);
 document.getElementById("staff-btn").addEventListener("click", openStaffManager);
 document.getElementById("reports-btn").addEventListener("click", openReport);
+document.getElementById("takeaway-btn").addEventListener("click", openTakeawayPanel);
+document.getElementById("takeaway-close-btn").addEventListener("click", closeTakeawayPanel);
+takeawayModal.addEventListener("pointerdown", (e) => {
+  if (e.target === takeawayModal) closeTakeawayPanel();
+});
+takeawayMinimizeBtn.addEventListener("click",
+  () => setTakeawayMinimized(panelStates.takeaway !== "minimized"));
 document.getElementById("reports-close-btn").addEventListener("click", closeReport);
 reportsModal.addEventListener("pointerdown", (e) => {
   if (e.target === reportsModal) closeReport();
@@ -1847,6 +2077,7 @@ attachSheetSwipe(document.querySelector("#properties .panel-head"), "detail");
 attachSheetSwipe(document.querySelector("#menu-dialog .dialog-head"), "menu");
 attachSheetSwipe(document.querySelector("#staff-dialog .dialog-head"), "staff");
 attachSheetSwipe(document.querySelector("#reports-dialog .dialog-head"), "report");
+attachSheetSwipe(document.querySelector("#takeaway-dialog .dialog-head"), "takeaway");
 menuMinimizeBtn.addEventListener("click", () => setMenuMinimized(panelStates.menu !== "minimized"));
 function setMenuMinimized(next) {
   if (next) minimizePanel("menu"); else openPanel("menu");
@@ -1980,6 +2211,11 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (e.key === "Escape" && !takeawayModal.hidden &&
+      panelStates.takeaway === "open") {
+    closeTakeawayPanel();
+    return;
+  }
   if (e.key === "Escape" && !reportsModal.hidden) {
     closeReport();
     return;
@@ -2082,21 +2318,44 @@ function lineKey(line) {
     line.itemId, line.size || "",
     line.toppings.map((t) => t.name).sort().join("+"),
     line.note || "",
+    line.takeaway ? "takeaway" : "dine-in",
   ].join("|");
 }
 
-function addOrderLine(tableId, line) {
-  // A fresh order never merges into a paid bill (New order clears it first;
-  // this is a defensive guard for any other path).
-  if (paid[tableId]) {
-    delete paid[tableId];
-    savePaid();
+/* Order context: a seated table's bill, or a counter takeaway order.
+   Add-items / options / receipt renderers are shared between both. */
+function tableCtx(table) { return { kind: "table", table }; }
+function takeawayCtx(order) { return { kind: "takeaway", order }; }
+function ctxOrder(ctx) {
+  return ctx.kind === "takeaway" ? ctx.order : orderFor(ctx.table.id);
+}
+function ctxSetView(ctx, view) {
+  if (ctx.kind === "takeaway") takeawayView = view;
+  else orderView = view;
+}
+function ctxSave(ctx) {
+  if (ctx.kind === "takeaway") saveTakeaway();
+  else saveOrders();
+}
+
+function addOrderLine(ctx, line) {
+  let order;
+  if (ctx.kind === "table") {
+    const tableId = ctx.table.id;
+    // A fresh order never merges into a paid bill (New order clears it
+    // first; this is a defensive guard for any other path).
+    if (paid[tableId]) {
+      delete paid[tableId];
+      savePaid();
+    }
+    if (reservations[tableId]) {
+      delete reservations[tableId];
+      saveReservations();
+    }
+    order = ensureOrder(tableId);
+  } else {
+    order = ctx.order;
   }
-  if (reservations[tableId]) {
-    delete reservations[tableId];
-    saveReservations();
-  }
-  const order = ensureOrder(tableId);
   if (order.items.length === 0 && !order.openedBy) {
     const op = currentOperator();
     if (op) order.openedBy = op;
@@ -2104,13 +2363,32 @@ function addOrderLine(tableId, line) {
   const existing = order.items.find((l) => lineKey(l) === lineKey(line));
   if (existing) existing.qty += line.qty;
   else order.items.push(line);
+  ctxSave(ctx);
+}
+
+function pruneOrder(ctx) {
+  if (ctx.kind === "takeaway") {
+    pruneEmptyTakeaway(ctx.order);
+    saveTakeaway();
+    return;
+  }
+  const order = orders[ctx.table.id];
+  if (order && order.items.length === 0) delete orders[ctx.table.id];
   saveOrders();
 }
 
-function pruneOrder(tableId) {
-  const order = orders[tableId];
-  if (order && order.items.length === 0) delete orders[tableId];
-  saveOrders();
+/* Flip a line between dine-in and takeaway (table bills only); merges
+   into an identical line on the other side when one exists. */
+function toggleLineTakeaway(ctx, rec, line) {
+  line.takeaway = !line.takeaway;
+  const target = rec.items.find(
+    (l) => l !== line && lineKey(l) === lineKey(line));
+  if (target) {
+    target.qty += line.qty;
+    rec.items = rec.items.filter((l) => l !== line);
+  }
+  ctxSave(ctx);
+  render();
 }
 
 function lineOptionsSummary(line) {
@@ -2133,14 +2411,17 @@ function formatDateTime(date) {
 
 /* Paper-receipt slip for an open order / paid bill (presentation only;
    qty +/− and remove keep their original handlers). */
-function renderReceipt(table, rec, isPaid) {
+function renderReceipt(ctx, rec, isPaid) {
   const slip = makeEl("div", "receipt" + (isPaid ? " receipt-paid" : ""));
   if (isPaid) slip.appendChild(makeEl("div", "receipt-stamp", "PAID"));
 
   const head = makeEl("div", "receipt-head");
   head.appendChild(makeEl("div", "receipt-shop", "CAFE MANAGER"));
   head.appendChild(makeEl("div", "receipt-meta",
-    table.label + (table.group ? " · " + table.group : "")));
+    ctx.kind === "takeaway"
+      ? ctx.order.code + " · Takeaway" +
+        (ctx.order.guestName ? " · " + ctx.order.guestName : "")
+      : ctx.table.label + (ctx.table.group ? " · " + ctx.table.group : "")));
   head.appendChild(makeEl("div", "receipt-meta",
     formatDateTime(new Date(rec.openedAt))));
   if (rec.openedBy && rec.openedBy.name) {
@@ -2163,6 +2444,19 @@ function renderReceipt(table, rec, isPaid) {
     info.appendChild(makeEl("div", "order-line-name clamp-2", line.name));
     const summary = lineOptionsSummary(line);
     if (summary) info.appendChild(makeEl("div", "order-line-opts", summary));
+    if (line.takeaway) {
+      const tag = makeEl(isPaid || ctx.kind === "takeaway" ? "span" : "button",
+        "takeaway-tag");
+      tag.innerHTML = iconSvg("bag");
+      tag.appendChild(makeEl("span", null, "TAKEAWAY"));
+      if (!isPaid && ctx.kind === "table") {
+        tag.type = "button";
+        tag.title = "Mark as dine-in";
+        tag.setAttribute("aria-label", "Takeaway item — mark as dine-in");
+        tag.addEventListener("click", () => toggleLineTakeaway(ctx, rec, line));
+      }
+      info.appendChild(tag);
+    }
     row.appendChild(info);
 
     const qtyCell = makeEl("div", "receipt-qty");
@@ -2174,12 +2468,12 @@ function renderReceipt(table, rec, isPaid) {
       minus.addEventListener("click", () => {
         line.qty -= 1;
         if (line.qty <= 0) rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
-        pruneOrder(table.id);
+        pruneOrder(ctx);
         render();
       });
       const qty = makeEl("span", "qty-value", String(line.qty));
       const plus = iconBtn("qty-btn qty-plus", "plus", "Increase quantity");
-      plus.addEventListener("click", () => { line.qty += 1; saveOrders(); render(); });
+      plus.addEventListener("click", () => { line.qty += 1; ctxSave(ctx); render(); });
       qtyBox.appendChild(minus);
       qtyBox.appendChild(qty);
       qtyBox.appendChild(plus);
@@ -2195,10 +2489,19 @@ function renderReceipt(table, rec, isPaid) {
     row.appendChild(amountCell);
 
     if (!isPaid) {
+      if (ctx.kind === "table") {
+        const bagBtn = iconBtn(
+          "line-takeaway-toggle" + (line.takeaway ? " active" : ""), "bag",
+          line.takeaway ? "Mark as dine-in" : "Mark as takeaway");
+        bagBtn.setAttribute("aria-pressed", String(Boolean(line.takeaway)));
+        bagBtn.addEventListener("click",
+          () => toggleLineTakeaway(ctx, rec, line));
+        row.appendChild(bagBtn);
+      }
       const remove = iconBtn("line-remove", "x", "Remove line");
       remove.addEventListener("click", () => {
         rec.items = rec.items.filter((l) => l.lineId !== line.lineId);
-        pruneOrder(table.id);
+        pruneOrder(ctx);
         render();
       });
       row.appendChild(remove);
@@ -2293,8 +2596,8 @@ function renderOrderPanel() {
   }
 
   if (orderView === "reserve") { renderReserveForm(table); return; }
-  if (orderView === "add") { renderAddItems(table); return; }
-  if (orderView === "options" && pendingItem) { renderOptionsSheet(table); return; }
+  if (orderView === "add") { renderAddItems(tableCtx(table), orderBodyEl); return; }
+  if (orderView === "options" && pendingItem) { renderOptionsSheet(tableCtx(table), orderBodyEl); return; }
 
   // Reserved table: reservation details + check-in / edit / cancel.
   if (status === "reserved" && reservation) {
@@ -2341,7 +2644,7 @@ function renderOrderPanel() {
 
   // Paid table: read-only receipt + Clear table / New order.
   if (status === "paid" && paidRec) {
-    orderBodyEl.appendChild(renderReceipt(table, paidRec, true));
+    orderBodyEl.appendChild(renderReceipt(tableCtx(table), paidRec, true));
 
     const actions = makeEl("div", "order-actions");
     const newOrderBtn = iconBtn("primary-btn action-center", "receiptPlus", "New order");
@@ -2370,7 +2673,7 @@ function renderOrderPanel() {
   if (!order || order.items.length === 0) {
     orderBodyEl.appendChild(makeEl("p", "panel-note", "No items yet."));
   } else {
-    orderBodyEl.appendChild(renderReceipt(table, order, false));
+    orderBodyEl.appendChild(renderReceipt(tableCtx(table), order, false));
   }
 
   const actions = makeEl("div", "order-actions");
@@ -2510,7 +2813,7 @@ function itemNeedsOptions(item) {
   return Boolean(item.sizes || (item.modifiers && item.modifiers.toppings));
 }
 
-function renderAddItems(table) {
+function renderAddItems(ctx, container) {
   // Back button lives in the order header (see renderOrderPanel).
   if (!menu.categories.some((c) => c.id === activeCategoryId)) {
     activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
@@ -2523,7 +2826,7 @@ function renderAddItems(table) {
     tab.addEventListener("click", () => { activeCategoryId = cat.id; render(); });
     tabs.appendChild(tab);
   }
-  orderBodyEl.appendChild(tabs);
+  container.appendChild(tabs);
 
   const grid = makeEl("div", "menu-item-list");
   const items = menu.items.filter((i) => i.categoryId === activeCategoryId);
@@ -2552,22 +2855,24 @@ function renderAddItems(table) {
           toppings: [],
           note: "",
           qty: 1,
+          takeaway: ctx.kind === "takeaway",
         };
-        orderView = "options";
+        ctxSetView(ctx, "options");
         render();
       } else {
-        addOrderLine(table.id, {
+        addOrderLine(ctx, {
           lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
           itemId: item.id, name: item.name, size: null,
           toppings: [], note: "", qty: 1, unitPrice: item.price,
+          takeaway: ctx.kind === "takeaway",
         });
-        orderView = "bill";
+        ctxSetView(ctx, "bill");
         render();
       }
     });
     grid.appendChild(btn);
   }
-  orderBodyEl.appendChild(grid);
+  container.appendChild(grid);
 }
 
 function pendingUnitPrice() {
@@ -2581,15 +2886,15 @@ function pendingUnitPrice() {
   return price;
 }
 
-function renderOptionsSheet(table) {
+function renderOptionsSheet(ctx, container) {
   const item = pendingItem;
   const opts = pendingOptions;
 
   // Back button lives in the order header (see renderOrderPanel).
-  orderBodyEl.appendChild(makeEl("h3", "options-title clamp-2", item.name));
+  container.appendChild(makeEl("h3", "options-title clamp-2", item.name));
 
   if (item.sizes) {
-    orderBodyEl.appendChild(makeEl("div", "options-label", "Size"));
+    container.appendChild(makeEl("div", "options-label", "Size"));
     const group = makeEl("div", "segmented");
     for (const size of ["S", "M", "L"]) {
       const label = makeEl("label", "segment" + (opts.size === size ? " active" : ""));
@@ -2604,11 +2909,11 @@ function renderOptionsSheet(table) {
       label.appendChild(makeEl("span", "segment-price", formatVND(item.sizes[size])));
       group.appendChild(label);
     }
-    orderBodyEl.appendChild(group);
+    container.appendChild(group);
   }
 
   if (item.modifiers && item.modifiers.toppings) {
-    orderBodyEl.appendChild(makeEl("div", "options-label", "Toppings"));
+    container.appendChild(makeEl("div", "options-label", "Toppings"));
     const group = makeEl("div", "topping-list");
     for (const topping of TOPPINGS) {
       const label = makeEl("label", "topping-row");
@@ -2626,17 +2931,34 @@ function renderOptionsSheet(table) {
       label.appendChild(makeEl("span", "topping-price", "+" + formatVND(topping.price)));
       group.appendChild(label);
     }
-    orderBodyEl.appendChild(group);
+    container.appendChild(group);
   }
 
-  orderBodyEl.appendChild(makeEl("div", "options-label", "Note"));
+  if (ctx.kind === "table") {
+    const taRow = makeEl("div", "ta-toggle-row");
+    const taChip = makeEl("button",
+      "ta-toggle-chip" + (opts.takeaway ? " active" : ""));
+    taChip.type = "button";
+    taChip.id = "opt-takeaway";
+    taChip.setAttribute("aria-pressed", String(Boolean(opts.takeaway)));
+    taChip.innerHTML = iconSvg("bag");
+    taChip.appendChild(makeEl("span", null, "Takeaway"));
+    taChip.addEventListener("click", () => {
+      opts.takeaway = !opts.takeaway;
+      render();
+    });
+    taRow.appendChild(taChip);
+    container.appendChild(taRow);
+  }
+
+  container.appendChild(makeEl("div", "options-label", "Note"));
   const note = document.createElement("input");
   note.type = "text";
   note.id = "opt-note";
   note.placeholder = "e.g. no straw, extra hot";
   note.value = opts.note;
   note.addEventListener("input", () => { opts.note = note.value; });
-  orderBodyEl.appendChild(note);
+  container.appendChild(note);
 
   const qtyRow = makeEl("div", "options-qty-row");
   qtyRow.appendChild(makeEl("span", "options-label inline", "Quantity"));
@@ -2653,14 +2975,14 @@ function renderOptionsSheet(table) {
   qtyBox.appendChild(qtyValue);
   qtyBox.appendChild(plus);
   qtyRow.appendChild(qtyBox);
-  orderBodyEl.appendChild(qtyRow);
+  container.appendChild(qtyRow);
 
   const addLabel = "Add to order · " + formatVND(pendingUnitPrice() * opts.qty);
   const addBtn = iconBtn("primary-btn options-add", "plus", addLabel);
   addBtn.appendChild(makeEl("span", "options-add-text", addLabel));
   addBtn.id = "opt-add-btn";
   addBtn.addEventListener("click", () => {
-    addOrderLine(table.id, {
+    addOrderLine(ctx, {
       lineId: "l" + Date.now().toString(36) + "-" + (++idCounter),
       itemId: item.id,
       name: item.name,
@@ -2672,13 +2994,209 @@ function renderOptionsSheet(table) {
       note: opts.note.trim(),
       qty: opts.qty,
       unitPrice: pendingUnitPrice(),
+      takeaway: ctx.kind === "takeaway" ? true : Boolean(opts.takeaway),
     });
     pendingItem = null;
     pendingOptions = null;
-    orderView = "bill";
+    ctxSetView(ctx, "bill");
     render();
   });
-  orderBodyEl.appendChild(addBtn);
+  container.appendChild(addBtn);
+}
+
+
+/* ---------------- Takeaway panel (counter orders) ---------------- */
+function openTakeawayPanel() {
+  openPanel("takeaway");
+  renderTakeawayPanel(true);
+}
+
+function closeTakeawayPanel() {
+  const active = takeawayOrderById(activeTakeawayId);
+  if (active) pruneEmptyTakeaway(active, true);
+  closePanel("takeaway");
+  render();
+}
+
+function setTakeawayMinimized(next) {
+  if (next) minimizePanel("takeaway"); else openPanel("takeaway");
+}
+
+function openTakeawayOrder(id) {
+  activeTakeawayId = id;
+  takeawayView = "bill";
+  pendingItem = null;
+  pendingOptions = null;
+  renderTakeawayPanel(true);
+}
+
+function renderTakeawayPanel(force) {
+  if (panelStates.takeaway === "closed") return;
+  // Never rebuild under the guest-name input while typing.
+  if (!force && document.activeElement &&
+      document.activeElement.id === "ta-guest-name") return;
+  takeawayBody.innerHTML = "";
+  const order = takeawayOrderById(activeTakeawayId);
+  if (takeawayView !== "list" && !order) takeawayView = "list";
+
+  if (takeawayView === "list" || !order) {
+    const newBtn = iconBtn("primary-btn ta-new-btn", "plus", "New takeaway");
+    newBtn.id = "ta-new-btn";
+    newBtn.appendChild(makeEl("span", null, "New takeaway"));
+    newBtn.addEventListener("click", () => {
+      const created = createTakeawayOrder();
+      openTakeawayOrder(created.id);
+      render();
+    });
+    takeawayBody.appendChild(newBtn);
+
+    if (!takeaway.orders.length) {
+      takeawayBody.appendChild(makeEl("p", "panel-note ta-empty",
+        "No open takeaway orders."));
+      return;
+    }
+    const list = makeEl("div", "ta-order-list");
+    const sorted = [...takeaway.orders].sort(
+      (a, b) => new Date(a.openedAt) - new Date(b.openedAt));
+    for (const rec of sorted) {
+      const row = makeEl("button", "ta-order-row");
+      row.type = "button";
+      row.dataset.takeawayId = rec.id;
+      const main = makeEl("span", "ta-order-main");
+      const title = makeEl("span", "ta-order-code");
+      title.innerHTML = iconSvg("bag");
+      title.appendChild(makeEl("span", null,
+        rec.code + (rec.guestName ? " · " + rec.guestName : "")));
+      main.appendChild(title);
+      main.appendChild(makeEl("span", "ta-order-meta",
+        formatTime(new Date(rec.openedAt)) + " · " + elapsedMinutes(rec) +
+        " min · " + orderItemCount(rec) +
+        (orderItemCount(rec) === 1 ? " item" : " items")));
+      row.appendChild(main);
+      row.appendChild(makeEl("span", "ta-order-total",
+        formatVND(orderTotal(rec))));
+      const chevron = makeEl("span", "ta-order-chevron");
+      chevron.innerHTML = iconSvg("chevronRight");
+      row.appendChild(chevron);
+      row.setAttribute("aria-label", "Open takeaway " + rec.code +
+        (rec.guestName ? " for " + rec.guestName : "") + ", " +
+        formatVND(orderTotal(rec)));
+      row.addEventListener("click", () => openTakeawayOrder(rec.id));
+      list.appendChild(row);
+    }
+    takeawayBody.appendChild(list);
+    return;
+  }
+
+  const ctx = takeawayCtx(order);
+  // Header: [Back] TA-01 · Takeaway .... [Takeaway pill]
+  const head = makeEl("div", "order-head");
+  const back = iconBtn("back-btn", "arrowLeft",
+    takeawayView === "bill" ? "Back to takeaway list"
+      : takeawayView === "add" ? "Back to bill" : "Back to menu");
+  back.addEventListener("click", () => {
+    if (takeawayView === "options") {
+      takeawayView = "add";
+      pendingItem = null;
+      pendingOptions = null;
+    } else if (takeawayView === "add") {
+      takeawayView = "bill";
+    } else {
+      pruneEmptyTakeaway(order, true);
+      activeTakeawayId = null;
+      takeawayView = "list";
+    }
+    render();
+  });
+  head.appendChild(back);
+  const title = makeEl("div", "order-title");
+  const heading = makeEl("h2", "ta-heading");
+  heading.innerHTML = iconSvg("bag");
+  heading.appendChild(makeEl("span", null, order.code + " · Takeaway"));
+  title.appendChild(heading);
+  head.appendChild(title);
+  head.appendChild(makeEl("span", "order-status takeaway", "Takeaway"));
+  takeawayBody.appendChild(head);
+
+  if (takeawayView === "add") { renderAddItems(ctx, takeawayBody); return; }
+  if (takeawayView === "options" && pendingItem) {
+    renderOptionsSheet(ctx, takeawayBody);
+    return;
+  }
+
+  const guestRow = makeEl("label", "ta-guest-row");
+  guestRow.appendChild(makeEl("span", null, "Guest name"));
+  const guestInput = document.createElement("input");
+  guestInput.type = "text";
+  guestInput.id = "ta-guest-name";
+  guestInput.placeholder = "Optional";
+  guestInput.autocomplete = "off";
+  guestInput.value = order.guestName || "";
+  guestInput.addEventListener("input", () => {
+    order.guestName = guestInput.value.trim();
+    saveTakeaway();
+  });
+  guestInput.addEventListener("change", () => render());
+  guestRow.appendChild(guestInput);
+  takeawayBody.appendChild(guestRow);
+
+  takeawayBody.appendChild(makeEl("p", "panel-note order-opened ta-opened",
+    "Opened " + formatTime(new Date(order.openedAt)) + " · " +
+    elapsedMinutes(order) + " min"));
+
+  if (!order.items.length) {
+    takeawayBody.appendChild(makeEl("p", "panel-note", "No items yet."));
+  } else {
+    takeawayBody.appendChild(renderReceipt(ctx, order, false));
+  }
+
+  const actions = makeEl("div", "order-actions");
+  const addBtn = iconBtn("primary-btn action-center", "plus", "Add items");
+  addBtn.id = "ta-add-items-btn";
+  addBtn.addEventListener("click", () => { takeawayView = "add"; render(); });
+  actions.appendChild(addBtn);
+  if (order.items.length) {
+    const closeBtn = iconBtn("primary-btn action-left", "receiptCheck", "Close bill");
+    closeBtn.id = "ta-close-bill-btn";
+    closeBtn.addEventListener("click", () => {
+      if (!window.confirm("Close bill for takeaway " + order.code + " — " +
+          formatVND(orderTotal(order)) + "? Payment completed.")) return;
+      const closedAt = new Date().toISOString();
+      recordSaleRecord({
+        id: "sale-" + order.id + "-" + new Date(closedAt).getTime(),
+        tableId: "",
+        tableName: "Takeaway " + order.code,
+        group: "Takeaway",
+        type: "takeaway",
+        lines: order.items,
+        total: orderTotal(order),
+        openedAt: order.openedAt,
+        openedBy: order.openedBy || null,
+        closedAt,
+        closedBy: currentOperator(),
+      });
+      takeaway.orders = takeaway.orders.filter((o) => o.id !== order.id);
+      saveTakeaway();
+      activeTakeawayId = null;
+      takeawayView = "list";
+      showToast("Takeaway " + order.code + " closed — " +
+        formatVND(orderTotal(order)));
+      render();
+    });
+    actions.appendChild(closeBtn);
+  }
+  const cancelBtn = iconBtn("danger-btn action-right", "xCircle", "Cancel order");
+  cancelBtn.id = "ta-cancel-order-btn";
+  cancelBtn.addEventListener("click", () => {
+    if (!window.confirm("Cancel takeaway " + order.code + " without payment?")) return;
+    takeaway.orders = takeaway.orders.filter((o) => o.id !== order.id);
+    saveTakeaway();
+    activeTakeawayId = null;
+    takeawayView = "list";
+    render();
+  });
+  actions.appendChild(cancelBtn);
+  takeawayBody.appendChild(actions);
 }
 
 /* ---------------- Menu manager ---------------- */
@@ -3188,6 +3706,7 @@ function applyPermissions() {
   render();
   if (!menuModal.hidden) renderMenuManager();
   if (!staffModal.hidden) renderStaffManager();
+  if (!takeawayModal.hidden) renderTakeawayPanel(true);
 }
 function loginAs(person) {
   session = { staffId: person.id, loginAt: Date.now() };
@@ -3216,6 +3735,9 @@ function logout() {
   closePanel("menu");
   closePanel("staff");
   closePanel("report");
+  const activeTa = takeawayOrderById(activeTakeawayId);
+  if (activeTa) pruneEmptyTakeaway(activeTa, true);
+  closePanel("takeaway");
   hideContextMenu();
   render();
   renderLogin();
@@ -4061,6 +4583,8 @@ function filteredSales() {
     if (reportFilters.staffId === "__none" && rec.closedBy) return false;
     if (reportFilters.staffId !== "all" && reportFilters.staffId !== "__none" &&
         (!rec.closedBy || rec.closedBy.id !== reportFilters.staffId)) return false;
+    if (reportFilters.type && reportFilters.type !== "all" &&
+        rec.type !== reportFilters.type) return false;
     return true;
   }).sort((a, b) => new Date(b.closedAt) - new Date(a.closedAt));
 }
@@ -4071,14 +4595,14 @@ function csvCell(value) {
 }
 
 function reportCsv(bills) {
-  const rows = [["date", "time", "table", "group", "shift",
+  const rows = [["date", "time", "table", "group", "type", "shift",
     "servedBy", "closedBy", "items", "total"]];
   const sorted = [...bills].sort((a, b) => new Date(a.closedAt) - new Date(b.closedAt));
   for (const rec of sorted) {
     const closed = new Date(rec.closedAt);
     rows.push([
       dateKey(closed), formatTime(closed), rec.tableName, rec.group || "",
-      rec.shiftName, rec.openedBy ? rec.openedBy.name : "",
+      rec.type || "dine-in", rec.shiftName, rec.openedBy ? rec.openedBy.name : "",
       rec.closedBy ? rec.closedBy.name : "", rec.itemCount, rec.total,
     ]);
   }
@@ -4252,13 +4776,22 @@ function renderReport() {
       expandedBillId = null;
       renderReport();
     }));
+  selectRow.appendChild(filterSelect("report-type", "Type",
+    reportFilters.type || "all",
+    [["all", "All types"], ["dine-in", "Dine-in"],
+     ["takeaway", "Takeaway"], ["mixed", "Mixed"]],
+    (value) => {
+      reportFilters.type = value;
+      expandedBillId = null;
+      renderReport();
+    }));
 
   const filterActions = makeEl("div", "report-filter-actions");
   const resetBtn = iconBtn(null, "reset", "Reset filters");
   resetBtn.id = "report-reset";
   resetBtn.addEventListener("click", () => {
     reportFilters = { preset: "today", date: dateKey(new Date()),
-      shiftId: "all", staffId: "all" };
+      shiftId: "all", staffId: "all", type: "all" };
     expandedBillId = null;
     renderReport();
   });
@@ -4451,6 +4984,13 @@ function renderReport() {
       : dateKey(closed).slice(5) + " " + formatTime(closed);
     row.appendChild(makeEl("span", "report-bill-time", when));
     const tableCell = makeEl("span", "report-bill-table", rec.tableName);
+    if (rec.type === "takeaway" || rec.type === "mixed") {
+      const typeBadge = makeEl("span", "report-type-badge",
+        rec.type === "takeaway" ? "TA" : "Mixed");
+      typeBadge.title = rec.type === "takeaway"
+        ? "Takeaway bill" : "Dine-in + takeaway bill";
+      tableCell.appendChild(typeBadge);
+    }
     if (rec.sample) {
       tableCell.appendChild(makeEl("span", "report-sample-badge", "Sample"));
     }
@@ -4475,7 +5015,8 @@ function renderReport() {
         const lineRow = makeEl("div", "report-bill-line");
         const summary = lineOptionsSummary(line);
         lineRow.appendChild(makeEl("span", "report-bill-line-name",
-          line.name + (summary ? " (" + summary + ")" : "")));
+          line.name + (summary ? " (" + summary + ")" : "") +
+          (line.takeaway ? " · TAKEAWAY" : "")));
         lineRow.appendChild(makeEl("span", "report-bill-line-qty",
           "× " + line.qty));
         lineRow.appendChild(makeEl("span", "report-bill-line-amount",
@@ -4520,6 +5061,16 @@ function minuteTick() {
     timingEl.textContent = reservationTimingText(serviceReservation);
     timingEl.classList.toggle("warn", reservationDiffMinutes(serviceReservation) < 0);
   }
+  const taOpenedEl = takeawayBody.querySelector(".ta-opened");
+  const activeTa = takeawayOrderById(activeTakeawayId);
+  if (taOpenedEl && activeTa) {
+    taOpenedEl.textContent = "Opened " +
+      formatTime(new Date(activeTa.openedAt)) + " · " +
+      elapsedMinutes(activeTa) + " min";
+  }
+  if (panelStates.takeaway === "open" && takeawayView === "list") {
+    renderTakeawayPanel();
+  }
   renderStatus();
   renderPanelChrome();
 }
@@ -4546,6 +5097,15 @@ window.CafeManager = {
   getReservations: () => JSON.parse(JSON.stringify(reservations)),
   getPaid: () => JSON.parse(JSON.stringify(paid)),
   getSales: () => JSON.parse(JSON.stringify(sales)),
+  getTakeaway: () => JSON.parse(JSON.stringify(takeaway)),
+  openTakeawayPanel,
+  createTakeawayOrder: () => {
+    const order = createTakeawayOrder();
+    openPanel("takeaway");
+    openTakeawayOrder(order.id);
+    render();
+    return { ...order };
+  },
   openReport,
   closeReport,
   reportCsv: () => reportCsv(filteredSales()),

@@ -176,6 +176,34 @@ managers):
   snapshotted when added, so later menu edits do not change open bills.
 - Occupied/reserved/available state is visible on the canvas info cards
   in both modes (see Layout mode).
+- Takeaway items on a table bill (seated guest also buying to go): the
+  options sheet has a centered "Takeaway" toggle chip, and every unpaid
+  receipt line has a small bag toggle in the empty bottom-right zone
+  (left of the ✕ remove, which keeps the extreme corner). Takeaway
+  lines show an amber TAKEAWAY tag (tap it to switch back to dine-in);
+  the same item dine-in vs takeaway stays on separate lines, and
+  toggling merges into an identical line when one exists. Plain
+  tap-to-add items start dine-in and are toggled via the bag button.
+  The table card shows a bag icon + takeaway quantity next to the
+  order count, and the paid slip keeps the tags read-only.
+
+### Takeaway (counter orders)
+
+The "Takeaway" rail button (shopping-bag icon, badge with the open
+count; both modes, all staff) opens a floating panel with the same
+panel-manager behavior as Menu/Staff/Report (phone bottom sheet,
+tablet modal, minimized dock icon with count badge). It lists open
+takeaway orders (code, guest name, opened time/elapsed, item count,
+total) with a centered "New takeaway" button. Codes run TA-01,
+TA-02… and restart each day. Opening an order reuses the receipt
+slip + add-items + options flow (header "TA-01 · Takeaway", optional
+guest-name input; every line is takeaway). "Close bill" appends the
+bill to the sales ledger as type `takeaway` (table name
+"Takeaway TA-01", group "Takeaway", shift/staff as usual) and removes
+the open order; "Cancel order" discards it without a ledger entry.
+The status line appends `· N takeaway` while orders are open. On
+first run one sample open order (TA-01, two items) is seeded so the
+feature is visible — cancel it any time.
 
 ### Menu manager
 
@@ -228,7 +256,11 @@ remove ledger entries.
 
 Filters: Today / Yesterday / Last 7 days presets, a date picker with
 prev/next day arrows, Shift (All shifts, each shift, Off-shift when
-present) and Staff (closed by). KPIs (Revenue, Bills, Items sold,
+present), Staff (closed by) and Type (All types / Dine-in / Takeaway /
+Mixed — a table bill with some takeaway lines is `mixed`, a counter
+order is `takeaway`, legacy bills default to `dine-in`). Takeaway and
+Mixed bills carry a TA / Mixed badge in the bills list, expanded lines
+flag TAKEAWAY items, and the CSV export includes a `type` column. KPIs (Revenue, Bills, Items sold,
 Average bill), breakdowns by shift, by staff, top items and revenue
 by hour (CSS bars), and the filtered bills list (newest first, click
 a bill to expand its lines) all follow the filters. An icon button
@@ -280,11 +312,15 @@ Browser `localStorage`:
   "YYYY-MM-DD", then shift id, then staff id list; seeds a rotating
   rota for the current week.
 - `cafe-manager-sales-v1` — sales ledger: array of closed bills
-  (table/group, line snapshots incl. category, total, itemCount,
-  openedAt/openedBy, closedAt/closedBy, shiftId/shiftName, optional
-  `sample: true` for seeded demo bills). When absent, current Paid
-  bills are imported once and sample bills for today/yesterday are
-  seeded.
+  (table/group, `type` dine-in/takeaway/mixed, line snapshots incl.
+  category and takeaway flag, total, itemCount, openedAt/openedBy,
+  closedAt/closedBy, shiftId/shiftName, optional `sample: true` for
+  seeded demo bills). When absent, current Paid bills are imported
+  once and sample bills for today/yesterday are seeded.
+- `cafe-manager-takeaway-v1` — counter takeaway orders
+  (`{date, seq, orders}`; daily TA-01… code sequence, each order has
+  code, guestName, line items with snapshot prices, openedAt,
+  openedBy). When absent, one sample open order is seeded.
 - `cafe-manager-session-v1` — login session (staffId, loginAt).
 - `cafe-manager-current-staff-v1` — kept in sync with the session
   staff id for compatibility.
