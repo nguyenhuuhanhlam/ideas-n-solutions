@@ -2359,3 +2359,67 @@ body.vp-phone.vp-short #menu-edit-dialog .dialog-head,
 body.vp-phone.vp-short #menu-categories-dialog .dialog-head {
   top: 0; padding-top: 12px;
 }
+
+/* ---------- Scrollable tab strips (arrows + edge fades) ----------
+   Overflow affordance for the Menu manager category tabs and the
+   add-items category tabs: chevron arrows and gradient fades overlay
+   the strip edges, shown only on the side that can still scroll.
+   Overlay = no layout shift when they appear/disappear. */
+.scroll-strip-wrap {
+  position: relative;
+  flex: 1; min-width: 0;
+}
+.scroll-strip {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-strip.dragging { cursor: grabbing; }
+.scroll-strip.dragging > * { pointer-events: none; }
+.scroll-strip-fade {
+  position: absolute; top: 0; bottom: 0; width: 46px;
+  pointer-events: none; z-index: 2;
+  opacity: 0; transition: opacity .18s ease;
+}
+.scroll-strip-fade.fade-left {
+  left: 0;
+  background: linear-gradient(to right,
+    rgba(255, 253, 248, 0.98) 30%, rgba(255, 253, 248, 0));
+}
+.scroll-strip-fade.fade-right {
+  right: 0;
+  background: linear-gradient(to left,
+    rgba(255, 253, 248, 0.98) 30%, rgba(255, 253, 248, 0));
+}
+.scroll-strip-wrap.can-scroll-left .fade-left,
+.scroll-strip-wrap.can-scroll-right .fade-right { opacity: 1; }
+.icon-btn.scroll-strip-arrow {
+  position: absolute; top: 50%; z-index: 3;
+  width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  background: #fffdf8; border: 1px solid #e4ddcf; color: #5a5344;
+  box-shadow: 0 2px 8px rgba(90, 78, 55, 0.18);
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(-50%) scale(0.8);
+  transition: opacity .18s ease, transform .18s ease, visibility .18s;
+}
+.icon-btn.scroll-strip-arrow svg {
+  width: 15px; height: 15px; display: block;
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.icon-btn.scroll-strip-arrow:hover {
+  background: #e2efec; border-color: #bcd8d2; color: #1f6a61;
+}
+.icon-btn.scroll-strip-arrow.arrow-left { left: 2px; }
+.icon-btn.scroll-strip-arrow.arrow-right { right: 2px; }
+.scroll-strip-wrap.can-scroll-left .arrow-left,
+.scroll-strip-wrap.can-scroll-right .arrow-right {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(-50%) scale(1);
+}
+/* End spacer so the last tab can slide clear of the right arrow. */
+.scroll-strip::after { content: ""; flex: none; width: 30px; }
+body.vp-phone .icon-btn.scroll-strip-arrow { width: 30px; height: 30px; }
+body.vp-phone .icon-btn.scroll-strip-arrow svg { width: 16px; height: 16px; }

@@ -331,6 +331,168 @@ function setBtnIcon(btn, icon, label) {
   btn.title = label;
 }
 
+/* Horizontally scrollable tab strip with a visible way to slide it on
+   desktop: chevron arrows + edge fades shown only on the side that
+   can still scroll, drag-to-scroll with the mouse, and vertical wheel
+   translated to horizontal. Touch keeps native swipe scrolling.
+   Returns a wrapper element to append in place of the strip; the
+   strip keeps its own classes/content. Arrows/fades overlay the
+   strip, so showing them never shifts layout. opts.onScroll(left)
+   lets callers remember the position across re-renders. */
+function makeScrollableStrip(strip, opts) {
+  opts = opts || {};
+  strip.classList.add("scroll-strip");
+  const wrap = makeEl("div", "scroll-strip-wrap");
+  wrap.appendChild(strip);
+  const fadeL = makeEl("div", "scroll-strip-fade fade-left");
+  const fadeR = makeEl("div", "scroll-strip-fade fade-right");
+  fadeL.setAttribute("aria-hidden", "true");
+  fadeR.setAttribute("aria-hidden", "true");
+  const arrowL = iconBtn("scroll-strip-arrow arrow-left",
+    "chevronLeft", "Scroll categories left");
+  const arrowR = iconBtn("scroll-strip-arrow arrow-right",
+    "chevronRight", "Scroll categories right");
+  wrap.appendChild(fadeL);
+  wrap.appendChild(fadeR);
+  wrap.appendChild(arrowL);
+  wrap.appendChild(arrowR);
+
+  function maxScroll() {
+    return Math.max(0, strip.scrollWidth - strip.clientWidth);
+  }
+  function update() {
+    const max = maxScroll();
+    const canL = strip.scrollLeft > 1;
+    const canR = strip.scrollLeft < max - 1;
+    wrap.classList.toggle("can-scroll-left", canL);
+    wrap.classList.toggle("can-scroll-right", canR);
+    for (const [arrow, can] of [[arrowL, canL], [arrowR, canR]]) {
+      arrow.tabIndex = can ? 0 : -1;
+      arrow.setAttribute("aria-hidden", String(!can));
+    }
+  }
+  strip._updateScrollAffordance = update;
+
+  let rafPending = false;
+  function scheduleUpdate() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; update(); });
+  }
+  strip.addEventListener("scroll", () => {
+    if (opts.onScroll) opts.onScroll(strip.scrollLeft);
+    scheduleUpdate();
+  }, { passive: true });
+
+  function scrollByPage(dir) {
+    const amount = Math.max(80, Math.round(strip.clientWidth * 0.7));
+    if (strip.scrollBy) {
+      strip.scrollBy({ left: dir * amount, behavior: "smooth" });
+    } else {
+      strip.scrollLeft += dir * amount;
+    }
+    scheduleUpdate();
+  }
+  arrowL.addEventListener("click", () => scrollByPage(-1));
+  arrowR.addEventListener("click", () => scrollByPage(1));
+
+  /* Vertical wheel over the strip slides it sideways (only while it
+     actually overflows, so a fitting strip never traps the wheel). */
+  strip.addEventListener("wheel", (e) => {
+    if (maxScroll() <= 1) return;
+    const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX)
+      ? e.deltaY : e.deltaX;
+    if (!raw) return;
+    const unit = e.deltaMode === 1 ? 16
+      : e.deltaMode === 2 ? strip.clientWidth : 1;
+    e.preventDefault();
+    strip.scrollLeft += raw * unit;
+    scheduleUpdate();
+  }, { passive: false });
+
+  /* Drag-to-scroll (mouse only; touch/pen keep native scrolling).
+     A drag past 5px suppresses the click that follows so sliding
+     the strip never selects the tab under the pointer. */
+  let drag = null;
+  let suppressClickUntil = 0;
+  strip.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = {
+      id: e.pointerId, startX: e.clientX,
+      startScroll: strip.scrollLeft, moved: false,
+    };
+  });
+  strip.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) > 5) {
+      drag.moved = true;
+      strip.classList.add("dragging");
+      try { strip.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+    }
+    if (drag.moved) {
+      strip.scrollLeft = drag.startScroll - dx;
+      scheduleUpdate();
+    }
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) suppressClickUntil = Date.now() + 250;
+    drag = null;
+    strip.classList.remove("dragging");
+    scheduleUpdate();
+  }
+  strip.addEventListener("pointerup", endDrag);
+  strip.addEventListener("pointercancel", endDrag);
+  strip.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  strip.addEventListener("dragstart", (e) => e.preventDefault());
+
+  /* Arrow visibility follows size/content changes (dialog opening,
+     categories added/renamed, window resize). Observers disconnect
+     once the strip leaves the DOM (strips are rebuilt per render). */
+  let wasConnected = false;
+  function watch() {
+    if (strip.isConnected) { wasConnected = true; scheduleUpdate(); }
+    else if (wasConnected) {
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+    }
+  }
+  let ro = null;
+  let mo = null;
+  if (typeof ResizeObserver !== "undefined") {
+    ro = new ResizeObserver(watch);
+    ro.observe(strip);
+  }
+  if (typeof MutationObserver !== "undefined") {
+    mo = new MutationObserver(watch);
+    mo.observe(strip, { childList: true, subtree: true, characterData: true });
+  }
+  scheduleUpdate();
+  return wrap;
+}
+
+/* Bring a tab fully into view inside its strip (instant; leaves room
+   for the overlay arrow on the side it scrolls towards). */
+function scrollStripTabIntoView(strip, tab) {
+  if (!strip || !tab || !tab.offsetWidth || !strip.clientWidth) return;
+  const left = tab.getBoundingClientRect().left -
+    strip.getBoundingClientRect().left + strip.scrollLeft;
+  const right = left + tab.offsetWidth;
+  const pad = 38;
+  if (left - pad < strip.scrollLeft) {
+    strip.scrollLeft = Math.max(0, left - pad);
+  } else if (right + pad > strip.scrollLeft + strip.clientWidth) {
+    strip.scrollLeft = right + pad - strip.clientWidth;
+  }
+  if (strip._updateScrollAffordance) strip._updateScrollAffordance();
+}
+
 const HINTS = {
   draw: "Drag to draw a table · click to place a 128×80 table",
   select: "Drag a table to move it · drag empty space to pan · right-click a table to lock it",
@@ -372,6 +534,7 @@ let serviceTableId = null;
 let orderView = "bill"; // bill | add | options | reserve
 let reserveDraft = null; // in-progress reservation form, survives re-renders
 let activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
+let addTabsScrollLeft = 0; // add-items category strip position (session)
 let pendingItem = null;
 let pendingOptions = null;
 let menuManagerTab = "all"; // "all" | categoryId (session-only)
@@ -3439,14 +3602,29 @@ function renderAddItems(ctx, container) {
     activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
   }
   const tabs = makeEl("div", "category-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Menu categories");
+  let activeTabEl = null;
   for (const cat of menu.categories) {
     const tab = makeEl("button", "category-tab" + (cat.id === activeCategoryId ? " active" : ""), cat.name);
     tab.type = "button";
     tab.dataset.categoryId = cat.id;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(cat.id === activeCategoryId));
     tab.addEventListener("click", () => { activeCategoryId = cat.id; render(); });
+    if (cat.id === activeCategoryId) activeTabEl = tab;
     tabs.appendChild(tab);
   }
-  container.appendChild(tabs);
+  container.appendChild(makeScrollableStrip(tabs, {
+    onScroll: (left) => { addTabsScrollLeft = left; },
+  }));
+  /* Restore where the user slid the strip to, then make sure the
+     active category is visible (e.g. Cake & Snacks on open). */
+  requestAnimationFrame(() => {
+    if (!tabs.isConnected) return;
+    tabs.scrollLeft = addTabsScrollLeft;
+    scrollStripTabIntoView(tabs, activeTabEl);
+  });
 
   const grid = makeEl("div", "menu-item-list");
   const items = menu.items.filter((i) => i.categoryId === activeCategoryId);
@@ -4278,7 +4456,7 @@ function renderMenuManager() {
     if (def.id === menuManagerTab) activeTabEl = tab;
     tabs.appendChild(tab);
   }
-  tabsWrap.appendChild(tabs);
+  tabsWrap.appendChild(makeScrollableStrip(tabs));
   if (manager) {
     const editCats = iconBtn("menu-categories-btn", "pencil", "Edit categories");
     editCats.id = "menu-categories-btn";
@@ -4378,17 +4556,14 @@ function renderMenuManager() {
   }
 
   /* Returning from the edit dialog (or any re-render) keeps the same
-     tab, tab-strip scroll and list scroll position. */
-  tabs.scrollLeft = prevTabsScroll;
-  if (activeTabEl && activeTabEl.offsetWidth) {
-    const left = activeTabEl.getBoundingClientRect().left -
-      tabs.getBoundingClientRect().left + tabs.scrollLeft;
-    const right = left + activeTabEl.offsetWidth;
-    if (left < tabs.scrollLeft) tabs.scrollLeft = Math.max(0, left - 4);
-    else if (right > tabs.scrollLeft + tabs.clientWidth) {
-      tabs.scrollLeft = right - tabs.clientWidth + 4;
-    }
-  }
+     tab, tab-strip scroll and list scroll position; the active tab
+     is scrolled into view if it would be cut off. Deferred a frame
+     so the strip has its real width (dialog may just have opened). */
+  requestAnimationFrame(() => {
+    if (!tabs.isConnected) return;
+    tabs.scrollLeft = prevTabsScroll;
+    scrollStripTabIntoView(tabs, activeTabEl);
+  });
   menuDialog.scrollTop = prevScroll;
 }
 
@@ -6507,6 +6682,8 @@ window.CafeManager = {
   getMenu: () => JSON.parse(JSON.stringify(menu)),
   openMenuManager,
   getMenuManagerTab: () => menuManagerTab,
+  makeScrollableStrip,
+  scrollStripTabIntoView,
   isMenuItemDialogOpen: () => Boolean(menuItemDialog),
   isMenuCategoriesDialogOpen: () => menuCategoriesDialogOpen,
   setItemAvatar,

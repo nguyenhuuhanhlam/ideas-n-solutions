@@ -272,7 +272,11 @@ panel (minimizable to its header bar). Category tabs across the top
 scrollable; Coffee, Tea, Juice & Smoothie, Cake & Snacks seeded)
 filter the item list — All shows grouped sections, a category tab
 shows just that category; the selected tab is remembered for the
-session. Item rows show the circular avatar (40px), name, a hint
+session. When the tab strip overflows, chevron arrows and edge fades
+appear on the side that can still scroll (click an arrow, drag the
+strip with the mouse, or roll the wheel over it; touch swipes as
+usual) — the same affordance is on the add-items category tabs, and
+the active tab is scrolled into view when the strip opens. Item rows show the circular avatar (40px), name, a hint
 (sizes / Best seller / Toppings), the price, and Sold out state.
 Tapping a row or its pencil (Manager) opens an **edit dialog over the
 Menu dialog** (centered card on desktop/tablet, bottom sheet on
