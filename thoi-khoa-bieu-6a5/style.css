@@ -136,10 +136,10 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
   text-transform: uppercase; letter-spacing: .08em; opacity: .75;
 }
 .period .what { min-width: 0; flex: 1; }
-.period .subject { font-size: 19px; font-weight: 500; line-height: 1.35; }
+.period .subject { font-size: 20px; font-weight: 600; line-height: 1.35; }
 .period .subject .full { font-size: 14px; font-weight: 400; color: var(--text-2); }
-.period .teacher { margin-top: 1px; color: var(--text-2); font-size: 14.5px; }
-.period .teacher b { color: var(--text); font-weight: 500; }
+.period .teacher { margin-top: 1px; color: rgba(0,0,0,.42); font-size: 14px; }
+.period .teacher b { color: rgba(0,0,0,.42); font-weight: 400; }
 .period.special { background: var(--primary-light); }
 .period.special .subject { font-size: 17px; }
 
@@ -181,8 +181,8 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
   font-size: 14px; font-weight: 500; letter-spacing: .02857em; text-transform: uppercase;
 }
 .week tbody th { color: var(--text-2); font-weight: 500; white-space: nowrap; }
-.week td b { display: block; font-size: 15px; font-weight: 500; }
-.week td span { color: var(--text-2); font-size: 13px; }
+.week td b { display: block; font-size: 15px; font-weight: 600; }
+.week td span { color: rgba(0,0,0,.42); font-size: 13px; }
 .week td.today-col { background: var(--primary-light); }
 .week thead th.today-col { box-shadow: inset 0 -3px 0 #ffeb3b; }
 .week thead th .today-dot {
