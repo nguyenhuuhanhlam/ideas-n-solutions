@@ -212,6 +212,7 @@ let mode = loadMode();
 let selectedId = null;
 let serviceTableId = null;
 let orderView = "bill"; // bill | add | options | reserve
+let reserveDraft = null; // in-progress reservation form, survives re-renders
 let activeCategoryId = menu.categories.length ? menu.categories[0].id : null;
 let pendingItem = null;
 let pendingOptions = null;
@@ -221,18 +222,25 @@ let layoutTool = "select";
 let viewX = 0; // px offset of world origin (0,0) from canvas top-left
 let viewY = 0;
 let spaceDown = false;
-let panelCollapsed = loadPanelCollapsed();
+let panelCollapsed = loadPanelCollapsed(); // current visual state
+let detailCollapsedPref = panelCollapsed; // user's manual collapse pref (persisted)
 let menuMinimized = false;
 let staffMinimized = false;
 /* Panel manager: each panel is open | minimized | closed (detail is
-   open | minimized, persisted via panelCollapsed). On phone/tablet a
-   minimized panel becomes a floating dock icon and only one panel is
-   open at a time; desktop keeps the edge tab / header-only dialogs. */
+   open | minimized; only the user's MANUAL collapse is persisted).
+   On phone/tablet a minimized panel becomes a floating dock icon and
+   only one panel is open at a time; desktop keeps the edge tab /
+   header-only dialogs. Opening any dialog feature (Menu, Staff,
+   Report, Takeaway, Notes) auto-minimizes the detail/order panel on
+   every viewport; closing/minimizing the last open dialog restores
+   it if it was auto-minimized (session-only flag, never persisted). */
 const panelStates = {
   detail: panelCollapsed ? "minimized" : "open",
   menu: "closed", staff: "closed", report: "closed", takeaway: "closed",
   notes: "closed",
 };
+const DIALOG_PANELS = ["menu", "staff", "report", "takeaway", "notes"];
+let detailAutoMinimized = false;
 let takeawayView = "list"; // list | bill | add | options
 let activeTakeawayId = null;
 let takeawayMinimized = false;
@@ -1089,7 +1097,7 @@ function loadPanelCollapsed() {
 }
 
 function savePanelCollapsed() {
-  try { localStorage.setItem(PANEL_KEY, JSON.stringify({ collapsed: panelCollapsed })); } catch (e) { /* ignore */ }
+  try { localStorage.setItem(PANEL_KEY, JSON.stringify({ collapsed: detailCollapsedPref })); } catch (e) { /* ignore */ }
 }
 
 /* ---------------- Panel manager (phone / tablet / desktop) ----------------
@@ -1161,7 +1169,7 @@ function applyPanelDom(name) {
     if (name === "notes") notesMinimized = state === "minimized";
   }
   document.body.classList.toggle("modal-open",
-    ["menu", "staff", "report", "takeaway", "notes"].some((n) => panelStates[n] === "open"));
+    DIALOG_PANELS.some((n) => panelStates[n] === "open"));
 }
 
 function applyAllPanels() {
@@ -1169,40 +1177,85 @@ function applyAllPanels() {
   renderDock();
 }
 
+function anyDialogOpen() {
+  return DIALOG_PANELS.some((n) => panelStates[n] === "open");
+}
+function activeDetailTable() {
+  return tableById(mode === "service" ? serviceTableId : selectedId);
+}
+/* Dialog opened over an open order/detail panel: tuck it away and
+   remember to bring it back. Does not touch the persisted manual
+   collapse preference. No table selected = nothing to tuck. */
+function autoMinimizeDetail() {
+  if (panelStates.detail !== "open" || !activeDetailTable()) return;
+  detailAutoMinimized = true;
+  panelStates.detail = "minimized";
+  applyPanelDom("detail");
+}
+/* Last dialog closed/minimized: return to the order the user was on,
+   but only if we were the ones who minimized it and its table is
+   still selected. A manual minimize is never auto-restored. */
+function maybeAutoRestoreDetail() {
+  if (!detailAutoMinimized || anyDialogOpen()) return;
+  detailAutoMinimized = false;
+  if (panelStates.detail === "minimized" && activeDetailTable()) {
+    panelStates.detail = "open";
+    applyPanelDom("detail");
+  }
+}
+function persistDetailPref() {
+  detailCollapsedPref = panelStates.detail !== "open";
+  savePanelCollapsed();
+}
+
 /* Compact viewports keep a single panel open: opening one minimizes
-   whichever other panel was open (selection/form state is retained). */
+   whichever other panel was open (selection/form state is retained).
+   Detail minimized this way counts as auto-minimized, so it comes
+   back when the dialog goes away. */
 function minimizeOtherPanels(except) {
   if (!isCompactViewport()) return;
   for (const name of Object.keys(panelStates)) {
     if (name !== except && panelStates[name] === "open") {
+      if (name === "detail" && activeDetailTable()) detailAutoMinimized = true;
       panelStates[name] = "minimized";
-      if (name === "detail") savePanelCollapsedSoon();
       applyPanelDom(name);
     }
   }
 }
-function savePanelCollapsedSoon() {
-  panelCollapsed = panelStates.detail !== "open";
-  savePanelCollapsed();
-}
 
 function openPanel(name) {
-  minimizeOtherPanels(name);
-  panelStates[name] = "open";
-  if (name === "detail") savePanelCollapsedSoon();
-  applyPanelDom(name);
+  if (name === "detail") {
+    // Manual open (table click, edge tab, dock): cancel any pending
+    // auto-restore. Desktop dialogs stay open alongside; compact
+    // keeps its one-panel rule via minimizeOtherPanels.
+    detailAutoMinimized = false;
+    minimizeOtherPanels(name);
+    panelStates.detail = "open";
+    persistDetailPref();
+    applyPanelDom(name);
+  } else {
+    minimizeOtherPanels(name);
+    autoMinimizeDetail();
+    panelStates[name] = "open";
+    applyPanelDom(name);
+  }
   renderDock();
 }
 function minimizePanel(name) {
   panelStates[name] = "minimized";
-  if (name === "detail") savePanelCollapsedSoon();
+  if (name === "detail") {
+    detailAutoMinimized = false; // manual minimize: never auto-restore
+    persistDetailPref();
+  }
   applyPanelDom(name);
+  if (name !== "detail") maybeAutoRestoreDetail();
   renderDock();
 }
 function closePanel(name) {
   if (name === "detail") { minimizePanel(name); return; }
   panelStates[name] = "closed";
   applyPanelDom(name);
+  maybeAutoRestoreDetail();
   renderDock();
 }
 function restorePanel(name) {
@@ -2969,6 +3022,8 @@ function nextHourDate() {
 
 function renderReserveForm(table) {
   const existing = reservationFor(table.id);
+  const draft = reserveDraft && reserveDraft.tableId === table.id
+    ? reserveDraft : null;
   orderBodyEl.appendChild(makeEl("h3", "options-title",
     existing ? "Edit reservation" : "Reserve table"));
 
@@ -2983,7 +3038,8 @@ function renderReserveForm(table) {
   const atInput = document.createElement("input");
   atInput.type = "datetime-local";
   atInput.id = "reserve-at";
-  atInput.value = toLocalInputValue(existing ? new Date(existing.at) : nextHourDate());
+  atInput.value = draft ? draft.at
+    : toLocalInputValue(existing ? new Date(existing.at) : nextHourDate());
   field("Date & time", atInput);
 
   const guestInput = document.createElement("input");
@@ -2991,7 +3047,8 @@ function renderReserveForm(table) {
   guestInput.id = "reserve-guest";
   guestInput.placeholder = "Guest name";
   guestInput.autocomplete = "off";
-  guestInput.value = existing ? existing.guestName : "";
+  guestInput.value = draft ? draft.guestName
+    : (existing ? existing.guestName : "");
   field("Guest name", guestInput);
 
   const guestsInput = document.createElement("input");
@@ -3000,8 +3057,21 @@ function renderReserveForm(table) {
   guestsInput.min = "1";
   guestsInput.max = "99";
   guestsInput.step = "1";
-  guestsInput.value = existing ? existing.guests : (table.seats || 2);
+  guestsInput.value = draft ? draft.guests
+    : (existing ? existing.guests : (table.seats || 2));
   field("Guests", guestsInput);
+
+  // Keep typed values across re-renders (panel collapse, dialog
+  // open/close auto-minimizing the panel, mode switch).
+  const saveDraft = () => {
+    reserveDraft = {
+      tableId: table.id, at: atInput.value,
+      guestName: guestInput.value, guests: guestsInput.value,
+    };
+  };
+  atInput.addEventListener("input", saveDraft);
+  guestInput.addEventListener("input", saveDraft);
+  guestsInput.addEventListener("input", saveDraft);
 
   const actions = makeEl("div", "order-actions");
   const saveBtn = iconBtn("primary-btn action-center", "check", "Save reservation");
@@ -3025,13 +3095,18 @@ function renderReserveForm(table) {
         ? Math.max(1, Math.min(99, guestsRaw)) : (table.seats || 2),
     };
     saveReservations();
+    reserveDraft = null;
     orderView = "bill";
     render();
   });
   actions.appendChild(saveBtn);
   const cancelBtn = iconBtn("action-right", "x", "Cancel");
   cancelBtn.id = "reserve-cancel-btn";
-  cancelBtn.addEventListener("click", () => { orderView = "bill"; render(); });
+  cancelBtn.addEventListener("click", () => {
+    reserveDraft = null;
+    orderView = "bill";
+    render();
+  });
   actions.appendChild(cancelBtn);
   orderBodyEl.appendChild(actions);
 }
@@ -4326,6 +4401,7 @@ function logout() {
   pinError = false;
   mode = "service";
   tool = "select";
+  detailAutoMinimized = false;
   closePanel("menu");
   closePanel("staff");
   closePanel("report");
@@ -5681,6 +5757,7 @@ window.CafeManager = {
   selectTable: (id) => { selectedId = id; expandPanel(); render(); },
   minuteTick,
   isPanelCollapsed: () => panelCollapsed,
+  isDetailAutoMinimized: () => detailAutoMinimized,
   getPanelStates: () => ({ ...panelStates }),
   getViewportClass: viewportClass,
   minimizePanel,

@@ -50,6 +50,18 @@ persisted in `cafe-manager-panel-v1`):
   Landscape phones (short height) use a 340px right drawer for detail
   and centered modal sheets for the rest.
 
+Opening any dialog feature (Menu, Staff, Report, Takeaway, Notes)
+auto-minimizes the order/detail panel on every viewport — desktop
+included, where it tucks into the edge tab. Closing or minimizing the
+last open dialog brings the panel back if it was auto-minimized and
+its table is still selected; a panel the user minimized by hand stays
+minimized, and clicking a table while a dialog is open reopens the
+panel without closing the dialog (desktop). The auto state is
+session-only: `cafe-manager-panel-v1` keeps just the manual collapse
+preference, so a reload during a dialog returns to that preference.
+In-progress reservation form input survives the auto-minimize (and
+manual collapse / mode switches) via a session draft.
+
 Resizing / rotating across breakpoints re-places panels without losing
 panel state, table selection or form input. The Report dock icon never
 appears for non-manager staff.
