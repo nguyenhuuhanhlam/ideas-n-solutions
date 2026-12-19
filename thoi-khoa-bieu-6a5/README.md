@@ -1,6 +1,6 @@
 # Thời khóa biểu 6A5
 
-App tĩnh, tối ưu di động: thời khóa biểu lớp 6A5, Trường THCS Lý Thường Kiệt
+App tĩnh phong cách Material UI (màu sáng), tối ưu di động: thời khóa biểu lớp 6A5, Trường THCS Lý Thường Kiệt
 (phường Long Xuyên), giáo viên chủ nhiệm Huyên. Dữ liệu lấy từ cột 6A5 tô xanh
 trong bảng thời khóa biểu của trường.
 
