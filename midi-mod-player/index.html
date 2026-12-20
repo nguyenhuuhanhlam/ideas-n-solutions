@@ -5,132 +5,178 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MIDI &amp; MOD Player</title>
 <style>
+  /* FastTracker II style */
   :root{
-    --bg:#101216; --panel:#171a20; --panel2:#1d2129; --line:#2a2f3a;
-    --text:#e8eaf0; --muted:#9aa3b2; --accent:#f5c518; --accent2:#4cc2ff;
-    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --bg:#262a33; --panel:#343945; --panel2:#3d4353; --dark:#14161c;
+    --line:#0c0d11; --hi:#6a7288; --lo:#171a21;
+    --text:#dfe3ee; --muted:#9aa3b8; --accent:#ffe14d; --cyan:#3fe3e0;
+    --green:#5dff6a; --lcd:#0a1410; --lcdtext:#57ff7a;
+    --mono:"Courier New",ui-monospace,Menlo,Consolas,monospace;
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);
-    font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-  .wrap{max-width:980px;margin:0 auto;padding:20px 16px 40px}
-  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-  h1{font-size:20px;margin:0;font-weight:650;letter-spacing:.2px}
+  *{box-sizing:border-box;border-radius:0!important}
+  body{margin:0;color:var(--text);font:13px/1.45 var(--mono);
+    background:
+      repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),
+      var(--bg)}
+  .wrap{max-width:1060px;margin:0 auto;padding:14px 12px 34px}
+  .bevel{background:var(--panel);border:1px solid var(--line);
+    box-shadow:inset 1px 1px 0 var(--hi),inset -1px -1px 0 var(--lo)}
+  .inset{background:var(--dark);border:1px solid var(--line);
+    box-shadow:inset 1px 1px 0 var(--lo),inset -1px -1px 0 var(--hi)}
+  header{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .logo{padding:8px 14px;display:flex;flex-direction:column;justify-content:center}
+  h1{font-size:21px;margin:0;font-weight:700;letter-spacing:1px;color:#fff;
+    text-shadow:2px 2px 0 #000}
   h1 .amp{color:var(--accent)}
-  .sub{color:var(--muted);font-size:13px}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
-  #drop{border:1.5px dashed #3a4152;border-radius:10px;padding:22px 14px;text-align:center;
-    color:var(--muted);cursor:pointer;transition:border-color .15s,background .15s}
-  #drop:hover,#drop.over{border-color:var(--accent);background:#1a1d24;color:var(--text)}
-  #drop b{color:var(--text)}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  h1 .ver{color:var(--cyan);font-size:13px}
+  .sub{color:var(--muted);font-size:11.5px}
+  .lcdbox{flex:1;min-width:260px;padding:7px 10px;background:var(--lcd);
+    border:1px solid var(--line);box-shadow:inset 2px 2px 6px #000}
+  #title{font-size:16px;font-weight:700;color:var(--lcdtext);letter-spacing:1px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+  #meta{color:#2fae57;font-size:11.5px;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .readouts{display:flex;gap:8px}
+  .ro{padding:5px 9px;background:var(--lcd);border:1px solid var(--line);
+    box-shadow:inset 2px 2px 6px #000;text-align:center;min-width:74px}
+  .ro .k{display:block;color:#2fae57;font-size:9.5px;letter-spacing:1.5px}
+  .ro .v{display:block;color:var(--lcdtext);font-size:16px;font-weight:700}
+  .toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+    padding:8px;margin-bottom:10px}
   button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
-    border-radius:8px;padding:7px 13px;font-size:13px;cursor:pointer}
-  button:hover{border-color:#46506a}
-  button.on{border-color:var(--accent);color:var(--accent)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#171a20;font-weight:650}
-  .now{margin-top:14px}
-  #title{font-size:17px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #meta{color:var(--muted);font-size:12.5px;font-family:var(--mono);margin-top:2px;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #viz{width:100%;height:84px;display:block;margin-top:10px;background:#0c0e12;
-    border:1px solid var(--line);border-radius:8px}
-  .seekrow{display:flex;align-items:center;gap:10px;margin-top:12px}
-  .time{font-family:var(--mono);font-size:12.5px;color:var(--muted);min-width:92px}
-  .time.r{text-align:right}
-  input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;
-    background:#333a49;outline:none;cursor:pointer}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;
-    border-radius:50%;background:var(--accent);border:none}
-  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
-    background:var(--accent);border:none}
-  #seek{flex:1}
-  .transport{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
-  .transport .sp{flex:1}
-  #btnPlay{width:52px;height:40px;font-size:17px}
-  .vol{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+    box-shadow:inset 1px 1px 0 var(--hi),inset -1px -1px 0 var(--lo);
+    padding:6px 12px;font:700 12px var(--mono);letter-spacing:.6px;cursor:pointer;
+    text-transform:uppercase}
+  button:hover{color:#fff;background:#454d61}
+  button:active{box-shadow:inset -1px -1px 0 var(--hi),inset 1px 1px 0 var(--lo)}
+  button.on{color:var(--accent)}
+  button.primary{color:var(--green)}
+  #btnPlay{min-width:104px}
+  .toolbar .sp{flex:1}
+  .vol{display:flex;align-items:center;gap:6px;color:var(--muted);
+    font-size:11px;letter-spacing:1px;text-transform:uppercase}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:6px;
+    background:var(--dark);border:1px solid var(--line);
+    box-shadow:inset 1px 1px 0 #000;outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:16px;
+    background:var(--panel2);border:1px solid var(--line);
+    box-shadow:inset 1px 1px 0 var(--hi),inset -1px -1px 0 var(--lo)}
+  input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--panel2);
+    border:1px solid var(--line)}
   #vol{width:96px}
-  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
-  @media(max-width:760px){.cols{grid-template-columns:1fr}}
-  h2{font-size:13px;margin:0 0 10px;color:var(--muted);font-weight:650;
-    text-transform:uppercase;letter-spacing:.8px}
-  #list{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
-  #list li{display:flex;gap:8px;align-items:center;padding:7px 9px;border-radius:7px;cursor:pointer}
-  #list li:hover{background:var(--panel2)}
-  #list li.cur{background:#232833;outline:1px solid var(--line)}
-  #list .badge{font-family:var(--mono);font-size:10.5px;padding:1px 6px;border-radius:4px;
-    border:1px solid var(--line);color:var(--accent2);flex:none}
+  #drop{padding:14px;text-align:center;color:var(--muted);cursor:pointer;
+    margin-bottom:10px;text-transform:uppercase;letter-spacing:1px;font-size:12px}
+  #drop b{color:var(--accent)}
+  #drop:hover,#drop.over{color:#fff;background:#3a4050}
+  #err{color:#ff8a7a;font-size:12px;min-height:16px;margin-bottom:4px}
+  .panel{padding:10px;margin-bottom:10px}
+  .seekrow{display:flex;align-items:center;gap:10px}
+  .time{font-size:12px;color:var(--lcdtext);background:var(--lcd);
+    padding:2px 7px;border:1px solid var(--line);min-width:52px;text-align:center}
+  #seek{flex:1}
+  #viz{width:100%;height:56px;display:block;margin-top:10px;background:#05070a;
+    border:1px solid var(--line);box-shadow:inset 2px 2px 6px #000}
+  #scopes{width:100%;height:64px;display:block;margin-top:8px;background:#05070a;
+    border:1px solid var(--line);box-shadow:inset 2px 2px 6px #000}
+  .cols{display:grid;grid-template-columns:1.55fr 1fr;gap:10px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  h2{font-size:11px;margin:0 0 8px;color:var(--accent);font-weight:700;
+    text-transform:uppercase;letter-spacing:2px}
+  #list{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto;
+    background:var(--dark);border:1px solid var(--line);
+    box-shadow:inset 2px 2px 6px #000}
+  #list li{display:flex;gap:8px;align-items:center;padding:5px 8px;cursor:pointer;
+    color:#b9c2d6}
+  #list li:hover{background:#1d2230}
+  #list li.cur{background:#27304a;color:#fff;box-shadow:inset 2px 0 0 var(--accent)}
+  #list .badge{font-size:10px;padding:0 5px;border:1px solid var(--hi);
+    color:var(--cyan);flex:none}
   #list .badge.mod{color:var(--accent)}
   #list .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #list .dur{font-family:var(--mono);font-size:12px;color:var(--muted)}
-  #list .del{flex:none;padding:2px 8px;font-size:12px;color:var(--muted)}
-  .empty{color:var(--muted);font-size:13px;padding:6px 2px}
-  #pattern{font-family:var(--mono);font-size:12px;line-height:1.55;white-space:pre;
-    overflow:auto;max-height:320px;color:#c6cdd9}
-  #pattern .cur{background:#2b3040;color:#fff;border-radius:3px}
-  #info{font-family:var(--mono);font-size:12.5px;color:#c6cdd9;white-space:pre-wrap;
-    max-height:320px;overflow:auto;margin:0}
-  .keys{color:var(--muted);font-size:12px;margin-top:14px}
+  #list .dur{font-size:11.5px;color:var(--muted)}
+  #list .del{flex:none;padding:1px 7px;font-size:11px;color:var(--muted)}
+  .empty{color:var(--muted);font-size:12px;padding:6px 2px}
+  #pattern{font-size:12.5px;line-height:1.5;white-space:pre;overflow:auto;
+    max-height:340px;background:#0b0d13;border:1px solid var(--line);
+    box-shadow:inset 2px 2px 8px #000;padding:6px 8px;color:#8b95ad}
+  #pattern .rn{color:#5b6a8c}
+  #pattern .nt{color:#f2f4fa;font-weight:700}
+  #pattern .sm{color:var(--cyan)}
+  #pattern .fx{color:var(--accent)}
+  #pattern .sep{color:#39415a}
+  #pattern .cur{display:block;background:#2c3a5e;box-shadow:inset 2px 0 0 var(--accent)}
+  #pattern .rowline{display:block}
+  #info{font-size:12px;color:#b9c2d6;white-space:pre-wrap;max-height:340px;
+    overflow:auto;margin:0;background:var(--dark);border:1px solid var(--line);
+    box-shadow:inset 2px 2px 6px #000;padding:8px}
+  .keys{color:var(--muted);font-size:11.5px;margin-top:4px}
   kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);
-    border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px}
-  #err{color:#ff8a7a;font-size:13px;margin-top:10px;min-height:18px}
+    box-shadow:inset 1px 1px 0 var(--hi);padding:0 5px;font-size:11px;color:#fff}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>MIDI <span class="amp">&amp;</span> MOD Player</h1>
-    <span class="sub">Chơi file .mid/.midi và .mod ngay trong trình duyệt — file không rời khỏi máy bạn.</span>
+    <div class="logo bevel">
+      <h1>MIDI <span class="amp">&amp;</span> MOD <span class="ver">PLAYER v2</span></h1>
+      <span class="sub">FAST TRACKER STYLE · .MID / .MOD · FILE KHÔNG RỜI KHỎI MÁY</span>
+    </div>
+    <div class="lcdbox">
+      <div id="title">NO SONG LOADED</div>
+      <div id="meta">LOAD A .MID OR .MOD FILE, OR PLAY A DEMO</div>
+    </div>
+    <div class="readouts">
+      <div class="ro"><span class="k" id="posLabel">POS</span><span class="v" id="lcdPos">--</span></div>
+      <div class="ro"><span class="k">BPM</span><span class="v" id="lcdBpm">---</span></div>
+      <div class="ro"><span class="k">CHN</span><span class="v" id="lcdChn">--</span></div>
+    </div>
   </header>
 
-  <div id="drop" tabindex="0">
-    <b>Kéo &amp; thả file vào đây</b> hoặc bấm để chọn file<br>
-    <span style="font-size:12.5px">Hỗ trợ .mid · .midi · .mod (ProTracker, 4–32 kênh) — chọn nhiều file để tạo playlist</span>
+  <div class="toolbar bevel">
+    <button id="btnLoad">Load</button>
+    <button id="demoMidi">Demo .MID</button>
+    <button id="demoMod">Demo .MOD</button>
+    <button id="btnPrev" title="Bài trước (P)">|&lt;&lt;</button>
+    <button id="btnPlay" class="primary" title="Phát / tạm dừng (Space)">▶ Play</button>
+    <button id="btnStop" title="Dừng">■ Stop</button>
+    <button id="btnNext" title="Bài tiếp (N)">&gt;&gt;|</button>
+    <button id="btnLoop" title="Lặp: tắt → lặp playlist → lặp 1 bài">Loop: Off</button>
+    <span class="sp"></span>
+    <label class="vol">Volume <input type="range" id="vol" min="0" max="100" value="85"></label>
+  </div>
+
+  <div id="drop" class="bevel" tabindex="0">
+    <b>Drop .mid / .mod files here</b> — hoặc bấm Load · chọn nhiều file để tạo playlist
   </div>
   <input type="file" id="file" accept=".mid,.midi,.mod,audio/midi" multiple hidden>
-  <div class="row" style="margin-top:10px">
-    <button id="demoMidi">▶ Bài demo MIDI</button>
-    <button id="demoMod">▶ Bài demo MOD</button>
-    <span class="sub">Chưa có file? Nghe thử hai bài demo tự sinh.</span>
-  </div>
   <div id="err"></div>
 
-  <section class="panel now">
-    <div id="title">Chưa có bài nào</div>
-    <div id="meta">—</div>
-    <canvas id="viz"></canvas>
+  <section class="panel bevel">
     <div class="seekrow">
       <span class="time" id="tCur">0:00</span>
       <input type="range" id="seek" min="0" max="1000" value="0">
-      <span class="time r" id="tDur">0:00</span>
+      <span class="time" id="tDur">0:00</span>
     </div>
-    <div class="transport">
-      <button id="btnPrev" title="Bài trước (P)">⏮</button>
-      <button id="btnPlay" class="primary" title="Phát / tạm dừng (Space)">▶</button>
-      <button id="btnNext" title="Bài tiếp (N)">⏭</button>
-      <button id="btnStop" title="Dừng">⏹</button>
-      <button id="btnLoop" title="Lặp: tắt → lặp playlist → lặp 1 bài">🔁 Tắt</button>
-      <span class="sp"></span>
-      <label class="vol">Âm lượng <input type="range" id="vol" min="0" max="100" value="85"></label>
-    </div>
+    <canvas id="scopes"></canvas>
+    <canvas id="viz"></canvas>
   </section>
 
   <div class="cols">
-    <section class="panel">
+    <section class="panel bevel">
+      <h2 id="sideTitle">Song info</h2>
+      <div id="pattern" hidden></div>
+      <pre id="info">Chọn một bài để xem thông tin.</pre>
+    </section>
+    <section class="panel bevel">
       <h2>Playlist</h2>
       <ul id="list"></ul>
       <div class="empty" id="listEmpty">Playlist trống.</div>
     </section>
-    <section class="panel">
-      <h2 id="sideTitle">Thông tin bài</h2>
-      <div id="pattern" hidden></div>
-      <pre id="info">Chọn một bài để xem thông tin.</pre>
-    </section>
   </div>
 
   <div class="keys">
-    Phím tắt: <kbd>Space</kbd> phát/dừng · <kbd>←</kbd><kbd>→</kbd> tua 5 giây ·
-    <kbd>N</kbd>/<kbd>P</kbd> bài tiếp/trước · <kbd>L</kbd> lặp
+    Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> tua 5s ·
+    <kbd>N</kbd>/<kbd>P</kbd> next/prev · <kbd>L</kbd> loop
   </div>
 </div>
 
@@ -281,7 +327,7 @@ function parseMod(buf){
 }
 /* ---------------- Audio core ---------------- */
 const AudioCore = {
-  ctx:null, master:null, analyser:null, noiseBuf:null,
+  ctx:null, master:null, analyser:null, noiseBuf:null, chAnalysers:[],
   ensure(){
     if(this.ctx) { if(this.ctx.state==="suspended") this.ctx.resume(); return this.ctx; }
     const ctx = this.ctx = new (window.AudioContext||window.webkitAudioContext)();
@@ -296,6 +342,14 @@ const AudioCore = {
     for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
     this.noiseBuf = buf;
     return ctx;
+  },
+  channelAnalyser(i){
+    const ctx=this.ensure();
+    if(!this.chAnalysers[i]){
+      const an=ctx.createAnalyser(); an.fftSize=512;
+      an.connect(this.master); this.chAnalysers[i]=an;
+    }
+    return this.chAnalysers[i];
   }
 };
 
@@ -376,7 +430,7 @@ class MidiPlayer{
     if(this.voices.has(key)) this.voices.get(key).kill(at);
     const amp = Math.pow(vel/127,1.4)*(c.vol/127)*(c.expr/127);
     const pan = ctx.createStereoPanner(); pan.pan.value=(c.pan-64)/64*0.8;
-    pan.connect(AudioCore.master);
+    pan.connect(AudioCore.channelAnalyser(ch));
     const oscs=[], gain=ctx.createGain(); gain.gain.value=0;
     let rel=0.15;
     if(ch===9){ rel=this.drum(note,amp,at,gain); }
@@ -558,7 +612,8 @@ class ModPlayer{
     if(startAt>=s.len) return;
     const gain=ctx.createGain(); gain.gain.value=this.gainOf(c.vol);
     const pan=ctx.createStereoPanner(); pan.pan.value=c.pan;
-    src.connect(gain); gain.connect(pan); pan.connect(AudioCore.master);
+    src.connect(gain); gain.connect(pan);
+    pan.connect(AudioCore.channelAnalyser(st.ch.indexOf(c)));
     src.start(at,startAt/ctx.sampleRate);
     c.voice={src,gain,pan};
   }
@@ -788,7 +843,7 @@ function demoMod(){
 }
 /* ---------------- Giao diện / điều khiển ---------------- */
 const state={list:[],cur:-1,playing:false,loop:0,curPos:0,seeking:false,lastRowKey:""};
-const LOOP_LABEL=["🔁 Tắt","🔁 Playlist","🔁 1 bài"];
+const LOOP_LABEL=["Loop: Off","Loop: List","Loop: One"];
 function showErr(msg){ $("err").textContent=msg||""; }
 function detectKind(buf,name){
   const b=new Uint8Array(buf);
@@ -840,7 +895,10 @@ function renderList(){
 }
 function removeTrack(i){
   if(i===state.cur){ stopPlayback(); state.cur=-1; state.curPos=0;
-    $("title").textContent="Chưa có bài nào"; $("meta").textContent="—";
+    $("title").textContent="NO SONG LOADED";
+    $("meta").textContent="LOAD A .MID OR .MOD FILE, OR PLAY A DEMO";
+    $("lcdPos").textContent="--"; $("lcdBpm").textContent="---";
+    $("lcdChn").textContent="--";
     $("info").textContent="Chọn một bài để xem thông tin.";
     $("pattern").hidden=true; }
   else if(i<state.cur) state.cur--;
@@ -857,9 +915,13 @@ function select(i,autoplay){
   $("info").textContent=it.player.infoLines();
   const isMod=it.kind==="mod";
   $("pattern").hidden=!isMod;
-  $("pattern").style.maxHeight=isMod?"210px":"320px";
-  $("info").style.maxHeight=isMod?"150px":"320px";
-  $("sideTitle").textContent=isMod?"Pattern đang phát + sample":"Thông tin bài";
+  $("pattern").style.maxHeight=isMod?"300px":"340px";
+  $("info").style.maxHeight=isMod?"150px":"340px";
+  $("sideTitle").textContent=isMod?"Pattern editor + samples":"Song info";
+  $("posLabel").textContent=isMod?"ORD/ROW":"TIME";
+  $("lcdBpm").textContent=isMod?125:it.song.bpm;
+  $("lcdChn").textContent=isMod?it.song.channels:it.song.nTracks;
+  $("lcdPos").textContent=isMod?"00/00":"0:00";
   renderList(); updatePlayBtn();
   if(autoplay) play();
 }
@@ -884,7 +946,7 @@ function onEnded(){
   if(state.loop===1 && state.list.length){ select(0,true); return; }
   updatePlayBtn();
 }
-function updatePlayBtn(){ $("btnPlay").textContent=state.playing?"⏸":"▶"; }
+function updatePlayBtn(){ $("btnPlay").textContent=state.playing?"⏸ Pause":"▶ Play"; }
 function seekTo(sec){
   const it=curItem(); if(!it) return;
   state.curPos=clamp(sec,0,it.duration);
@@ -907,6 +969,7 @@ $("seek").addEventListener("input",e=>{ const it=curItem(); if(!it)return;
 $("seek").addEventListener("change",e=>{ const it=curItem(); state.seeking=false;
   if(it) seekTo(e.target.value/1000*it.duration); });
 $("drop").onclick=()=>$("file").click();
+$("btnLoad").onclick=()=>$("file").click();
 $("file").onchange=e=>{ addFiles([...e.target.files]); e.target.value=""; };
 ["dragenter","dragover"].forEach(ev=>addEventListener(ev,e=>{
   e.preventDefault(); $("drop").classList.add("over"); }));
@@ -941,11 +1004,56 @@ function drawViz(){
   for(let i=0;i<bars;i++){
     const v=data?data[Math.floor(Math.pow(i/bars,1.6)*data.length*0.72)]/255:0;
     const bh=Math.max(2,v*(h-8));
-    g.fillStyle=i%8===0?"#f5c518":"#4cc2ff";
+    g.fillStyle=i%8===0?"#ffe14d":"#37d67a";
     g.globalAlpha=0.35+v*0.65;
     g.fillRect(i*bw+1,h-bh,bw-2,bh);
   }
   g.globalAlpha=1;
+}
+function renderPattern(it,curRow){
+  const song=it.song, {order}=it.player.currentPos();
+  const pat=song.patterns[song.orders[Math.min(order,song.songLen-1)]]||song.patterns[0];
+  const hex=(v,n)=>v.toString(16).toUpperCase().padStart(n,"0");
+  $("pattern").innerHTML=pat.map((cells,r)=>{
+    const cellsHtml=cells.map(cell=>
+      '<span class="nt">'+periodToNote(cell.period)+'</span> '+
+      '<span class="sm">'+(cell.sample?hex(cell.sample,2):"--")+'</span> '+
+      '<span class="fx">'+(cell.fx||cell.arg?hex(cell.fx,1)+hex(cell.arg,2):"---")+'</span>'
+    ).join(' <span class="sep">|</span> ');
+    return '<span class="'+(r===curRow?"cur":"rowline")+'">'+
+      '<span class="rn">'+String(r).padStart(2,"0")+'</span> '+
+      '<span class="sep">|</span> '+cellsHtml+'</span>';
+  }).join("");
+}
+function drawScopes(){
+  const cv=$("scopes"), dpr=window.devicePixelRatio||1;
+  const w=cv.clientWidth,h=cv.clientHeight;
+  if(!w) return;
+  if(cv.width!==w*dpr){ cv.width=w*dpr; cv.height=h*dpr; }
+  const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  const it=curItem();
+  const n=it?(it.kind==="mod"?it.song.channels:16):4;
+  const cols=Math.min(n,8), rows=Math.ceil(n/cols);
+  const cw=w/cols, ch=h/rows;
+  g.font="9px 'Courier New',monospace";
+  for(let i=0;i<n;i++){
+    const x=(i%cols)*cw, y=Math.floor(i/cols)*ch;
+    g.strokeStyle="#2a3040"; g.strokeRect(x+0.5,y+0.5,cw-1,ch-1);
+    g.fillStyle="#5b6a8c"; g.fillText(String(i+1).padStart(2,"0"),x+3,y+10);
+    const an=AudioCore.chAnalysers[it&&it.kind==="midi"?i:i];
+    g.strokeStyle="#5dff6a"; g.beginPath();
+    if(an && state.playing){
+      const data=new Uint8Array(an.fftSize);
+      an.getByteTimeDomainData(data);
+      for(let j=0;j<cw-4;j++){
+        const v=data[Math.floor(j/(cw-4)*data.length)]/255;
+        const py=y+2+v*(ch-4);
+        j===0?g.moveTo(x+2+j,py):g.lineTo(x+2+j,py);
+      }
+    } else { g.moveTo(x+2,y+ch/2); g.lineTo(x+cw-2,y+ch/2); }
+    g.stroke();
+  }
 }
 function tick(){
   const it=curItem();
@@ -953,19 +1061,24 @@ function tick(){
     const pos=state.playing?it.player.position():state.curPos;
     if(!state.seeking){ $("seek").value=it.duration?pos/it.duration*1000:0;
       $("tCur").textContent=fmtTime(pos); }
-    if(it.kind==="mod" && !$("pattern").hidden){
+    if(it.kind==="mod"){
       const {order,row}=it.player.currentPos();
-      const key=order+":"+row;
-      if(key!==state.lastRowKey){ state.lastRowKey=key;
-        const lines=it.player.patternText().split("\n");
-        $("pattern").innerHTML=lines.map((l,i)=>
-          i===row?'<span class="cur">'+l.replace(/</g,"&lt;")+"</span>"
-                 :l.replace(/</g,"&lt;")).join("\n");
-        const lh=parseFloat(getComputedStyle($("pattern")).lineHeight)||18.6;
-        $("pattern").scrollTop=Math.max(0,(row-5)*lh);
+      $("lcdPos").textContent=String(order).padStart(2,"0")+"/"+
+        String(row).padStart(2,"0");
+      if(it.player.state) $("lcdBpm").textContent=it.player.state.tempo;
+      if(!$("pattern").hidden){
+        const key=order+":"+row;
+        if(key!==state.lastRowKey){ state.lastRowKey=key;
+          renderPattern(it,row);
+          const lh=parseFloat(getComputedStyle($("pattern")).lineHeight)||18.75;
+          $("pattern").scrollTop=Math.max(0,(row-6)*lh);
+        }
       }
+    } else {
+      $("lcdPos").textContent=fmtTime(pos);
     }
   }
+  drawScopes();
   drawViz();
   requestAnimationFrame(tick);
 }

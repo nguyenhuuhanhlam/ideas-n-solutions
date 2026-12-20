@@ -5,11 +5,16 @@ trình duyệt. Một file `index.html` duy nhất, vanilla JS + WebAudio,
 không thư viện ngoài — mở trực tiếp bằng trình duyệt là dùng được,
 file nhạc không rời khỏi máy.
 
+## Giao diện
+
+Phong cách FastTracker II: panel xám xanh viền bevel, màn hình LCD xanh lá,
+scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa.
+
 ## Tính năng
 
 - Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài
 - Tua (seek), bài trước/tiếp, âm lượng, phím tắt (Space, ←/→, N/P, L)
-- Visualizer phổ tần số
+- Visualizer phổ tần số + scope từng kênh
 - Hai bài demo tự sinh (MIDI + MOD) để thử ngay khi chưa có file
 
 ## Engine
