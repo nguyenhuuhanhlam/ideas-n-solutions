@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker UI — thư viện giao diện FastTracker II</title>
+<link rel="stylesheet" href="tracker-ui.css">
+<style>
+  .wrap{max-width:1060px;margin:0 auto;padding:16px 12px 40px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .sec{margin-top:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .mt{margin-top:10px}
+</style>
+</head>
+<body class="ft-body">
+<div class="wrap">
+
+  <header class="row" style="align-items:stretch">
+    <div class="ft-panel">
+      <h1 class="ft-title">TRACKER <span class="ft-accent">UI</span>
+        <span class="ft-ver">v1.0</span></h1>
+      <span class="ft-sub">THƯ VIỆN GIAO DIỆN PHONG CÁCH FASTTRACKER II · VANILLA CSS + JS</span>
+    </div>
+    <div class="ft-lcd" style="flex:1;min-width:240px">
+      <div class="ft-lcd-main" id="lcdMain">Tracker UI demo</div>
+      <div class="ft-lcd-sub">panel bevel · LCD xanh · scope · pattern editor</div>
+    </div>
+    <div class="ft-readout" id="roBpm"></div>
+    <div class="ft-readout" id="roChn"></div>
+  </header>
+
+  <div class="ft-toolbar mt">
+    <button class="ft-btn ft-primary" id="btnPlay">▶ Play</button>
+    <button class="ft-btn">■ Stop</button>
+    <button class="ft-btn ft-on" id="btnLoop">Loop: On</button>
+    <span class="ft-vsep"></span>
+    <span class="ft-btn-group">
+      <button class="ft-btn" data-theme="">Blue</button>
+      <button class="ft-btn" data-theme="amber">Amber</button>
+      <button class="ft-btn" data-theme="terminal">Terminal</button>
+    </span>
+    <span class="ft-sp"></span>
+    <span class="ft-led ft-on" id="ledPlay"></span>
+    <label class="ft-label">Volume
+      <input type="range" class="ft-slider" id="vol" min="0" max="100" value="85">
+    </label>
+    <span class="ft-readout" style="min-width:56px" id="roVol"></span>
+  </div>
+
+  <section class="ft-panel sec">
+    <h2 class="ft-h">Scopes + Spectrum</h2>
+    <canvas class="ft-scope" id="scopes" style="height:72px"></canvas>
+    <canvas class="ft-spectrum mt" id="spectrum" style="height:56px"></canvas>
+    <pre class="ft-code mt">TrackerUI.scopes(canvas, { channels: 8, getAnalyser, isPlaying }).start();
+TrackerUI.spectrum(canvas, { analyser }).start();</pre>
+  </section>
+
+  <div class="grid">
+    <section class="ft-panel">
+      <h2 class="ft-h">Pattern editor</h2>
+      <div class="ft-pattern" id="pattern" style="max-height:300px"></div>
+      <pre class="ft-code mt">TrackerUI.pattern(el, rows, currentRow);
+// rows: [[{note:"C-3",sample:"01",fx:"F8C"}, ...], ...]</pre>
+    </section>
+
+    <section class="ft-panel">
+      <h2 class="ft-h">List — kiểu instrument/sample</h2>
+      <ul class="ft-list" id="songList" style="max-height:190px"></ul>
+      <h2 class="ft-h mt">Tabs</h2>
+      <div id="demoTabs">
+        <div class="ft-tabs">
+          <button class="ft-tab ft-cur" data-page="pageInfo">Info</button>
+          <button class="ft-tab" data-page="pageSamples">Samples</button>
+          <button class="ft-tab" data-page="pageAbout">About</button>
+        </div>
+        <div class="ft-inset">
+          <div class="ft-tabpage ft-cur" id="pageInfo">
+            Song: <span class="ft-accent">=- blind justice -=</span><br>
+            Format: MOD M.K. · 4 kênh · 59 order · 50 pattern
+          </div>
+          <div class="ft-tabpage" id="pageSamples">
+            01 music by axis of<br>02 eremation (c)93/94<br>03 bass drum
+          </div>
+          <div class="ft-tabpage" id="pageAbout">
+            Tracker UI v1.0 — rút ra từ MIDI &amp; MOD Player.
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="ft-panel">
+      <h2 class="ft-h">Buttons &amp; LED</h2>
+      <div class="row">
+        <button class="ft-btn">Normal</button>
+        <button class="ft-btn ft-primary">Primary</button>
+        <button class="ft-btn ft-on">On</button>
+        <button class="ft-btn ft-danger">Danger</button>
+        <button class="ft-btn" disabled>Disabled</button>
+        <button class="ft-btn ft-sm">Small</button>
+      </div>
+      <div class="row mt">
+        <span class="ft-led ft-on"></span> play
+        <span class="ft-led ft-on ft-amber"></span> warn
+        <span class="ft-led ft-on ft-red"></span> rec
+        <span class="ft-led"></span> off
+        <span class="ft-badge">MOD</span>
+        <span class="ft-badge ft-accent">MIDI</span>
+        <span><span class="ft-kbd">Space</span> <span class="ft-kbd">F5</span></span>
+      </div>
+      <pre class="ft-code mt">&lt;button class="ft-btn ft-primary"&gt;▶ Play&lt;/button&gt;
+&lt;span class="ft-led ft-on"&gt;&lt;/span&gt;</pre>
+    </section>
+
+    <section class="ft-panel">
+      <h2 class="ft-h">Form</h2>
+      <div class="row">
+        <label class="ft-label">Song
+          <input class="ft-input" value="blind_justice" size="16">
+        </label>
+        <label class="ft-label">Format
+          <select class="ft-select">
+            <option>MOD</option><option>MIDI</option><option>XM</option>
+          </select>
+        </label>
+      </div>
+      <div class="row mt">
+        <label class="ft-check"><input type="checkbox" checked> Loop</label>
+        <label class="ft-check"><input type="checkbox"> Shuffle</label>
+        <label class="ft-radio"><input type="radio" name="ch" checked> 4 chn</label>
+        <label class="ft-radio"><input type="radio" name="ch"> 8 chn</label>
+      </div>
+      <div class="mt">
+        <div class="ft-progress"><div class="ft-bar" id="progBar" style="width:37%"></div></div>
+      </div>
+      <div class="row mt">
+        <button class="ft-btn" id="btnDialog">Open dialog</button>
+        <button class="ft-btn" id="btnProg">Progress +10%</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="ft-panel sec">
+    <h2 class="ft-h">Table</h2>
+    <table class="ft-table">
+      <tr><th>#</th><th>Song</th><th>Format</th><th>Channels</th><th>Length</th></tr>
+      <tr><td>01</td><td>=- blind justice -=</td><td>MOD</td><td>4</td><td>4:18</td></tr>
+      <tr><td>02</td><td>500 Miles</td><td>MIDI</td><td>13</td><td>2:34</td></tr>
+      <tr><td>03</td><td>CoGaim52</td><td>MIDI</td><td>4</td><td>1:38</td></tr>
+    </table>
+    <pre class="ft-code mt">&lt;link rel="stylesheet" href="tracker-ui.css"&gt;
+&lt;script src="tracker-ui.js"&gt;&lt;/script&gt;
+&lt;body class="ft-body"&gt; ... &lt;/body&gt;</pre>
+  </section>
+
+  <p class="ft-sub mt">Tracker UI v1.0 · theme đổi bằng
+    <span class="ft-kbd">data-ft-theme="amber"</span> /
+    <span class="ft-kbd">"terminal"</span> trên thẻ html ·
+    dùng thật tại <a href="../midi-mod-player/" style="color:var(--ft-cyan)">MIDI &amp; MOD Player</a></p>
+</div>
+
+<div class="ft-dialog-backdrop" id="dlg">
+  <div class="ft-dialog">
+    <div class="ft-titlebar">Load song
+      <span style="flex:1"></span>
+      <button class="ft-btn ft-sm" data-ft-close>✕</button>
+    </div>
+    <div class="ft-dialog-body">
+      Nạp bài <span class="ft-accent">=- blind justice -=</span> vào playlist?<br>
+      <span class="ft-muted">MOD M.K. · 4 kênh · 4:18</span>
+    </div>
+    <div class="ft-dialog-foot">
+      <button class="ft-btn" data-ft-close>Cancel</button>
+      <button class="ft-btn ft-primary" data-ft-close>Load</button>
+    </div>
+  </div>
+</div>
+
+<script src="tracker-ui.js"></script>
+<script>
+"use strict";
+TrackerUI.readout(document.getElementById("roBpm"), "BPM", 140);
+TrackerUI.readout(document.getElementById("roChn"), "CHN", 8);
+TrackerUI.readout(document.getElementById("roVol"), "VOL", 85);
+TrackerUI.scopes(document.getElementById("scopes"),
+  { channels: 8, demo: true }).start();
+TrackerUI.spectrum(document.getElementById("spectrum"),
+  { demo: true }).start();
+TrackerUI.tabs(document.getElementById("demoTabs"));
+var dlg = TrackerUI.dialog(document.getElementById("dlg"));
+document.getElementById("btnDialog").onclick = dlg.open;
+
+// Pattern demo chạy highlight
+var NOTES = ["C-3","E-3","G-3","C-4","G-3","E-3","F-3","A-3"];
+var rows = [];
+for (var r = 0; r < 32; r++) {
+  rows.push([
+    r % 2 === 0 ? { note: NOTES[(r / 2) % 8], sample: "01",
+                    fx: r % 8 === 6 ? "037" : "" } : {},
+    r % 4 === 0 ? { note: "C-2", sample: "02" } : {},
+    r % 8 === 0 ? { note: "C-2", sample: "03" } : {},
+    r % 4 === 2 ? { note: "F-2", sample: "04", fx: "C12" } : {}
+  ]);
+}
+var curRow = 0, patEl = document.getElementById("pattern");
+TrackerUI.pattern(patEl, rows, curRow);
+setInterval(function () {
+  curRow = (curRow + 1) % 32;
+  TrackerUI.pattern(patEl, rows, curRow);
+}, 420);
+
+// Playlist demo
+var songs = [
+  ["MOD", "=- blind justice -= — __blind_justice__.mod", "4:18"],
+  ["MIDI", "Soft karaoke — Peter_Paul__Mary_500_Miles.mid", "2:34"],
+  ["MIDI", "Grand Piano — CoGaim52.mid", "1:38"],
+  ["MOD", "chip tune #4", "2:05"],
+  ["MIDI", "bach - invention 8", "1:12"]
+];
+var ul = document.getElementById("songList");
+songs.forEach(function (s, i) {
+  var li = document.createElement("li");
+  if (i === 0) li.className = "ft-cur";
+  li.innerHTML = '<span class="ft-num">' + String(i).padStart(2, "0") + "</span>" +
+    '<span class="ft-badge' + (s[0] === "MOD" ? " ft-accent" : "") + '">' + s[0] + "</span>" +
+    '<span class="ft-nm"></span><span class="ft-meta">' + s[2] + "</span>";
+  li.querySelector(".ft-nm").textContent = s[1];
+  li.onclick = function () {
+    ul.querySelectorAll("li").forEach(function (x) { x.classList.remove("ft-cur"); });
+    li.classList.add("ft-cur");
+    document.getElementById("lcdMain").textContent = s[1];
+  };
+  ul.appendChild(li);
+});
+
+// Tương tác toolbar
+var playing = true;
+document.getElementById("btnPlay").onclick = function () {
+  playing = !playing;
+  this.textContent = playing ? "⏸ Pause" : "▶ Play";
+  document.getElementById("ledPlay").classList.toggle("ft-on", playing);
+};
+document.getElementById("btnPlay").textContent = "⏸ Pause";
+document.getElementById("btnLoop").onclick = function () {
+  this.classList.toggle("ft-on");
+  this.textContent = "Loop: " + (this.classList.contains("ft-on") ? "On" : "Off");
+};
+document.getElementById("vol").oninput = function () {
+  TrackerUI.readout(document.getElementById("roVol"), "VOL", this.value);
+};
+document.querySelectorAll("[data-theme]").forEach(function (b) {
+  b.onclick = function () {
+    if (b.dataset.theme) document.documentElement.dataset.ftTheme = b.dataset.theme;
+    else delete document.documentElement.dataset.ftTheme;
+  };
+});
+var prog = 37;
+document.getElementById("btnProg").onclick = function () {
+  prog = prog >= 100 ? 0 : prog + 10;
+  document.getElementById("progBar").style.width = prog + "%";
+};
+</script>
+</body>
+</html>

@@ -24,6 +24,8 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 
 | MIDI & MOD Player — chơi file .mid/.midi và .mod (ProTracker) trong trình duyệt: playlist, tua, lặp, pattern view; 1 file HTML tĩnh không cần build | `midi-mod-player/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/midi-mod-player/ |
 
+| Tracker UI — thư viện giao diện phong cách FastTracker II: panel bevel, LCD, scope, pattern editor; vanilla CSS+JS, 3 theme | `tracker-ui/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/tracker-ui/ |
+
 ## App desktop (không deploy lên Pages)
 
 | App | Thư mục | Chạy |

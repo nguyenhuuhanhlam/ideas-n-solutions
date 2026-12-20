@@ -1,0 +1,271 @@
+/* ============================================================
+   Tracker UI v1.0 — thư viện giao diện phong cách FastTracker II
+   Vanilla CSS, không phụ thuộc. Prefix class: ft-
+   Dùng: <link rel="stylesheet" href="tracker-ui.css">
+   Theme: đặt data-ft-theme="amber" | "terminal" trên <html> hoặc
+   bất kỳ container nào để đổi bảng màu.
+   ============================================================ */
+:root{
+  --ft-bg:#262a33;          /* nền trang */
+  --ft-panel:#343945;       /* panel / nút */
+  --ft-panel2:#3d4353;      /* nút nổi hơn */
+  --ft-panel-hi:#454d61;    /* hover */
+  --ft-dark:#14161c;        /* vùng lõm */
+  --ft-screen:#05070a;      /* màn hình scope/pattern */
+  --ft-line:#0c0d11;        /* viền ngoài */
+  --ft-hi:#6a7288;          /* cạnh sáng bevel */
+  --ft-lo:#171a21;          /* cạnh tối bevel */
+  --ft-text:#dfe3ee;
+  --ft-muted:#9aa3b8;
+  --ft-faint:#5b6a8c;
+  --ft-accent:#ffe14d;      /* vàng effect */
+  --ft-cyan:#3fe3e0;        /* cyan sample */
+  --ft-green:#5dff6a;       /* xanh scope/play */
+  --ft-red:#ff6a5e;
+  --ft-lcd:#0a1410;         /* nền LCD */
+  --ft-lcd-text:#57ff7a;    /* chữ LCD */
+  --ft-lcd-dim:#2fae57;     /* chữ LCD mờ */
+  --ft-select:#27304a;      /* dòng được chọn */
+  --ft-row:#2c3a5e;         /* dòng pattern hiện tại */
+  --ft-font:"Courier New",ui-monospace,Menlo,Consolas,monospace;
+}
+[data-ft-theme="amber"]{
+  --ft-bg:#2b2620; --ft-panel:#3d362c; --ft-panel2:#4a4234;
+  --ft-panel-hi:#574d3c; --ft-hi:#8a7a5c; --ft-lo:#1d1913;
+  --ft-accent:#ffb52e; --ft-cyan:#ffd97a; --ft-green:#ffc95e;
+  --ft-lcd:#171006; --ft-lcd-text:#ffb52e; --ft-lcd-dim:#a8741f;
+  --ft-select:#4a3a1e; --ft-row:#5e4a22;
+}
+[data-ft-theme="terminal"]{
+  --ft-bg:#101410; --ft-panel:#1c241c; --ft-panel2:#243024;
+  --ft-panel-hi:#2e3d2e; --ft-hi:#4a6a4a; --ft-lo:#0a0f0a;
+  --ft-text:#c8f0c8; --ft-muted:#7aa87a; --ft-faint:#4a6a4a;
+  --ft-accent:#a8ff5e; --ft-cyan:#5effa8; --ft-green:#5dff6a;
+  --ft-select:#1e3a1e; --ft-row:#265026;
+}
+
+/* ---------- nền & chữ ---------- */
+.ft-body{
+  margin:0;color:var(--ft-text);font:13px/1.45 var(--ft-font);
+  background:
+    repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),
+    var(--ft-bg);
+}
+.ft-title{font-size:21px;font-weight:700;letter-spacing:1px;color:#fff;
+  text-shadow:2px 2px 0 #000;margin:0}
+.ft-title .ft-accent{color:var(--ft-accent)}
+.ft-title .ft-ver{color:var(--ft-cyan);font-size:13px}
+.ft-sub{color:var(--ft-muted);font-size:11.5px}
+.ft-h{font-size:11px;margin:0 0 8px;color:var(--ft-accent);font-weight:700;
+  text-transform:uppercase;letter-spacing:2px}
+.ft-muted{color:var(--ft-muted)}
+.ft-accent{color:var(--ft-accent)} .ft-cyan{color:var(--ft-cyan)}
+.ft-green{color:var(--ft-green)} .ft-red{color:var(--ft-red)}
+
+/* ---------- panel / bevel ---------- */
+.ft-panel,.ft-bevel{
+  background:var(--ft-panel);border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo);
+  padding:10px;
+}
+.ft-inset{
+  background:var(--ft-dark);border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-lo),inset -1px -1px 0 var(--ft-hi);
+  padding:8px;
+}
+.ft-screen{
+  background:var(--ft-screen);border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 8px #000;
+}
+.ft-titlebar{
+  display:flex;align-items:center;gap:8px;padding:5px 9px;
+  background:var(--ft-panel2);border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo);
+  font-weight:700;letter-spacing:1px;text-transform:uppercase;font-size:12px;
+}
+.ft-sep{height:0;border:0;border-top:1px solid var(--ft-lo);
+  border-bottom:1px solid var(--ft-hi);margin:10px 0}
+.ft-vsep{width:0;align-self:stretch;border-left:1px solid var(--ft-lo);
+  border-right:1px solid var(--ft-hi);margin:0 4px}
+
+/* ---------- nút ---------- */
+.ft-btn{
+  background:var(--ft-panel2);color:var(--ft-text);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo);
+  padding:6px 12px;font:700 12px var(--ft-font);letter-spacing:.6px;
+  text-transform:uppercase;cursor:pointer;user-select:none;
+}
+.ft-btn:hover{background:var(--ft-panel-hi);color:#fff}
+.ft-btn:active,.ft-btn.ft-pressed{
+  box-shadow:inset -1px -1px 0 var(--ft-hi),inset 1px 1px 0 var(--ft-lo);
+  background:var(--ft-panel);
+}
+.ft-btn.ft-primary{color:var(--ft-green)}
+.ft-btn.ft-on{color:var(--ft-accent)}
+.ft-btn.ft-danger{color:var(--ft-red)}
+.ft-btn:disabled{color:var(--ft-faint);cursor:default}
+.ft-btn:disabled:hover{background:var(--ft-panel2);color:var(--ft-faint)}
+.ft-btn.ft-sm{padding:3px 8px;font-size:11px}
+.ft-btn-group{display:inline-flex}
+.ft-btn-group .ft-btn{margin-left:-1px}
+.ft-btn-group .ft-btn:first-child{margin-left:0}
+.ft-toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+  padding:8px;background:var(--ft-panel);border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo)}
+.ft-toolbar .ft-sp{flex:1}
+
+/* ---------- LCD & readout ---------- */
+.ft-lcd{
+  background:var(--ft-lcd);border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 6px #000;padding:7px 10px;
+  color:var(--ft-lcd-text);
+}
+.ft-lcd .ft-lcd-main{font-size:16px;font-weight:700;letter-spacing:1px;
+  text-transform:uppercase;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.ft-lcd .ft-lcd-sub{color:var(--ft-lcd-dim);font-size:11.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ft-readout{
+  background:var(--ft-lcd);border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 6px #000;padding:5px 9px;text-align:center;
+  min-width:74px;
+}
+.ft-readout .ft-k{display:block;color:var(--ft-lcd-dim);font-size:9.5px;
+  letter-spacing:1.5px;text-transform:uppercase}
+.ft-readout .ft-v{display:block;color:var(--ft-lcd-text);font-size:16px;
+  font-weight:700}
+.ft-led{display:inline-block;width:9px;height:9px;border:1px solid var(--ft-line);
+  background:#2a2f3a;vertical-align:middle}
+.ft-led.ft-on{background:var(--ft-green);box-shadow:0 0 6px var(--ft-green)}
+.ft-led.ft-on.ft-red{background:var(--ft-red);box-shadow:0 0 6px var(--ft-red)}
+.ft-led.ft-on.ft-amber{background:var(--ft-accent);box-shadow:0 0 6px var(--ft-accent)}
+
+/* ---------- form ---------- */
+.ft-label{display:flex;align-items:center;gap:6px;color:var(--ft-muted);
+  font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.ft-input,.ft-select{
+  background:var(--ft-dark);color:var(--ft-lcd-text);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-lo),inset -1px -1px 0 var(--ft-hi);
+  padding:5px 8px;font:13px var(--ft-font);outline:none;
+}
+.ft-input:focus,.ft-select:focus{border-color:var(--ft-faint)}
+.ft-input::placeholder{color:var(--ft-faint)}
+.ft-check,.ft-radio{display:inline-flex;align-items:center;gap:7px;
+  cursor:pointer;color:var(--ft-text);user-select:none}
+.ft-check input,.ft-radio input{appearance:none;-webkit-appearance:none;
+  width:14px;height:14px;margin:0;background:var(--ft-dark);
+  border:1px solid var(--ft-line);cursor:pointer;position:relative;
+  box-shadow:inset 1px 1px 0 var(--ft-lo),inset -1px -1px 0 var(--ft-hi)}
+.ft-radio input{border-radius:50%}
+.ft-check input:checked::after{content:"✕";position:absolute;inset:0;
+  color:var(--ft-accent);font-size:11px;font-weight:700;text-align:center;
+  line-height:13px}
+.ft-radio input:checked::after{content:"";position:absolute;inset:3px;
+  border-radius:50%;background:var(--ft-accent)}
+input[type=range].ft-slider{
+  -webkit-appearance:none;appearance:none;height:6px;background:var(--ft-dark);
+  border:1px solid var(--ft-line);box-shadow:inset 1px 1px 0 #000;
+  outline:none;cursor:pointer;
+}
+input[type=range].ft-slider::-webkit-slider-thumb{
+  -webkit-appearance:none;width:12px;height:16px;background:var(--ft-panel2);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo)}
+input[type=range].ft-slider::-moz-range-thumb{
+  width:12px;height:16px;background:var(--ft-panel2);
+  border:1px solid var(--ft-line)}
+.ft-progress{height:14px;background:var(--ft-dark);
+  border:1px solid var(--ft-line);box-shadow:inset 1px 1px 0 #000;
+  position:relative;overflow:hidden}
+.ft-progress>.ft-bar{height:100%;background:
+  repeating-linear-gradient(90deg,var(--ft-green) 0 8px,transparent 8px 10px);
+  transition:width .15s}
+.ft-kbd{font-family:var(--ft-font);background:var(--ft-panel2);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi);padding:0 5px;font-size:11px;
+  color:#fff}
+
+/* ---------- danh sách (kiểu instrument/sample list) ---------- */
+.ft-list{list-style:none;margin:0;padding:0;overflow:auto;
+  background:var(--ft-dark);border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 6px #000}
+.ft-list li{display:flex;gap:8px;align-items:center;padding:5px 8px;
+  cursor:pointer;color:#b9c2d6}
+.ft-list li:hover{background:#1d2230}
+.ft-list li.ft-cur{background:var(--ft-select);color:#fff;
+  box-shadow:inset 2px 0 0 var(--ft-accent)}
+.ft-list .ft-num{color:var(--ft-faint);flex:none}
+.ft-list .ft-nm{flex:1;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.ft-list .ft-meta{font-size:11.5px;color:var(--ft-muted)}
+.ft-badge{font-size:10px;padding:0 5px;border:1px solid var(--ft-hi);
+  color:var(--ft-cyan);flex:none;text-transform:uppercase}
+.ft-badge.ft-accent{color:var(--ft-accent)}
+
+/* ---------- tabs ---------- */
+.ft-tabs{display:flex;gap:0}
+.ft-tab{background:var(--ft-panel);color:var(--ft-muted);
+  border:1px solid var(--ft-line);margin-right:-1px;padding:6px 14px;
+  font:700 12px var(--ft-font);letter-spacing:.6px;text-transform:uppercase;
+  cursor:pointer;box-shadow:inset 1px 1px 0 var(--ft-hi)}
+.ft-tab.ft-cur{background:var(--ft-panel2);color:var(--ft-accent);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset 0 2px 0 var(--ft-accent)}
+.ft-tabpage{display:none}
+.ft-tabpage.ft-cur{display:block}
+
+/* ---------- pattern editor ---------- */
+.ft-pattern{font-size:12.5px;line-height:1.5;white-space:pre;overflow:auto;
+  background:#0b0d13;border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 8px #000;padding:6px 8px;color:#8b95ad;
+  font-family:var(--ft-font)}
+.ft-pattern .ft-rn{color:var(--ft-faint)}
+.ft-pattern .ft-nt{color:#f2f4fa;font-weight:700}
+.ft-pattern .ft-sm{color:var(--ft-cyan)}
+.ft-pattern .ft-fx{color:var(--ft-accent)}
+.ft-pattern .ft-sep{color:#39415a}
+.ft-pattern .ft-rowline{display:block}
+.ft-pattern .ft-cur{display:block;background:var(--ft-row);
+  box-shadow:inset 2px 0 0 var(--ft-accent)}
+
+/* ---------- canvas scope / spectrum ---------- */
+.ft-scope,.ft-spectrum{display:block;width:100%;background:var(--ft-screen);
+  border:1px solid var(--ft-line);box-shadow:inset 2px 2px 6px #000}
+
+/* ---------- dialog ---------- */
+.ft-dialog-backdrop{position:fixed;inset:0;background:rgba(5,6,10,.72);
+  display:none;align-items:center;justify-content:center;z-index:50}
+.ft-dialog-backdrop.ft-open{display:flex}
+.ft-dialog{width:min(440px,92vw);background:var(--ft-panel);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo),
+    6px 6px 0 rgba(0,0,0,.45)}
+.ft-dialog .ft-dialog-body{padding:14px}
+.ft-dialog .ft-dialog-foot{display:flex;gap:6px;justify-content:flex-end;
+  padding:10px;border-top:1px solid var(--ft-lo)}
+
+/* ---------- bảng & code ---------- */
+.ft-table{width:100%;border-collapse:collapse;background:var(--ft-dark);
+  border:1px solid var(--ft-line)}
+.ft-table th{background:var(--ft-panel2);color:var(--ft-accent);
+  text-align:left;padding:5px 8px;font-size:11px;letter-spacing:1px;
+  text-transform:uppercase;border-bottom:1px solid var(--ft-line)}
+.ft-table td{padding:5px 8px;border-bottom:1px solid #1d2230;color:#c6cdd9}
+.ft-table tr:hover td{background:#1d2230}
+.ft-code{background:#0b0d13;border:1px solid var(--ft-line);
+  box-shadow:inset 2px 2px 8px #000;color:#b9c2d6;padding:10px;
+  font:12px/1.55 var(--ft-font);white-space:pre;overflow:auto;margin:0}
+.ft-code .ft-tag{color:var(--ft-cyan)}
+.ft-code .ft-attr{color:var(--ft-accent)}
+
+/* scrollbar kiểu tracker */
+.ft-scroll::-webkit-scrollbar,.ft-list::-webkit-scrollbar,
+.ft-pattern::-webkit-scrollbar{width:14px;height:14px}
+.ft-scroll::-webkit-scrollbar-track,.ft-list::-webkit-scrollbar-track,
+.ft-pattern::-webkit-scrollbar-track{background:var(--ft-dark);
+  border-left:1px solid var(--ft-line)}
+.ft-scroll::-webkit-scrollbar-thumb,.ft-list::-webkit-scrollbar-thumb,
+.ft-pattern::-webkit-scrollbar-thumb{background:var(--ft-panel2);
+  border:1px solid var(--ft-line);
+  box-shadow:inset 1px 1px 0 var(--ft-hi),inset -1px -1px 0 var(--ft-lo)}
