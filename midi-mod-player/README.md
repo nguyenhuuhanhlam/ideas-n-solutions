@@ -1,6 +1,7 @@
 # MIDI & MOD Player
 
-Ứng dụng web chơi file MIDI (.mid/.midi) và MOD (ProTracker) ngay trong
+Ứng dụng web chơi file MIDI (.mid/.midi), MOD (ProTracker), MP3 và WAV
+ngay trong
 trình duyệt. Một file `index.html` duy nhất, vanilla JS + WebAudio,
 không thư viện ngoài — mở trực tiếp bằng trình duyệt là dùng được,
 file nhạc không rời khỏi máy.
@@ -12,7 +13,9 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
 
 ## Tính năng
 
-- Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài;
+- Kéo & thả / chọn nhiều file (.mid/.mod/.mp3/.wav) → playlist có tabs
+  phân loại ALL / MIDI / MOD / MP3 / WAV kèm số lượng, phát liên tục,
+  lặp playlist / lặp 1 bài;
   file trùng tên (không phân biệt hoa/thường) tự bỏ qua và báo số lượng
 - **Google Drive**: nút GOOGLE DRIVE nạp cả thư mục Drive vào playlist —
   thư mục chia sẻ "Anyone with the link" + API key của người dùng
@@ -31,6 +34,8 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
   synth oscillator theo 16 họ nhạc cụ GM, trống kênh 10 (kick/snare/hat/tom…),
   pitch bend, sustain pedal, volume/pan/expression. Tua khôi phục trạng thái
   program/CC tại điểm tua.
+- **MP3/WAV**: giải mã bằng WebAudio `decodeAudioData`, tua/pause/loop như
+  MIDI/MOD, scope stereo L/R riêng; MP3 đọc tiêu đề + nghệ sĩ từ ID3.
 - **MOD**: tự parse ProTracker 31 sample (kể cả MOD cổ 15 sample),
   4–32 kênh (M.K., 6CHN, 8CHN, xxCH…), phát sample 8-bit + loop,
   effects 0–F và E mở rộng (arpeggio, portamento, vibrato, tremolo,
