@@ -15,7 +15,8 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
 - Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài
 - Tua (seek), bài trước/tiếp, âm lượng, phím tắt (Space, ←/→, N/P, L)
 - Visualizer phổ tần số + scope từng kênh
-- Hai bài demo tự sinh (MIDI + MOD) để thử ngay khi chưa có file
+- Ba bài demo nhúng sẵn (nút LOAD DEMOS): `__blind_justice__.mod`,
+  `Peter_Paul__Mary_500_Miles.mid`, `CoGaim52.mid`
 
 ## Engine
 
