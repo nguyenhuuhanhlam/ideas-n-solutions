@@ -1,0 +1,28 @@
+# MIDI & MOD Player
+
+Ứng dụng web chơi file MIDI (.mid/.midi) và MOD (ProTracker) ngay trong
+trình duyệt. Một file `index.html` duy nhất, vanilla JS + WebAudio,
+không thư viện ngoài — mở trực tiếp bằng trình duyệt là dùng được,
+file nhạc không rời khỏi máy.
+
+## Tính năng
+
+- Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài
+- Tua (seek), bài trước/tiếp, âm lượng, phím tắt (Space, ←/→, N/P, L)
+- Visualizer phổ tần số
+- Hai bài demo tự sinh (MIDI + MOD) để thử ngay khi chưa có file
+
+## Engine
+
+- **MIDI**: tự parse SMF format 0/1 (running status, tempo map, SMPTE),
+  synth oscillator theo 16 họ nhạc cụ GM, trống kênh 10 (kick/snare/hat/tom…),
+  pitch bend, sustain pedal, volume/pan/expression. Tua khôi phục trạng thái
+  program/CC tại điểm tua.
+- **MOD**: tự parse ProTracker 31 sample (kể cả MOD cổ 15 sample),
+  4–32 kênh (M.K., 6CHN, 8CHN, xxCH…), phát sample 8-bit + loop,
+  effects 0–F và E mở rộng (arpeggio, portamento, vibrato, tremolo,
+  volume slide, jump/break, pattern loop/delay, retrigger, note cut/delay,
+  sample offset, finetune…). Hiển thị pattern đang phát, highlight dòng hiện tại.
+  Thời lượng tính bằng mô phỏng toàn bài (phát hiện điểm lặp B-jump).
+
+Chưa hỗ trợ XM/S3M/IT (cần libopenmpt) — hiện chỉ MOD thuần.
