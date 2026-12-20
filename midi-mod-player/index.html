@@ -121,6 +121,8 @@
     color:var(--cyan);flex:none}
   #list .badge.mod{color:var(--accent)}
   #list .badge.mp3{color:var(--green)}
+  #list li.notloaded .nm{color:#8b96b0}
+  #list li.notloaded .dur{color:#5b6a8c}
   #list .badge.wav{color:#ff9de2}
   #list .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #list .dur{font-size:11.5px;color:var(--muted)}
@@ -231,7 +233,8 @@
         <input id="driveKey" placeholder="AIza...">
       </label>
       <div class="hint">
-        App liệt kê đệ quy thư mục con, lấy file .mid/.midi/.mod/.mp3/.wav,
+        App liệt kê đệ quy thư mục con, chỉ liệt kê tên file .mid/.midi/.mod/.mp3/.wav vào playlist
+        (bấm play bài nào mới tải data bài đó),
         bỏ qua tên trùng với playlist. Chưa có API key? Tạo miễn phí tại
         <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>:
         bật <b>Google Drive API</b> → Credentials → Create API key.
@@ -5117,7 +5120,7 @@ function b64ToBuf(b64){
   return bytes.buffer;
 }
 /* ---------------- Giao diện / điều khiển ---------------- */
-const state={list:[],cur:-1,playing:false,loop:0,curPos:0,seeking:false,lastRowKey:"",filter:"all",scopeAnalysers:null};
+const state={list:[],cur:-1,playing:false,loop:0,curPos:0,seeking:false,lastRowKey:"",filter:"all",scopeAnalysers:null,selectSeq:0};
 const LOOP_LABEL=["Loop: Off","Loop: List","Loop: One"];
 function showErr(msg){ $("err").textContent=msg||""; }
 function detectKind(buf,name){
@@ -5137,42 +5140,96 @@ function findTrackByName(name){
   const key=normName(name);
   return state.list.findIndex(it=>normName(it.name)===key);
 }
-async function addTrack(name,buf){
-  if(findTrackByName(name)>=0) return -1;   // trùng tên file: bỏ qua
-  const kind=detectKind(buf,name);
-  let song,player;
-  if(kind==="mp3"||kind==="wav"){
-    const ctx=AudioCore.ensure();
-    let buffer;
-    try{ buffer=await ctx.decodeAudioData(buf.slice(0)); }
-    catch(e){ throw new Error("Không giải mã được audio "+name); }
-    const tag=kind==="mp3"?parseId3(buf):{title:"",artist:""};
-    song={kind,title:tag.title,artist:tag.artist,buffer,
-      duration:buffer.duration,sampleRate:buffer.sampleRate,
-      channels:buffer.numberOfChannels};
-    player=new AudioPlayer(song);
-  } else {
-    song=kind==="midi"?parseMidi(buf):parseMod(buf);
-    player=kind==="midi"?new MidiPlayer(song):new ModPlayer(song);
-  }
-  const item={name,kind,song,player,duration:player.duration};
-  player.onended=()=>onEnded();
-  state.list.push(item); renderList();
+function kindFromName(name){
+  const m=name.toLowerCase().match(/\.(mid|midi|mod|mp3|wav|ogg)$/);
+  if(!m) return null;
+  return m[1]==="mid"||m[1]==="midi"?"midi":m[1]==="ogg"?"wav":m[1];
+}
+/* Lazy load: addTrack chi ghi ten + nguon, chua doc data.
+   source: {type:"file",file} | {type:"drive",id,key} | {type:"demo",b64} */
+function addTrack(name,source){
+  if(findTrackByName(name)>=0) return -1;   // trung ten file: bo qua
+  const kind=kindFromName(name);
+  if(!kind) throw new Error("Định dạng không hỗ trợ: "+name+
+    " (chỉ .mid/.mod/.mp3/.wav)");
+  state.list.push({name,kind,source,song:null,player:null,
+    duration:null,title:"",loaded:false,loading:false});
+  renderList();
   return state.list.length-1;
 }
-async function addFiles(files){
+async function fetchTrackBuffer(it){
+  const src=it.source;
+  if(src.type==="file") return src.file.arrayBuffer();
+  if(src.type==="demo") return b64ToBuf(src.b64);
+  if(src.type==="drive"){
+    const key=src.key||localStorage.getItem("ft-drive-key")||"";
+    const res=await fetch("https://www.googleapis.com/drive/v3/files/"+
+      encodeURIComponent(src.id)+
+      "?alt=media&supportsAllDrives=true&key="+encodeURIComponent(key));
+    if(!res.ok) throw new Error("Drive HTTP "+res.status+" khi tải "+it.name);
+    return res.arrayBuffer();
+  }
+  throw new Error("Nguồn không rõ của "+it.name);
+}
+function releaseOtherAudioBuffers(keep){
+  // Chi giu 1 bai MP3/WAV da decode trong RAM; bai cu giai phong buffer,
+  // giu metadata (ten/thoi luong), play lai se tai/decode lai.
+  for(const it of state.list){
+    if(it!==keep && it.loaded && (it.kind==="mp3"||it.kind==="wav")){
+      if(it.player) it.player.stop();
+      if(it.song) it.song.buffer=null;
+      it.player=null; it.loaded=false;
+    }
+  }
+}
+function loadTrack(it){
+  if(it.loaded) return Promise.resolve(it);
+  if(it._loadPromise) return it._loadPromise;
+  it.loading=true; renderList();
+  it._loadPromise=(async()=>{
+    try{
+      const buf=await fetchTrackBuffer(it);
+      const kind=detectKind(buf,it.name);
+      it.kind=kind;
+      let song,player;
+      if(kind==="mp3"||kind==="wav"){
+        releaseOtherAudioBuffers(it);
+        const ctx=AudioCore.ensure();
+        let buffer;
+        try{ buffer=await ctx.decodeAudioData(buf.slice(0)); }
+        catch(e){ throw new Error("Không giải mã được audio "+it.name); }
+        const tag=kind==="mp3"?parseId3(buf):{title:"",artist:""};
+        song={kind,title:tag.title,artist:tag.artist,buffer,
+          duration:buffer.duration,sampleRate:buffer.sampleRate,
+          channels:buffer.numberOfChannels};
+        player=new AudioPlayer(song);
+      } else {
+        song=kind==="midi"?parseMidi(buf):parseMod(buf);
+        player=kind==="midi"?new MidiPlayer(song):new ModPlayer(song);
+      }
+      it.song=song; it.player=player;
+      it.duration=player.duration; it.title=song.title||"";
+      player.onended=()=>onEnded();
+      it.loaded=true;
+      return it;
+    } finally {
+      it.loading=false; it._loadPromise=null; renderList();
+    }
+  })();
+  return it._loadPromise;
+}
+function addFiles(files){
   showErr(""); let first=-1; const errs=[], dups=[];
   for(const f of files){
-    try{ const i=await addTrack(f.name,await f.arrayBuffer());
+    try{ const i=addTrack(f.name,{type:"file",file:f});
       if(i<0) dups.push(f.name); else if(first<0) first=i; }
-    catch(e){ errs.push(f.name+": "+e.message); }
+    catch(e){ errs.push(e.message); }
   }
   const msgs=[];
   if(dups.length) msgs.push("Bỏ qua "+dups.length+" file trùng tên: "+dups.join(", "));
   if(errs.length) msgs.push(errs.join(" · "));
   if(msgs.length) showErr(msgs.join(" · "));
   if(first>=0 && state.cur<0) select(first,true);
-  else if(first>=0 && !state.playing && state.cur<0) select(first,false);
 }
 function renderList(){
   const ul=$("list"); ul.innerHTML="";
@@ -5191,15 +5248,15 @@ function renderList(){
   state.list.forEach((it,i)=>{
     if(state.filter!=="all"&&it.kind!==state.filter) return;
     const li=document.createElement("li");
-    if(i===state.cur) li.className="cur";
+    li.className=(i===state.cur?"cur":"")+(it.loaded?"":" notloaded");
     const badge=document.createElement("span");
     badge.className="badge "+it.kind;
     badge.textContent=it.kind.toUpperCase();
     const nm=document.createElement("span"); nm.className="nm";
-    nm.textContent=(it.song.title?it.song.title+" — ":"")+it.name;
+    nm.textContent=(it.title?it.title+" — ":"")+it.name;
     nm.title=nm.textContent;
     const dur=document.createElement("span"); dur.className="dur";
-    dur.textContent=fmtTime(it.duration);
+    dur.textContent=it.loading?"…":(it.duration!=null?fmtTime(it.duration):"--:--");
     const del=document.createElement("button"); del.className="del";
     del.textContent="✕"; del.title="Xóa khỏi playlist";
     del.onclick=e=>{ e.stopPropagation(); removeTrack(i); };
@@ -5209,7 +5266,7 @@ function renderList(){
   });
 }
 function removeTrack(i){
-  if(i===state.cur){ stopPlayback(); state.cur=-1; state.curPos=0;
+  if(i===state.cur){ state.selectSeq++; stopPlayback(); state.cur=-1; state.curPos=0;
     $("title").textContent="NO SONG LOADED";
     $("meta").textContent="LOAD A .MID OR .MOD FILE, OR LOAD DEMOS";
     $("lcdPos").textContent="--"; $("lcdBpm").textContent="---";
@@ -5220,11 +5277,8 @@ function removeTrack(i){
   state.list.splice(i,1); renderList();
 }
 function curItem(){ return state.list[state.cur]||null; }
-function select(i,autoplay){
-  const prev=curItem(); if(prev) prev.player.stop();
-  state.cur=i; state.curPos=0; state.playing=false; state.lastRowKey="";
-  const it=curItem(); if(!it) return;
-  $("title").textContent=it.song.title||it.name;
+function fillTrackUI(it){
+  $("title").textContent=it.title||it.name;
   $("meta").textContent=it.player.metaLine()+" · "+it.name;
   $("tDur").textContent=fmtTime(it.duration);
   $("info").textContent=it.player.infoLines();
@@ -5239,33 +5293,69 @@ function select(i,autoplay){
   $("lcdChn").textContent=isMod?it.song.channels:
     (it.kind==="midi"?it.song.nTracks:it.song.channels);
   $("lcdPos").textContent=isMod?"00/00":"0:00";
+}
+async function select(i,autoplay,skipOnError){
+  const seq=++state.selectSeq;
+  const prev=curItem(); if(prev&&prev.player) prev.player.stop();
+  state.cur=i; state.curPos=0; state.playing=false; state.lastRowKey="";
+  const it=curItem(); if(!it) return;
+  showErr("");
+  if(it.loaded){
+    fillTrackUI(it); renderList(); updatePlayBtn();
+    if(autoplay) play();
+    return;
+  }
+  // Chua co data: hien trang thai dang tai, tai xong moi phat
+  $("title").textContent=it.title||it.name;
+  $("meta").textContent="ĐANG TẢI DATA… · "+it.name;
+  $("tDur").textContent=it.duration!=null?fmtTime(it.duration):"--:--";
+  $("tCur").textContent="0:00"; $("seek").value=0;
+  $("pattern").hidden=true;
+  $("info").textContent="Đang tải "+it.name+"…";
+  $("lcdPos").textContent="--"; $("lcdBpm").textContent="---";
+  $("lcdChn").textContent="--";
   renderList(); updatePlayBtn();
+  try{
+    await loadTrack(it);
+  }catch(e){
+    if(seq!==state.selectSeq) return;
+    showErr(e.message);
+    $("meta").textContent="LỖI TẢI · "+it.name;
+    $("info").textContent=e.message;
+    updatePlayBtn();
+    if(skipOnError && state.cur<state.list.length-1)
+      select(state.cur+1,true,true);
+    return;
+  }
+  if(seq!==state.selectSeq) return;   // user da chon bai khac trong luc tai
+  fillTrackUI(it); renderList(); updatePlayBtn();
   if(autoplay) play();
 }
 function play(){
   const it=curItem(); if(!it) return;
+  if(!it.loaded){ select(state.cur,true); return; }
   AudioCore.ensure();
   if(state.curPos>=it.duration-0.1) state.curPos=0;
   it.player.start(state.curPos); state.playing=true; updatePlayBtn();
 }
 function pause(){
-  const it=curItem(); if(!it) return;
+  const it=curItem(); if(!it||!it.player) return;
   state.curPos=it.player.pause(); state.playing=false; updatePlayBtn();
 }
 function stopPlayback(){
-  const it=curItem(); if(it) it.player.stop();
+  const it=curItem(); if(it&&it.player) it.player.stop();
   state.playing=false; state.curPos=0; updatePlayBtn();
 }
 function onEnded(){
   state.playing=false; state.curPos=0;
   if(state.loop===2){ play(); return; }
-  if(state.cur<state.list.length-1){ select(state.cur+1,true); return; }
-  if(state.loop===1 && state.list.length){ select(0,true); return; }
+  if(state.cur<state.list.length-1){ select(state.cur+1,true,true); return; }
+  if(state.loop===1 && state.list.length){ select(0,true,true); return; }
   updatePlayBtn();
 }
 function updatePlayBtn(){ $("btnPlay").textContent=state.playing?"⏸ Pause":"▶ Play"; }
 function seekTo(sec){
-  const it=curItem(); if(!it) return;
+  const it=curItem(); if(!it||!it.loaded) return;
   state.curPos=clamp(sec,0,it.duration);
   if(state.playing) it.player.start(state.curPos);
 }
@@ -5284,10 +5374,11 @@ $("btnLoop").onclick=()=>{ state.loop=(state.loop+1)%3;
 $("vol").oninput=e=>{ AudioCore.ensure();
   AudioCore.master.gain.value=e.target.value/100; };
 $("seek").addEventListener("pointerdown",()=>state.seeking=true);
-$("seek").addEventListener("input",e=>{ const it=curItem(); if(!it)return;
+$("seek").addEventListener("input",e=>{ const it=curItem();
+  if(!it||it.duration==null)return;
   $("tCur").textContent=fmtTime(e.target.value/1000*it.duration); });
 $("seek").addEventListener("change",e=>{ const it=curItem(); state.seeking=false;
-  if(it) seekTo(e.target.value/1000*it.duration); });
+  if(it&&it.duration!=null) seekTo(e.target.value/1000*it.duration); });
 $("drop").onclick=()=>$("file").click();
 $("btnLoad").onclick=()=>$("file").click();
 $("file").onchange=e=>{ addFiles([...e.target.files]); e.target.value=""; };
@@ -5297,13 +5388,12 @@ $("file").onchange=e=>{ addFiles([...e.target.files]); e.target.value=""; };
   e.preventDefault(); $("drop").classList.remove("over"); }));
 addEventListener("drop",e=>{ if(e.dataTransfer.files.length)
   addFiles([...e.dataTransfer.files]); });
-$("btnDemos").onclick=async()=>{
+$("btnDemos").onclick=()=>{
   try{
-    state.demoIdx=[];
-    for(const t of DEMO_TRACKS){
-      const i=await addTrack(t.name,b64ToBuf(t.b64));
-      state.demoIdx.push(i>=0?i:findTrackByName(t.name));
-    }
+    state.demoIdx=DEMO_TRACKS.map(t=>{
+      const i=addTrack(t.name,{type:"demo",b64:t.b64});
+      return i>=0?i:findTrackByName(t.name);
+    });
     select(state.demoIdx[0],true);
   }catch(e){ showErr(e.message); }
 };
@@ -5363,30 +5453,17 @@ async function loadDriveFolder(){
     const files=await driveListAll(folderId,key,status);
     if(!files.length){ status("Không thấy file .mid/.midi/.mod/.mp3/.wav nào trong thư mục."); return; }
     files.sort((a,b)=>a.name.localeCompare(b.name));
-    let added=0, dup=0, failed=0, first=-1, done=0;
-    const todo=files.filter(f=>{
-      if(findTrackByName(f.name)>=0){ dup++; return false; } return true; });
-    async function worker(){
-      while(todo.length){
-        const f=todo.shift();
-        try{
-          const res=await fetch("https://www.googleapis.com/drive/v3/files/"+
-            encodeURIComponent(f.id)+
-            "?alt=media&supportsAllDrives=true&key="+encodeURIComponent(key));
-          if(!res.ok) throw new Error("HTTP "+res.status);
-          const i=await addTrack(f.name,await res.arrayBuffer());
-          if(i<0) dup++; else { added++; if(first<0) first=i; }
-        }catch(e){ failed++; }
-        done++;
-        status("Đang tải "+done+"/"+files.length+" — đã thêm "+added+
-          (dup?", trùng tên "+dup:"")+(failed?", lỗi "+failed:"")+"…");
-      }
+    let added=0, dup=0, first=-1;
+    for(const f of files){
+      const i=addTrack(f.name,{type:"drive",id:f.id,key});
+      if(i<0) dup++; else { added++; if(first<0) first=i; }
     }
-    await Promise.all([worker(),worker(),worker(),worker()]);
-    status("Xong: thêm "+added+" bài"+
-      (dup?", bỏ qua "+dup+" file trùng tên":"")+
-      (failed?", "+failed+" file lỗi":"")+".");
-    if(first>=0){ $("driveDlg").classList.remove("open"); select(first,true); }
+    status("Xong: thêm "+added+" bài (chỉ tên — bấm play mới tải data)"+
+      (dup?", bỏ qua "+dup+" file trùng tên":"")+".");
+    if(first>=0){
+      $("driveDlg").classList.remove("open");
+      if(!state.playing) select(first,true);
+    }
   }catch(e){
     status("Lỗi: "+e.message+
       " — kiểm tra thư mục đã chia sẻ Anyone with the link và API key đã bật Drive API chưa.");
@@ -5410,8 +5487,8 @@ addEventListener("keydown",e=>{
   if(e.key==="Escape"){ $("driveDlg").classList.remove("open"); return; }
   if(e.target.tagName==="INPUT"&&e.target.type!=="range") return;
   if(e.code==="Space"){ e.preventDefault(); $("btnPlay").click(); }
-  else if(e.key==="ArrowRight") seekTo((curItem()?curItem().player.position():0)+5);
-  else if(e.key==="ArrowLeft") seekTo((curItem()?curItem().player.position():0)-5);
+  else if(e.key==="ArrowRight") seekTo((curItem()&&curItem().player?curItem().player.position():0)+5);
+  else if(e.key==="ArrowLeft") seekTo((curItem()&&curItem().player?curItem().player.position():0)-5);
   else if(e.key==="n"||e.key==="N") $("btnNext").click();
   else if(e.key==="p"||e.key==="P") $("btnPrev").click();
   else if(e.key==="l"||e.key==="L") $("btnLoop").click();
@@ -5459,8 +5536,9 @@ function drawScopes(){
   const g=cv.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
   g.clearRect(0,0,w,h);
   const it=curItem();
-  const n=it?(it.kind==="mod"?it.song.channels:
-    (it.kind==="midi"?16:Math.min(2,it.song.channels))):4;
+  const n=(it&&it.song)?(it.kind==="mod"?it.song.channels:
+    (it.kind==="midi"?16:Math.min(2,it.song.channels))):
+    (it?(it.kind==="midi"?16:it.kind==="mod"?4:2):4);
   const cols=Math.min(n,8), rows=Math.ceil(n/cols);
   const cw=w/cols, ch=h/rows;
   g.font="9px 'Courier New',monospace";
@@ -5485,7 +5563,7 @@ function drawScopes(){
 }
 function tick(){
   const it=curItem();
-  if(it){
+  if(it&&it.player){
     const pos=state.playing?it.player.position():state.curPos;
     if(!state.seeking){ $("seek").value=it.duration?pos/it.duration*1000:0;
       $("tCur").textContent=fmtTime(pos); }

@@ -13,6 +13,10 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
 
 ## Tính năng
 
+- **Lazy load**: thêm file/thư mục Drive chỉ ghi tên vào playlist
+  (thời lượng hiện `--:--`), bấm play bài nào mới tải + parse/decode
+  bài đó; MP3/WAV chỉ giữ 1 bài đã decode trong RAM, bài cũ tự
+  giải phóng buffer (play lại sẽ tải/decode lại).
 - Kéo & thả / chọn nhiều file (.mid/.mod/.mp3/.wav) → playlist có tabs
   phân loại ALL / MIDI / MOD / MP3 / WAV kèm số lượng, phát liên tục,
   lặp playlist / lặp 1 bài;
