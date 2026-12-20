@@ -21,7 +21,11 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
   phân loại ALL / MIDI / MOD / MP3 / WAV kèm số lượng, phát liên tục,
   lặp playlist / lặp 1 bài;
   file trùng tên (không phân biệt hoa/thường) tự bỏ qua và báo số lượng
-- **Google Drive**: nút GOOGLE DRIVE nạp cả thư mục Drive vào playlist —
+- **Google Drive**: app tự nạp danh sách từ 2 thư mục mặc định
+  **Midis** (`1syQiPzI9TTWwgPpH0DIeP7mNPyDaegyd`) + **Wavs**
+  (`18PKlCdOYpnKKLVy4s3PtuHiGhLygT8xd`) mỗi lần mở trang, sau khi người
+  dùng nhập API key lần đầu (key lưu localStorage). Nút GOOGLE DRIVE
+  nạp thư mục khác nếu điền link, để trống = 2 thư mục mặc định.
   thư mục chia sẻ "Anyone with the link" + API key của người dùng
   (Drive API v3 `files.list` đệ quy thư mục con + `alt=media`, key lưu
   localStorage). Tạo key miễn phí ở Google Cloud Console: bật Drive API →

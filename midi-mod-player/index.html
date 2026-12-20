@@ -225,15 +225,17 @@
       <button id="driveClose" style="padding:2px 8px">✕</button>
     </div>
     <div class="dlg-body">
-      <label>Link thư mục Drive (chia sẻ “Anyone with the link”)
-        <input id="driveFolder" placeholder="https://drive.google.com/drive/folders/...">
+      <label>Link thư mục Drive khác (để trống = 2 thư mục mặc định Midis + Wavs)
+        <input id="driveFolder" placeholder="Để trống để dùng Midis + Wavs mặc định">
       </label>
       <label>Google API key (lưu trong trình duyệt của bạn)
         <input id="driveKey" placeholder="AIza...">
       </label>
       <div class="hint">
-        App liệt kê đệ quy thư mục con, chỉ liệt kê tên file .mid/.midi/.mod/.mp3/.wav vào playlist
-        (bấm play bài nào mới tải data bài đó),
+        App tự nạp danh sách từ 2 thư mục mặc định <b>Midis</b> + <b>Wavs</b>
+        mỗi lần mở trang (cần API key lưu sẵn). Chỉ liệt kê tên file
+        .mid/.midi/.mod/.mp3/.wav vào playlist, bấm play bài nào mới tải
+        data bài đó,
         bỏ qua tên trùng với playlist. Chưa có API key? Tạo miễn phí tại
         <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a>:
         bật <b>Google Drive API</b> → Credentials → Create API key.
@@ -1213,40 +1215,79 @@ async function driveListAll(folderId,key,onStatus){
   }
   return found;
 }
+const DEFAULT_DRIVE_FOLDERS=[
+  {label:"Midis",id:"1syQiPzI9TTWwgPpH0DIeP7mNPyDaegyd"},
+  {label:"Wavs", id:"18PKlCdOYpnKKLVy4s3PtuHiGhLygT8xd"},
+];
+async function loadDriveFolders(folderIds,key,onStatus){
+  let added=0, dup=0, first=-1;
+  const all=[];
+  for(const fid of folderIds){
+    const files=await driveListAll(fid,key,onStatus);
+    all.push(...files);
+  }
+  all.sort((a,b)=>a.name.localeCompare(b.name));
+  for(const f of all){
+    const i=addTrack(f.name,{type:"drive",id:f.id,key});
+    if(i<0) dup++; else { added++; if(first<0) first=i; }
+  }
+  return {added,dup,first,total:all.length};
+}
 async function loadDriveFolder(){
-  const folderRaw=$("driveFolder").value, key=$("driveKey").value.trim();
+  const folderRaw=$("driveFolder").value.trim(), key=$("driveKey").value.trim();
   const status=m=>{ $("driveStatus").textContent=m; };
-  const folderId=driveFolderId(folderRaw);
-  if(!folderId){ status("Link/ID thư mục không hợp lệ."); return; }
   if(!key){ status("Cần Google API key (xem hướng dẫn ở trên)."); return; }
-  localStorage.setItem("ft-drive-folder",folderRaw);
+  let folderIds;
+  if(folderRaw){
+    const fid=driveFolderId(folderRaw);
+    if(!fid){ status("Link/ID thư mục không hợp lệ."); return; }
+    folderIds=[fid];
+    localStorage.setItem("ft-drive-folder",folderRaw);
+  } else {
+    folderIds=DEFAULT_DRIVE_FOLDERS.map(f=>f.id);
+    localStorage.removeItem("ft-drive-folder");
+  }
   localStorage.setItem("ft-drive-key",key);
   $("driveLoad").disabled=true;
   try{
     status("Đang liệt kê thư mục…");
-    const files=await driveListAll(folderId,key,status);
-    if(!files.length){ status("Không thấy file .mid/.midi/.mod/.mp3/.wav nào trong thư mục."); return; }
-    files.sort((a,b)=>a.name.localeCompare(b.name));
-    let added=0, dup=0, first=-1;
-    for(const f of files){
-      const i=addTrack(f.name,{type:"drive",id:f.id,key});
-      if(i<0) dup++; else { added++; if(first<0) first=i; }
-    }
-    status("Xong: thêm "+added+" bài (chỉ tên — bấm play mới tải data)"+
-      (dup?", bỏ qua "+dup+" file trùng tên":"")+".");
-    if(first>=0){
+    const r=await loadDriveFolders(folderIds,key,status);
+    if(!r.total){ status("Không thấy file .mid/.midi/.mod/.mp3/.wav nào."); return; }
+    status("Xong: thêm "+r.added+" bài (chỉ tên — bấm play mới tải data)"+
+      (r.dup?", bỏ qua "+r.dup+" file trùng tên":"")+".");
+    if(r.first>=0){
       $("driveDlg").classList.remove("open");
-      if(!state.playing) select(first,true);
+      if(!state.playing) select(r.first,true);
     }
   }catch(e){
     status("Lỗi: "+e.message+
       " — kiểm tra thư mục đã chia sẻ Anyone with the link và API key đã bật Drive API chưa.");
   }finally{ $("driveLoad").disabled=false; }
 }
-const DEFAULT_DRIVE_FOLDER=
-  "https://drive.google.com/drive/folders/1syQiPzI9TTWwgPpH0DIeP7mNPyDaegyd?usp=sharing";
+/* Tu nap danh sach 2 thu muc mac dinh khi mo trang (chi ten file).
+   Can API key da luu; chua co key thi nhac bam GOOGLE DRIVE de nhap 1 lan. */
+async function autoLoadDrive(){
+  const key=localStorage.getItem("ft-drive-key");
+  if(!key){
+    $("meta").textContent=
+      "BẤM GOOGLE DRIVE + NHẬP API KEY 1 LẦN — SAU ĐÓ APP TỰ NẠP DANH SÁCH MIDIS + WAVS";
+    return;
+  }
+  $("meta").textContent="ĐANG NẠP DANH SÁCH TỪ GOOGLE DRIVE (MIDIS + WAVS)…";
+  try{
+    const r=await loadDriveFolders(
+      DEFAULT_DRIVE_FOLDERS.map(f=>f.id),key,null);
+    $("meta").textContent="ĐÃ NẠP "+r.added+" BÀI TỪ DRIVE (MIDIS + WAVS) — BẤM BÀI ĐỂ PHÁT";
+    if(r.first>=0 && state.cur<0){
+      state.cur=r.first; renderList();
+      $("title").textContent=state.list[r.first].name;
+    }
+  }catch(e){
+    $("meta").textContent="KHÔNG NẠP ĐƯỢC DANH SÁCH DRIVE: "+e.message;
+  }
+}
 $("btnDrive").onclick=()=>{
-  $("driveFolder").value=localStorage.getItem("ft-drive-folder")||DEFAULT_DRIVE_FOLDER;
+  $("driveFolder").value=localStorage.getItem("ft-drive-folder")||"";
   $("driveKey").value=localStorage.getItem("ft-drive-key")||"";
   $("driveStatus").textContent="";
   $("driveDlg").classList.add("open");
@@ -1363,6 +1404,7 @@ function tick(){
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
+autoLoadDrive();
 </script>
 </body>
 </html>
