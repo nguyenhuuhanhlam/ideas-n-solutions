@@ -932,7 +932,7 @@ function kindFromName(name){
   return m[1]==="mid"||m[1]==="midi"?"midi":m[1]==="ogg"?"wav":m[1];
 }
 /* Lazy load: addTrack chi ghi ten + nguon, chua doc data.
-   source: {type:"file",file} | {type:"drive",id,key} */
+   source: {type:"file",file} | {type:"url",url} | {type:"drive",id,key} */
 function addTrack(name,source){
   if(findTrackByName(name)>=0) return -1;   // trung ten file: bo qua
   const kind=kindFromName(name);
@@ -946,6 +946,11 @@ function addTrack(name,source){
 async function fetchTrackBuffer(it){
   const src=it.source;
   if(src.type==="file") return src.file.arrayBuffer();
+  if(src.type==="url"){
+    const res=await fetch(src.url);
+    if(!res.ok) throw new Error("HTTP "+res.status+" khi tải "+it.name);
+    return res.arrayBuffer();
+  }
   if(src.type==="drive"){
     const key=src.key||localStorage.getItem("ft-drive-key")||"";
     const res=await fetch("https://www.googleapis.com/drive/v3/files/"+
@@ -1147,7 +1152,7 @@ function seekTo(sec){
 document.querySelectorAll("#filterTabs button").forEach(b=>{
   b.onclick=()=>{ state.filter=b.dataset.filter; renderList(); };
 });
-$("btnPlay").onclick=()=>{ if(!curItem()){ showErr("Hãy thêm file hoặc load thư mục Google Drive trước."); return; }
+$("btnPlay").onclick=()=>{ if(!curItem()){ showErr("Hãy chọn một bài trong playlist hoặc thêm file trước."); return; }
   state.playing?pause():play(); };
 $("btnStop").onclick=stopPlayback;
 $("btnNext").onclick=()=>{ if(state.cur<state.list.length-1) select(state.cur+1,state.playing); };
@@ -1173,6 +1178,42 @@ $("file").onchange=e=>{ addFiles([...e.target.files]); e.target.value=""; };
   e.preventDefault(); $("drop").classList.remove("over"); }));
 addEventListener("drop",e=>{ if(e.dataTransfer.files.length)
   addFiles([...e.dataTransfer.files]); });
+/* ---------------- Playlist có sẵn cho khách ----------------
+   Phần Google Drive API (dialog + API key) tạm disable:
+   DRIVE_API_ENABLED=false ẩn nút GOOGLE DRIVE và tắt auto-load.
+   Thay vào đó app nạp sẵn danh sách 10 bài (8 MIDI + 2 WAV) từ
+   2 thư mục public Midis/Wavs của chủ app; file public tải trực
+   tiếp qua drive.usercontent.google.com (có CORS, không cần key),
+   vẫn lazy: bấm play bài nào mới tải data bài đó. */
+const DRIVE_API_ENABLED=false;
+const BUILTIN_TRACKS=[
+  {name:"Beethoven-Moonlight-Sonata.mid",id:"1LoemzIEQl0mSWRaPSm9oPzPpcQ8nYGqF"},
+  {name:"Michael Jackson - Billie Jean.mid",id:"1bbVcf0POz40dJ2hkIFLsq2eYAhCr5UeL"},
+  {name:"Pirates Of The Caribbean - Davy Jones.mid",id:"1ZuHzylGQvNbPAeQtLo4wBdb0HINBJeS6"},
+  {name:"Pirates of the Caribbean - He's a Pirate (2).mid",id:"1WRXX93vENSm2DawqjaUjrG_-fnr-KC9g"},
+  {name:"Pirates of the Caribbean - He's a Pirate (3).mid",id:"1ruPFsfh-nIH2nG1upcG6lM4h4rk4G20i"},
+  {name:"Queen - Bohemian Rhapsody.mid",id:"1sLNxHhIuxopIHG2BfGa88V4WwyNKldEn"},
+  {name:"Tetris - Tetris Main Theme.mid",id:"1jF_gZFDMrXwZpTy8fl9t5OkS5tmXy_kC"},
+  {name:"Victor's Piano Solo-The Corpse Bride.mid",id:"1ECW_B0utRscBNPN8n-3opT6XlpDPOzNW"},
+  {name:"06.  I'll Never Let You Go (A).wav",id:"16nY33Ka0GXWSGzmWu8vsqr_9rDj33ZOM"},
+  {name:"12.  Heart Beat (A).wav",id:"1h97NlKkoNp9aF7n-ytYtdS6nhZ3kRXzj"}
+];
+function loadBuiltinPlaylist(){
+  let first=-1;
+  for(const t of BUILTIN_TRACKS){
+    const i=addTrack(t.name,{type:"url",url:
+      "https://drive.usercontent.google.com/download?id="+
+      encodeURIComponent(t.id)+"&export=download&confirm=t"});
+    if(i>=0&&first<0) first=i;
+  }
+  if(first>=0&&state.cur<0){
+    state.cur=first; renderList();
+    $("title").textContent=state.list[first].name;
+    $("meta").textContent=BUILTIN_TRACKS.length+
+      " BÀI CÓ SẴN — BẤM BÀI ĐỂ PHÁT, HOẶC KÉO FILE CỦA BẠN VÀO";
+  }
+}
+
 /* ---------------- Google Drive folder ----------------
    Phương án: thư mục chia sẻ "Anyone with the link" + Drive API v3
    bằng API key của người dùng (lưu localStorage, không gửi đi đâu khác).
@@ -1404,7 +1445,8 @@ function tick(){
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-autoLoadDrive();
+if(DRIVE_API_ENABLED) autoLoadDrive();
+else{ $("btnDrive").style.display="none"; loadBuiltinPlaylist(); }
 </script>
 </body>
 </html>

@@ -21,7 +21,12 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
   phân loại ALL / MIDI / MOD / MP3 / WAV kèm số lượng, phát liên tục,
   lặp playlist / lặp 1 bài;
   file trùng tên (không phân biệt hoa/thường) tự bỏ qua và báo số lượng
-- **Google Drive**: app tự nạp danh sách từ 2 thư mục mặc định
+- **Playlist có sẵn cho khách**: phần Google Drive API tạm disable
+  (`DRIVE_API_ENABLED=false`, ẩn nút GOOGLE DRIVE). App nạp sẵn 10 bài
+  (8 MIDI + 2 WAV) từ 2 thư mục public Midis/Wavs, file tải trực tiếp
+  qua `drive.usercontent.google.com` (không cần API key/đăng nhập),
+  lazy theo bài. Bật lại Drive API bằng cách đặt cờ thành `true`.
+- **Google Drive** (đang disable): app tự nạp danh sách từ 2 thư mục mặc định
   **Midis** (`1syQiPzI9TTWwgPpH0DIeP7mNPyDaegyd`) + **Wavs**
   (`18PKlCdOYpnKKLVy4s3PtuHiGhLygT8xd`) mỗi lần mở trang, sau khi người
   dùng nhập API key lần đầu (key lưu localStorage). Nút GOOGLE DRIVE
