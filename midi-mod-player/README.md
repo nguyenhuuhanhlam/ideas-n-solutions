@@ -12,7 +12,14 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
 
 ## Tính năng
 
-- Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài
+- Kéo & thả / chọn nhiều file → playlist, phát liên tục, lặp playlist / lặp 1 bài;
+  file trùng tên (không phân biệt hoa/thường) tự bỏ qua và báo số lượng
+- **Google Drive**: nút GOOGLE DRIVE nạp cả thư mục Drive vào playlist —
+  thư mục chia sẻ "Anyone with the link" + API key của người dùng
+  (Drive API v3 `files.list` đệ quy thư mục con + `alt=media`, key lưu
+  localStorage). Tạo key miễn phí ở Google Cloud Console: bật Drive API →
+  Credentials → API key, nên giới hạn HTTP referrer theo domain của app.
+  Thư mục riêng tư không dùng được cách này (cần OAuth/Google Picker).
 - Tua (seek), bài trước/tiếp, âm lượng, phím tắt (Space, ←/→, N/P, L)
 - Visualizer phổ tần số + scope từng kênh
 - Ba bài demo nhúng sẵn (nút LOAD DEMOS): `__blind_justice__.mod`,
