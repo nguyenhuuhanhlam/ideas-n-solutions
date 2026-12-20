@@ -29,8 +29,6 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
   Thư mục riêng tư không dùng được cách này (cần OAuth/Google Picker).
 - Tua (seek), bài trước/tiếp, âm lượng, phím tắt (Space, ←/→, N/P, L)
 - Visualizer phổ tần số + scope từng kênh
-- Ba bài demo nhúng sẵn (nút LOAD DEMOS): `__blind_justice__.mod`,
-  `Peter_Paul__Mary_500_Miles.mid`, `CoGaim52.mid`
 
 ## Engine
 
