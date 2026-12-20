@@ -1181,29 +1181,27 @@ addEventListener("drop",e=>{ if(e.dataTransfer.files.length)
 /* ---------------- Playlist có sẵn cho khách ----------------
    Phần Google Drive API (dialog + API key) tạm disable:
    DRIVE_API_ENABLED=false ẩn nút GOOGLE DRIVE và tắt auto-load.
-   Thay vào đó app nạp sẵn danh sách 10 bài (8 MIDI + 2 WAV) từ
-   2 thư mục public Midis/Wavs của chủ app; file public tải trực
-   tiếp qua drive.usercontent.google.com (có CORS, không cần key),
-   vẫn lazy: bấm play bài nào mới tải data bài đó. */
+   Thay vào đó app nạp sẵn danh sách 10 bài (8 MIDI + 2 MP3 nén từ
+   WAV) đóng gói trong thư mục music/ cùng domain — khách không cần
+   key/đăng nhập, vẫn lazy: bấm play bài nào mới tải data bài đó.
+   Thêm nhạc vào 2 folder Drive thì cập nhật manifest này + music/. */
 const DRIVE_API_ENABLED=false;
 const BUILTIN_TRACKS=[
-  {name:"Beethoven-Moonlight-Sonata.mid",id:"1LoemzIEQl0mSWRaPSm9oPzPpcQ8nYGqF"},
-  {name:"Michael Jackson - Billie Jean.mid",id:"1bbVcf0POz40dJ2hkIFLsq2eYAhCr5UeL"},
-  {name:"Pirates Of The Caribbean - Davy Jones.mid",id:"1ZuHzylGQvNbPAeQtLo4wBdb0HINBJeS6"},
-  {name:"Pirates of the Caribbean - He's a Pirate (2).mid",id:"1WRXX93vENSm2DawqjaUjrG_-fnr-KC9g"},
-  {name:"Pirates of the Caribbean - He's a Pirate (3).mid",id:"1ruPFsfh-nIH2nG1upcG6lM4h4rk4G20i"},
-  {name:"Queen - Bohemian Rhapsody.mid",id:"1sLNxHhIuxopIHG2BfGa88V4WwyNKldEn"},
-  {name:"Tetris - Tetris Main Theme.mid",id:"1jF_gZFDMrXwZpTy8fl9t5OkS5tmXy_kC"},
-  {name:"Victor's Piano Solo-The Corpse Bride.mid",id:"1ECW_B0utRscBNPN8n-3opT6XlpDPOzNW"},
-  {name:"06.  I'll Never Let You Go (A).wav",id:"16nY33Ka0GXWSGzmWu8vsqr_9rDj33ZOM"},
-  {name:"12.  Heart Beat (A).wav",id:"1h97NlKkoNp9aF7n-ytYtdS6nhZ3kRXzj"}
+  {name:"Beethoven-Moonlight-Sonata.mid",url:"music/Beethoven-Moonlight-Sonata.mid"},
+  {name:"Michael Jackson - Billie Jean.mid",url:"music/Michael%20Jackson%20-%20Billie%20Jean.mid"},
+  {name:"Pirates Of The Caribbean - Davy Jones.mid",url:"music/Pirates%20Of%20The%20Caribbean%20-%20Davy%20Jones.mid"},
+  {name:"Pirates of the Caribbean - He's a Pirate (2).mid",url:"music/Pirates%20of%20the%20Caribbean%20-%20He%27s%20a%20Pirate%20%282%29.mid"},
+  {name:"Pirates of the Caribbean - He's a Pirate (3).mid",url:"music/Pirates%20of%20the%20Caribbean%20-%20He%27s%20a%20Pirate%20%283%29.mid"},
+  {name:"Queen - Bohemian Rhapsody.mid",url:"music/Queen%20-%20Bohemian%20Rhapsody.mid"},
+  {name:"Tetris - Tetris Main Theme.mid",url:"music/Tetris%20-%20Tetris%20Main%20Theme.mid"},
+  {name:"Victor's Piano Solo-The Corpse Bride.mid",url:"music/Victor%27s%20Piano%20Solo-The%20Corpse%20Bride.mid"},
+  {name:"06.  I'll Never Let You Go (A).mp3",url:"music/06.%20%20I%27ll%20Never%20Let%20You%20Go%20%28A%29.mp3"},
+  {name:"12.  Heart Beat (A).mp3",url:"music/12.%20%20Heart%20Beat%20%28A%29.mp3"}
 ];
 function loadBuiltinPlaylist(){
   let first=-1;
   for(const t of BUILTIN_TRACKS){
-    const i=addTrack(t.name,{type:"url",url:
-      "https://drive.usercontent.google.com/download?id="+
-      encodeURIComponent(t.id)+"&export=download&confirm=t"});
+    const i=addTrack(t.name,{type:"url",url:t.url});
     if(i>=0&&first<0) first=i;
   }
   if(first>=0&&state.cur<0){

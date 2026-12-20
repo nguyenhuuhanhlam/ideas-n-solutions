@@ -23,9 +23,9 @@ scope từng kênh, pattern editor tô màu note/sample/effect như tracker xưa
   file trùng tên (không phân biệt hoa/thường) tự bỏ qua và báo số lượng
 - **Playlist có sẵn cho khách**: phần Google Drive API tạm disable
   (`DRIVE_API_ENABLED=false`, ẩn nút GOOGLE DRIVE). App nạp sẵn 10 bài
-  (8 MIDI + 2 WAV) từ 2 thư mục public Midis/Wavs, file tải trực tiếp
-  qua `drive.usercontent.google.com` (không cần API key/đăng nhập),
-  lazy theo bài. Bật lại Drive API bằng cách đặt cờ thành `true`.
+  (8 MIDI + 2 MP3 nén 192k từ WAV) đóng gói trong `music/` cùng domain
+  (không cần API key/đăng nhập), lazy theo bài. Thêm nhạc vào folder
+  Drive thì cập nhật manifest `BUILTIN_TRACKS` + thư mục `music/`. Bật lại Drive API bằng cách đặt cờ thành `true`.
 - **Google Drive** (đang disable): app tự nạp danh sách từ 2 thư mục mặc định
   **Midis** (`1syQiPzI9TTWwgPpH0DIeP7mNPyDaegyd`) + **Wavs**
   (`18PKlCdOYpnKKLVy4s3PtuHiGhLygT8xd`) mỗi lần mở trang, sau khi người
