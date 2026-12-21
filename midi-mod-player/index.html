@@ -412,6 +412,7 @@ const AudioCore = {
     const d = buf.getChannelData(0);
     for(let i=0;i<len;i++) d[i] = Math.random()*2-1;
     this.noiseBuf = buf;
+    if(ctx.state==="suspended") ctx.resume();
     return ctx;
   },
   channelAnalyser(i){
@@ -1067,6 +1068,20 @@ function removeTrack(i){
   state.list.splice(i,1); renderList();
 }
 function curItem(){ return state.list[state.cur]||null; }
+/* Mobile (iOS/Android): AudioContext chi chay khi duoc tao/resume
+   ngay trong cu cham cua nguoi dung. App lazy-load (fetch xong moi
+   phat) nen phai mo khoa am thanh ngay luc cham, truoc khi tai file. */
+function unlockAudio(){
+  try{
+    const ctx=AudioCore.ensure();
+    if(ctx.state==="suspended") ctx.resume();
+    const src=ctx.createBufferSource();
+    src.buffer=ctx.createBuffer(1,1,ctx.sampleRate);
+    src.connect(ctx.destination); src.start(0);
+  }catch(e){}
+}
+addEventListener("pointerdown",unlockAudio);
+addEventListener("touchend",unlockAudio);
 function fillTrackUI(it){
   $("title").textContent=it.title||it.name;
   $("meta").textContent=it.player.metaLine()+" · "+it.name;
