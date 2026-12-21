@@ -51,6 +51,39 @@ const DAYS = [
   }
 ];
 
+/* Lịch kiểm tra tập trung khối 6, buổi chiều (bảng của trường, 12/2026).
+   Mỗi buổi: key = môn trong SUBJECTS (lấy màu), paper = giờ phát đề,
+   start–end = giờ làm bài. Ngày đã qua sẽ mờ đi khi hiển thị. */
+const EXAMS = [
+  {
+    date: "2026-12-28", label: "Thứ hai 28/12",
+    sessions: [
+      { key: "KHTN", name: "Khoa học tự nhiên", minutes: 60, paper: "13h30", start: "13h35", end: "14h35" },
+      { key: "Sử", name: "Lịch sử và Địa lí", note: "Phân môn Lịch sử", minutes: 45, paper: "15h05", start: "15h10", end: "15h55" }
+    ]
+  },
+  {
+    date: "2026-12-29", label: "Thứ ba 29/12",
+    sessions: [
+      { key: "Văn", name: "Ngữ văn", minutes: 90, paper: "13h30", start: "13h35", end: "15h05" },
+      { key: "Anh", name: "Tiếng Anh", minutes: 60, paper: "15h35", start: "15h40", end: "16h40" }
+    ]
+  },
+  {
+    date: "2026-12-30", label: "Thứ tư 30/12",
+    sessions: [
+      { key: "Tin", name: "Tin học", minutes: 45, paper: "13h30", start: "13h35", end: "14h20" },
+      { key: "Địa", name: "Lịch sử và Địa lí", note: "Phân môn Địa lí", minutes: 45, paper: "14h50", start: "14h55", end: "15h40" }
+    ]
+  },
+  {
+    date: "2026-12-31", label: "Thứ năm 31/12",
+    sessions: [
+      { key: "Toán", name: "Toán", minutes: 90, paper: "13h30", start: "13h35", end: "15h05" }
+    ]
+  }
+];
+
 const $ = (id) => document.getElementById(id);
 const tabsEl = $("dayTabs");
 const periodsEl = $("periods");
@@ -165,6 +198,35 @@ function renderWeek() {
       : `<td${cls}><span>—</span></td>`;
   }).join("") + "</tr></tbody>";
   $("weekTable").innerHTML = html;
+}
+
+/* Lịch thi: ngày đã qua mờ đi, ngày thi hôm nay có thẻ "Hôm nay". */
+function renderExams() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  $("examDays").innerHTML = EXAMS.map((day) => {
+    const state = day.date < today ? "is-past" : day.date === today ? "is-today" : "";
+    const tag = day.date < today
+      ? '<span class="exam-tag past">Đã qua</span>'
+      : day.date === today ? '<span class="exam-tag today">Hôm nay</span>' : "";
+    const rows = day.sessions.map((s) => `
+      <div class="exam-row">
+        <div class="exam-chip" style="${chipVars(s.key)}">${s.key}</div>
+        <div class="exam-what">
+          <div class="exam-name">${s.name}</div>
+          ${s.note ? `<div class="exam-note">${s.note}</div>` : ""}
+        </div>
+        <div class="exam-time">
+          <b>${s.start}–${s.end}</b>
+          <span>Phát đề ${s.paper} · ${s.minutes} phút</span>
+        </div>
+      </div>`).join("");
+    return `<article class="exam-day ${state}">
+      <div class="exam-head"><h4>${day.label}</h4>${tag}</div>
+      ${rows}
+    </article>`;
+  }).join("");
 }
 
 const pane = $("dayPane");
@@ -352,4 +414,5 @@ weekBtn.addEventListener("click", () => {
 
 renderTabs();
 renderDay();
+renderExams();
 renderWeek();

@@ -209,6 +209,45 @@ main { max-width: 640px; margin: 0 auto; padding: 20px 16px 8px; }
   border-radius: 16px; padding: 6px 14px;
 }
 
+/* ---- Lịch kiểm tra tập trung ---- */
+.exams { margin-top: 28px; }
+.exams-title { margin: 0; font-size: 20px; font-weight: 500; line-height: 1.334; }
+.exams-sub { margin: 2px 0 14px; }
+.exam-day {
+  background: var(--surface); border-radius: 8px;
+  padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow-1);
+}
+.exam-day.is-today { box-shadow: inset 4px 0 0 var(--primary), var(--shadow-1); }
+.exam-day.is-past { opacity: .45; filter: grayscale(.7); box-shadow: none; }
+.exam-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 4px;
+}
+.exam-head h4 { margin: 0; font-size: 17px; font-weight: 600; }
+.exam-tag {
+  font-size: 12px; font-weight: 600; line-height: 1;
+  border-radius: 16px; padding: 5px 10px; white-space: nowrap;
+}
+.exam-tag.today { background: var(--primary); color: #fff; }
+.exam-tag.past { background: #eeeeee; color: var(--text-2); }
+.exam-row {
+  display: flex; align-items: center; gap: 14px; padding: 10px 0;
+}
+.exam-row + .exam-row { border-top: 1px solid var(--divider); }
+.exam-chip {
+  flex: 0 0 auto; min-width: 52px; text-align: center;
+  border-radius: 8px; padding: 8px 4px;
+  background: var(--chip, var(--primary-light));
+  color: var(--chip-text, var(--primary-dark));
+  font-size: 15px; font-weight: 700;
+}
+.exam-what { flex: 1; min-width: 0; }
+.exam-name { font-size: 19px; font-weight: 650; line-height: 1.25; }
+.exam-note { font-size: 13.5px; color: var(--text-2); line-height: 1.35; }
+.exam-time { flex: 0 0 auto; margin-left: auto; text-align: right; }
+.exam-time b { display: block; font-size: 16.5px; font-weight: 650; line-height: 1.3; }
+.exam-time span { font-size: 12.5px; color: rgba(0,0,0,.42); white-space: nowrap; }
+
 /* ---- Week table ---- */
 .week { margin-top: 24px; }
 .week-scroll {
