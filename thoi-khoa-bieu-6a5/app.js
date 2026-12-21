@@ -7,6 +7,9 @@ const SUBJECTS = {
   "Văn": { full: "Ngữ văn", chip: "#fce7f3", text: "#9d174d" },
   "Anh": { full: "Tiếng Anh", chip: "#ede9fe", text: "#5b21b6" },
   "KHTN": { full: "Khoa học tự nhiên", chip: "#d1fae5", text: "#065f46" },
+  "KHTN Lý": { full: "Khoa học tự nhiên — Vật lí", chip: "#d1fae5", text: "#065f46" },
+  "KHTN Sinh": { full: "Khoa học tự nhiên — Sinh học", chip: "#d1fae5", text: "#065f46" },
+  "KHTN Hóa": { full: "Khoa học tự nhiên — Hóa học", chip: "#d1fae5", text: "#065f46" },
   "Sử": { full: "Lịch sử", chip: "#fef3c7", text: "#92400e" },
   "Địa": { full: "Địa lí", chip: "#ffedd5", text: "#9a3412" },
   "Tin": { full: "Tin học", chip: "#cffafe", text: "#155e75" },
@@ -27,19 +30,19 @@ const DAYS = [
   {
     name: "Thứ Ba", short: "T3",
     periods: [
-      ["Tin", "Trang"], ["Anh", "Ngọc"], ["KHTN", "Thùy"], ["Toán", "Hà"], ["Toán", "Hà"]
+      ["Tin", "Trang"], ["Anh", "Ngọc"], ["KHTN Hóa", "Thùy"], ["Toán", "Hà"], ["Toán", "Hà"]
     ]
   },
   {
     name: "Thứ Tư", short: "T4",
     periods: [
-      ["Văn", "Chi"], ["Văn", "Chi"], ["KHTN", "Thảo"], ["KHTN", "Thảo"], ["CN", "Châu"]
+      ["Văn", "Chi"], ["Văn", "Chi"], ["KHTN Sinh", "Thảo"], ["KHTN Sinh", "Thảo"], ["CN", "Châu"]
     ]
   },
   {
     name: "Thứ Năm", short: "T5",
     periods: [
-      ["KHTN", "Tuyết"], ["Toán", "Hà"], ["Anh", "Ngọc"], ["Anh", "Ngọc"], ["Sử", "Kiều"]
+      ["KHTN Lý", "Tuyết"], ["Toán", "Hà"], ["Anh", "Ngọc"], ["Anh", "Ngọc"], ["Sử", "Kiều"]
     ]
   },
   {
