@@ -303,3 +303,8 @@ footer {
   .week { display: block !important; }
   body { background: #fff; }
 }
+
+.period .subject .note {
+  font-size: 13px; font-weight: 400; color: var(--text-2);
+  letter-spacing: .02em;
+}
