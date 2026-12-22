@@ -1374,6 +1374,72 @@ window.addEventListener("focus", refocusComposer);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refocusComposer(); });
 $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0));
 
+
+/* Mưa chữ Matrix quanh màn hình; khi truyền file thì chữ sáng và dày hơn,
+   giả lập dữ liệu rơi xuống. Tắt theo nút CRT / prefers-reduced-motion. */
+(() => {
+  const canvas = $("matrixRain");
+  const ctx = canvas.getContext("2d");
+  const CHARS = "アィウェオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF<>/\\|+=*";
+  const FONT = 16, COLW = 18;
+  let cols = [], W = 0, H = 0, intensity = 0, last = 0;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function resize() {
+    W = canvas.width = innerWidth; H = canvas.height = innerHeight;
+    const n = Math.ceil(W / COLW);
+    cols = Array.from({ length: n }, (_, i) => cols[i] || {
+      y: Math.random() * H * 1.4 - H * 0.4, speed: 40 + Math.random() * 90,
+      len: 8 + Math.random() * 18
+    });
+  }
+  resize();
+  addEventListener("resize", resize);
+  function transferring() {
+    return state.fileCards.some((c) => c.status === "sending" || c.status === "receiving");
+  }
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (reduced || document.hidden || document.body.classList.contains("crt-off")) return;
+    if (t - last < 33) return;  // ~30fps cho nhẹ máy
+    const dt = Math.min(50, t - last); last = t;
+    intensity += ((transferring() ? 1 : 0) - intensity) * 0.04;
+    ctx.fillStyle = `rgba(2,6,4,${0.16 - intensity * 0.07})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.font = FONT + "px 'JetBrains Mono', monospace";
+    const activeRatio = 0.55 + intensity * 0.45;
+    cols.forEach((col, i) => {
+      if ((i % 20) / 20 > activeRatio && intensity < 0.95) return;
+      const x = i * COLW;
+      const speed = col.speed * (1 + intensity * 1.6);
+      col.y += speed * dt / 1000;
+      if (col.y - col.len * FONT > H) {
+        col.y = Math.random() * -160;
+        col.speed = 40 + Math.random() * 90;
+        col.len = 8 + Math.random() * 18;
+      }
+      const headRow = Math.floor(col.y / FONT);
+      for (let j = 0; j < col.len; j++) {
+        const y = (headRow - j) * FONT;
+        if (y < -FONT || y > H + FONT) continue;
+        const ch = CHARS[(Math.random() * CHARS.length) | 0];
+        if (j === 0) {
+          ctx.fillStyle = intensity > 0.3 ? "#eaffef" : "#b9ffd0";
+          ctx.shadowColor = "rgba(51,255,102,.9)";
+          ctx.shadowBlur = 6 + intensity * 12;
+        } else {
+          const fade = 1 - j / col.len;
+          const a = (0.10 + fade * 0.30) * (1 + intensity * 1.1);
+          ctx.fillStyle = `rgba(51,255,102,${Math.min(0.85, a)})`;
+          ctx.shadowBlur = 0;
+        }
+        ctx.fillText(ch, x, y);
+      }
+      ctx.shadowBlur = 0;
+    });
+  }
+  requestAnimationFrame(frame);
+})();
+
 /* ---------------- Khởi động ---------------- */
 $("geminiKey").value = localStorage.getItem("chatnhanh:geminiKey") || "";
 if (!roomId) {
