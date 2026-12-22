@@ -893,6 +893,16 @@ function applyCrt(on) {
   localStorage.setItem("chatnhanh:crt", on ? "1" : "0");
 }
 applyCrt(localStorage.getItem("chatnhanh:crt") !== "0");
+function applyRain(on) {
+  document.body.classList.toggle("rain-off", !on);
+  $("rainBtn").textContent = on ? "RAIN: ON" : "RAIN: OFF";
+  localStorage.setItem("chatnhanh:rain", on ? "1" : "0");
+}
+applyRain(localStorage.getItem("chatnhanh:rain") !== "0");
+$("rainBtn").addEventListener("click", () => {
+  applyRain(document.body.classList.contains("rain-off"));
+  refocusComposer();
+});
 $("themeBtn").addEventListener("click", () => {
   applyCrt(document.body.classList.contains("crt-off"));
 });
@@ -1399,7 +1409,7 @@ $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0)
   }
   function frame(t) {
     requestAnimationFrame(frame);
-    if (reduced || document.hidden || document.body.classList.contains("crt-off")) return;
+    if (reduced || document.hidden || document.body.classList.contains("rain-off")) return;
     if (t - last < 50) return;  // ~20fps, ưu tiên nhẹ máy
     const dt = Math.min(50, t - last); last = t;
     intensity += ((transferring() ? 1 : 0) - intensity) * 0.04;
