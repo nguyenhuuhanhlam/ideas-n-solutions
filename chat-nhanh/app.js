@@ -1,6 +1,10 @@
 /* Chat nhanh — P2P, không máy chủ lưu trữ.
    - Hai máy nối thẳng bằng WebRTC qua Trystero (vendor/trystero.mjs):
      relay Nostr công cộng chỉ làm khâu bắt tay, tin nhắn đi thẳng 2 máy.
+   - Mạng chặn nối thẳng (NAT/tường lửa): tự chuyển sang relay Nostr —
+     gói tin mã hóa AES-GCM bằng mật khẩu phòng, relay chỉ thấy bản mã,
+     sự kiện ephemeral không lưu trữ. Chạy song song cả hai đường,
+     trùng lặp tự loại theo mã tin nhắn.
    - Link phòng: ?room=<mã>#<mật khẩu> — mật khẩu sau dấu # không gửi
      lên máy chủ nào; ai có đủ link mới vào được.
    - Dữ liệu phiên nằm ở cả hai máy (RAM + sessionStorage): tải lại trang
@@ -38,10 +42,13 @@ const state = {
   me: { name: "", joinedAt: 0 },
   title: "", createdBy: "", createdAt: 0,
   messages: [],                 // {id, clientId, name, text, clientTs}
-  peers: new Map(),             // peerKey -> {clientId, name, joinedAt}
+  peers: new Map(),             // clientId -> {clientId, name, joinedAt, lastSeen, via}
+  p2pPeerIds: new Map(),        // peerId WebRTC -> clientId
   decision: { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 },
   decisionDirty: false,
-  transport: null,
+  transport: null,              // demo hoặc P2P (đường chính)
+  relay: null,                  // relay Nostr mã hóa (đường dự phòng)
+  timers: [],
   ended: false
 };
 
@@ -143,6 +150,223 @@ class DemoTransport {
   async close() { this.post("bye", {}); this.channel?.close(); }
 }
 
+/* ---------------- Relay dự phòng qua Nostr (mã hóa đầu-cuối) ----------------
+   Khi NAT/tường lửa chặn WebRTC nối thẳng, gói tin đi qua relay Nostr
+   công cộng dưới dạng sự kiện ephemeral (kind 20001, relay không lưu),
+   nội dung mã hóa AES-GCM bằng khóa suy từ mật khẩu phòng. Relay chỉ
+   thấy mã chủ đề đã băm, bản mã, IP và thời điểm — không đọc được nội dung.
+   Ký sự kiện bằng Schnorr BIP340 tối thiểu (BigInt, tọa độ Jacobian). */
+const SECP = (() => {
+  const p = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
+  const n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+  const G = [0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n,
+             0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n, 1n];
+  const mod = (a) => ((a % p) + p) % p;
+  const pow = (a, e) => { let r = 1n; a = mod(a); while (e) { if (e & 1n) r = r * a % p; a = a * a % p; e >>= 1n; } return r; };
+  const inv = (a) => pow(a, p - 2n);
+  const dbl = ([X, Y, Z]) => {
+    if (!Z || !Y) return [0n, 1n, 0n];
+    const S = mod(4n * X * Y * Y), M = mod(3n * X * X);
+    const X2 = mod(M * M - 2n * S);
+    return [X2, mod(M * (S - X2) - 8n * Y ** 4n), mod(2n * Y * Z)];
+  };
+  const add = (P, Q) => {
+    if (!P[2]) return Q;
+    if (!Q[2]) return P;
+    const Z1Z1 = mod(P[2] * P[2]), Z2Z2 = mod(Q[2] * Q[2]);
+    const U1 = mod(P[0] * Z2Z2), U2 = mod(Q[0] * Z1Z1);
+    const S1 = mod(P[1] * Q[2] * Z2Z2), S2 = mod(Q[1] * P[2] * Z1Z1);
+    if (U1 === U2) return S1 === S2 ? dbl(P) : [0n, 1n, 0n];
+    const H = mod(U2 - U1), I = mod(4n * H * H), J = mod(H * I);
+    const r = mod(2n * (S2 - S1)), V = mod(U1 * I);
+    const X3 = mod(r * r - J - 2n * V);
+    return [X3, mod(r * (V - X3) - 2n * S1 * J),
+            mod((mod((P[2] + Q[2]) ** 2n) - Z1Z1 - Z2Z2) * H)];
+  };
+  const mul = (k, P = G) => {
+    let R = [0n, 1n, 0n], A = P;
+    while (k) { if (k & 1n) R = add(R, A); A = dbl(A); k >>= 1n; }
+    return R;
+  };
+  const affine = ([X, Y, Z]) => {
+    if (!Z) return null;
+    const zi = inv(Z), zi2 = mod(zi * zi);
+    return [mod(X * zi2), mod(Y * zi2 * zi)];
+  };
+  const bytes32 = (x) => {
+    const b = new Uint8Array(32);
+    for (let i = 31; i >= 0; i--) { b[i] = Number(x & 0xffn); x >>= 8n; }
+    return b;
+  };
+  const int = (b) => b.reduce((a, c) => (a << 8n) | BigInt(c), 0n);
+  const sha256 = async (data) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const tagged = async (tag, msg) => {
+    const th = await sha256(new TextEncoder().encode(tag));
+    const buf = new Uint8Array(64 + msg.length);
+    buf.set(th); buf.set(th, 32); buf.set(msg, 64);
+    return sha256(buf);
+  };
+  const concat = (...arrs) => {
+    const out = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0));
+    let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; }
+    return out;
+  };
+  return {
+    async keypair() {
+      let d;
+      do { d = int(crypto.getRandomValues(new Uint8Array(32))); } while (!d || d >= n);
+      const P = affine(mul(d));
+      return { seckey: d, pubkey: bytes32(P[0]) };
+    },
+    async sign(msg32, seckey, pubkey) {
+      const P = affine(mul(seckey));
+      const d = P[1] % 2n === 0n ? seckey : n - seckey;
+      const aux = crypto.getRandomValues(new Uint8Array(32));
+      const th = await tagged("BIP0340/aux", aux);
+      const t = bytes32(d).map((b, i) => b ^ th[i]);
+      const rand = await tagged("BIP0340/nonce", concat(t, pubkey, msg32));
+      let k = int(rand) % n;
+      if (!k) throw new Error("schnorr nonce 0");
+      const R = affine(mul(k));
+      if (R[1] % 2n !== 0n) k = n - k;
+      const e = int(await tagged("BIP0340/challenge",
+        concat(bytes32(R[0]), pubkey, msg32))) % n;
+      return concat(bytes32(R[0]), bytes32((k + e * d) % n));
+    },
+    async verify(sig, msg32, pubkey) {
+      const r = int(sig.slice(0, 32)), s = int(sig.slice(32));
+      if (r >= p || s >= n) return false;
+      const x = int(pubkey);
+      const ySq = mod(x ** 3n + 7n);
+      let y = pow(ySq, (p + 1n) / 4n);
+      if (mod(y * y) !== ySq) return false;
+      if (y % 2n !== 0n) y = p - y;
+      const e = int(await tagged("BIP0340/challenge",
+        concat(sig.slice(0, 32), pubkey, msg32))) % n;
+      const R = affine(add(mul(s), mul(n - e, [x, y, 1n])));
+      return !!R && R[1] % 2n === 0n && R[0] === r;
+    },
+    sha256, concat
+  };
+})();
+const hex = (b) => [...b].map((c) => c.toString(16).padStart(2, "0")).join("");
+const b64 = (b) => btoa(String.fromCharCode(...b));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+const RELAY_URLS = [
+  "wss://relay.primal.net", "wss://relay.ditto.pub", "wss://relay.snort.social",
+  "wss://nostr-pub.wellorder.net", "wss://relay.nostr.net",
+  "wss://nostr.hifish.org", "wss://nostr.azzamo.net", "wss://relay.angor.io"
+];
+
+class RelayTransport {
+  constructor(id, password) {
+    this.roomId = id; this.password = password || "";
+    this.mode = "relay";
+    this.sockets = []; this.queue = []; this.seen = new Set();
+    this.openCount = 0; this.closed = false;
+    const override = params.get("relayws");
+    this.urls = override ? override.split(",") : RELAY_URLS;
+  }
+  async start(h) {
+    this.h = h;
+    const enc = new TextEncoder();
+    const topicHash = await SECP.sha256(enc.encode(
+      `chat-nhanh-topic:${this.roomId}:${this.password}`));
+    this.topic = hex(topicHash).slice(0, 32);
+    const keyHash = await SECP.sha256(enc.encode(
+      `chat-nhanh-key:${this.roomId}:${this.password}`));
+    this.key = await crypto.subtle.importKey("raw", keyHash, "AES-GCM", false,
+      ["encrypt", "decrypt"]);
+    this.kp = await SECP.keypair();
+    this.subId = "cn" + newId(8);
+    for (const url of this.urls) this.connect(url);
+  }
+  connect(url) {
+    if (this.closed) return;
+    let ws;
+    try { ws = new WebSocket(url); } catch { return; }
+    this.sockets.push(ws);
+    ws.onopen = () => {
+      this.openCount++;
+      ws.send(JSON.stringify(["REQ", this.subId,
+        { kinds: [20001], "#t": [this.topic], since: Math.floor(Date.now() / 1000) - 120 }]));
+      this.flush();
+      this.h.onRelayOpen?.(this.openCount);
+    };
+    ws.onmessage = (e) => this.onMessage(e.data);
+    ws.onclose = () => {
+      this.openCount = Math.max(0, this.openCount - 1);
+      this.sockets = this.sockets.filter((s) => s !== ws);
+      if (!this.closed) setTimeout(() => this.connect(url), 8000);
+    };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+  flush() {
+    const q = this.queue; this.queue = [];
+    for (const frame of q) this.publish(frame);
+  }
+  publish(frame) {
+    let sent = 0;
+    for (const ws of this.sockets) {
+      if (ws.readyState === 1) { ws.send(frame); sent++; }
+    }
+    if (!sent && this.queue.length < 60) this.queue.push(frame);
+    return sent;
+  }
+  async send(kind, data, target) {
+    if (this.closed || !this.key) return;
+    const payload = JSON.stringify(
+      { kind, from: clientId, to: target || null, data, mid: newId(10) });
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = new Uint8Array(await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv }, this.key, new TextEncoder().encode(payload)));
+    const content = b64(SECP.concat(iv, cipher));
+    const created = Math.floor(Date.now() / 1000);
+    const pubkey = hex(this.kp.pubkey);
+    const tags = [["t", this.topic]];
+    const idHash = await SECP.sha256(new TextEncoder().encode(
+      JSON.stringify([0, pubkey, created, 20001, tags, content])));
+    const sig = await SECP.sign(idHash, this.kp.seckey, this.kp.pubkey);
+    const event = {
+      id: hex(idHash), pubkey, created_at: created, kind: 20001,
+      tags, content, sig: hex(sig)
+    };
+    this.seen.add(event.id);
+    this.publish(JSON.stringify(["EVENT", event]));
+  }
+  async onMessage(raw) {
+    let frame;
+    try { frame = JSON.parse(raw); } catch { return; }
+    if (!Array.isArray(frame) || frame[0] !== "EVENT") return;
+    const event = frame[2];
+    if (!event || event.kind !== 20001 || this.seen.has(event.id)) return;
+    this.seen.add(event.id);
+    if (this.seen.size > 800) this.seen = new Set([...this.seen].slice(-400));
+    let payload;
+    try {
+      const raw2 = unb64(event.content);
+      const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: raw2.slice(0, 12) }, this.key, raw2.slice(12));
+      payload = JSON.parse(new TextDecoder().decode(plain));
+    } catch { return; }  // khác mật khẩu phòng: bỏ qua
+    if (!payload || payload.from === clientId) return;
+    if (payload.to && payload.to !== clientId) return;
+    const h = this.h, d = payload.data;
+    if (payload.kind === "hello") h.onHello(payload.from, d, "relay");
+    else if (payload.kind === "msg") h.onMsg(d);
+    else if (payload.kind === "decision") h.onDecision(d);
+    else if (payload.kind === "sync") h.onSync(d);
+    else if (payload.kind === "end") h.onEnd(d?.by || "Máy kia");
+  }
+  async close() {
+    this.closed = true;
+    for (const ws of this.sockets) { try { ws.close(); } catch {} }
+    this.sockets = [];
+  }
+}
+
 /* ---------------- Hiển thị chung ---------------- */
 let toastTimer = 0;
 function toast(msg) {
@@ -167,22 +391,33 @@ function setStatus(main, sub, led) {
   $("statusSub").textContent = sub;
   $("led").className = "ft-led" + (led ? " ft-on" + (led === "green" ? "" : " ft-" + led) : "");
 }
+function onlinePeers() {
+  const now = Date.now();
+  return [...state.peers.values()].filter((p) =>
+    p.via === "p2p" || p.via === "demo" || now - (p.lastSeen || 0) < 50000);
+}
 function refreshCounts() {
-  $("peerCount").textContent = state.transport ? state.transport.peerCount() : 0;
+  $("peerCount").textContent = onlinePeers().length;
   $("msgCount").textContent = state.messages.length;
 }
 function refreshStatus() {
   if (state.ended) return;
-  const n = state.transport ? state.transport.peerCount() : 0;
-  if (n > 0) {
-    const names = [...state.peers.values()].map((p) => p.name).filter(Boolean);
+  const online = onlinePeers();
+  const names = online.map((p) => p.name).filter(Boolean);
+  const direct = state.transport && state.transport.mode === "p2p" &&
+    state.transport.peerCount() > 0;
+  if (direct || (DEMO && online.length)) {
     setStatus("ĐÃ NỐI THẲNG", names.length
       ? `Đang nối với ${names.join(", ")} — dữ liệu chỉ ở hai máy`
       : "Đã nối với máy kia — dữ liệu chỉ ở hai máy", "green");
+  } else if (online.length) {
+    setStatus("ĐÃ NỐI QUA RELAY", names.length
+      ? `Nối với ${names.join(", ")} qua relay mã hóa — mạng chặn nối thẳng`
+      : "Nối qua relay mã hóa — mạng chặn nối thẳng", "amber");
   } else {
     setStatus(DEMO ? "DEMO — CHỜ TAB KIA" : "ĐANG CHỜ MÁY KIA",
       DEMO ? "Mở link demo ở tab thứ hai trên trình duyệt này"
-           : "Gửi link cho máy kia, chờ nối thẳng", "amber");
+           : "Gửi link cho máy kia, chờ kết nối", "amber");
   }
   refreshCounts();
 }
@@ -202,9 +437,10 @@ function renderParticipants() {
   const rows = [{
     name: state.me.name, mine: true, joinedAt: state.me.joinedAt,
     host: state.createdBy && state.createdBy === state.me.name
-  }, ...[...state.peers.values()].map((p) => ({
+  }, ...onlinePeers().map((p) => ({
     name: p.name || "Đang nối…", mine: false, joinedAt: p.joinedAt,
-    host: state.createdBy && state.createdBy === p.name
+    host: state.createdBy && state.createdBy === p.name,
+    relay: p.via === "relay"
   }))];
   $("participants").innerHTML = rows.map((p, i) => `
     <li class="${p.mine ? "ft-cur" : ""}">
@@ -212,6 +448,7 @@ function renderParticipants() {
       <span class="ft-led ft-on"></span>
       <span class="ft-nm">${esc(p.name)}${p.mine ? " (bạn)" : ""}</span>
       ${p.host ? '<span class="ft-badge ft-accent">Chủ phòng</span>' : ""}
+      ${p.relay ? '<span class="ft-badge">Relay</span>' : ""}
       <span class="ft-meta">${p.joinedAt ? fmtTime(p.joinedAt) : ""}</span>
     </li>`).join("");
 }
@@ -298,25 +535,74 @@ function mergeDecision(d) {
   return true;
 }
 
+function sendAll(kind, data) {
+  return Promise.allSettled([
+    Promise.resolve(state.transport?.send(kind, data)),
+    Promise.resolve(state.relay?.send(kind, data))
+  ]);
+}
+function sendSyncRelay() {
+  if (!state.relay) return;
+  // Chia nhỏ để không vượt giới hạn kích thước sự kiện của relay.
+  const chunks = [];
+  let cur = [], size = 0;
+  for (const m of state.messages) {
+    const s = JSON.stringify(m).length;
+    if (cur.length && size + s > 14000) { chunks.push(cur); cur = []; size = 0; }
+    cur.push(m); size += s;
+  }
+  chunks.push(cur);
+  chunks.forEach((messages, i) => {
+    state.relay.send("sync", {
+      title: state.title, createdBy: state.createdBy, createdAt: state.createdAt,
+      messages, decision: i === chunks.length - 1 ? state.decision : null
+    });
+  });
+}
+
 const handlers = {
   onPeerJoin(peerKey) {
-    // Máy kia vừa nối: giới thiệu mình + gửi toàn bộ dữ liệu phiên hiện có,
+    // Máy kia vừa nối thẳng: giới thiệu mình + gửi toàn bộ dữ liệu phiên,
     // để cả hai máy luôn giữ bản đầy đủ như nhau.
     state.transport.send("hello", helloPayload(), peerKey);
     state.transport.send("sync", syncPayload(), peerKey);
     refreshStatus();
   },
   onPeerLeave(peerKey) {
-    const p = state.peers.get(peerKey);
-    state.peers.delete(peerKey);
-    if (p?.name) toast(`${p.name} đã rời phiên. Dữ liệu trên máy này vẫn còn đến khi kết thúc phiên.`);
+    const cid = DEMO ? peerKey : state.p2pPeerIds.get(peerKey);
+    state.p2pPeerIds.delete(peerKey);
+    const p = cid ? state.peers.get(cid) : null;
+    if (p && p.via === "p2p") {
+      // Còn đường relay thì vẫn ở trong phiên, chỉ đổi đường.
+      p.via = state.relay ? "relay" : "gone";
+      p.lastSeen = Date.now();
+      if (!state.relay && p.name) {
+        toast(`${p.name} đã rời phiên. Dữ liệu trên máy này vẫn còn đến khi kết thúc phiên.`);
+      }
+    }
     renderParticipants(); refreshStatus();
   },
-  onHello(peerKey, d) {
-    if (!d) return;
-    state.peers.set(peerKey, { clientId: d.clientId, name: d.name, joinedAt: d.joinedAt });
+  onHello(peerKey, d, source) {
+    if (!d || !d.clientId) return;
+    const via = source === "relay" ? "relay" : (DEMO ? "demo" : "p2p");
+    if (via === "p2p") state.p2pPeerIds.set(peerKey, d.clientId);
+    const old = state.peers.get(d.clientId);
+    const isNew = !old || Date.now() - (old.lastSeen || 0) > 60000;
+    state.peers.set(d.clientId, {
+      clientId: d.clientId, name: d.name, joinedAt: d.joinedAt,
+      lastSeen: Date.now(),
+      via: old?.via === "p2p" && via === "relay" ? "p2p" : via
+    });
     adoptRoomMeta(d);
     renderTitle(); renderParticipants(); refreshStatus(); saveSession();
+    if (via === "relay" && isNew) {
+      // Máy kia mới thấy mình qua relay: giới thiệu lại + đồng bộ dữ liệu.
+      state.relay?.send("hello", helloPayload());
+      sendSyncRelay();
+    }
+  },
+  onRelayOpen() {
+    state.relay?.send("hello", helloPayload());
   },
   onMsg(m) {
     if (mergeMessages([m])) { renderMessages(); saveSession(); }
@@ -336,13 +622,15 @@ const handlers = {
     finishSession(`${by} đã kết thúc phiên. Dữ liệu phiên đã bị hủy trên cả hai máy.`);
   },
   onError(e) {
-    if (state.ended || (state.transport && state.transport.peerCount() > 0)) return;
+    if (state.ended || onlinePeers().length) { refreshStatus(); return; }
     if (e?.code === "peer-connect-failed") {
-      setStatus("CHƯA NỐI ĐƯỢC",
-        "Hai máy thấy nhau nhưng mạng chặn nối thẳng (NAT/tường lửa). Thử đổi mạng Wi-Fi/4G ở một trong hai máy.", "red");
+      // Nối thẳng bị chặn: đường relay mã hóa vẫn đang chạy song song.
+      setStatus("ĐANG NỐI QUA RELAY",
+        "Mạng chặn nối thẳng (NAT/tường lửa) — đang chuyển qua relay mã hóa, chờ vài giây.", "amber");
+      state.relay?.send("hello", helloPayload());
     } else if (e?.code === "relay-failed") {
-      setStatus("CHƯA NỐI ĐƯỢC",
-        "Chưa tới được relay bắt tay — kiểm tra mạng rồi chờ, app tự thử lại.", "red");
+      setStatus("ĐANG CHỜ MÁY KIA",
+        "Chưa tới được relay bắt tay — kiểm tra mạng rồi chờ, app tự thử lại.", "amber");
     }
     refreshCounts();
   }
@@ -353,18 +641,28 @@ function enterRoom(name) {
   state.me.name = name;
   if (!state.me.joinedAt) state.me.joinedAt = Date.now();
   localStorage.setItem("chatnhanh:name", name);
-  state.transport = DEMO ? new DemoTransport(roomId) : new P2PTransport(roomId, roomPassword);
-  $("modeBadge").textContent = DEMO ? "DEMO" : "P2P";
+  const relayOnly = params.get("transport") === "relay";
+  state.transport = DEMO ? new DemoTransport(roomId)
+    : relayOnly ? null : new P2PTransport(roomId, roomPassword);
+  state.relay = DEMO ? null : new RelayTransport(roomId, roomPassword);
+  $("modeBadge").textContent = DEMO ? "DEMO" : "P2P+RELAY";
   show("room");
   renderAll();
   saveSession();
   try {
-    state.transport.start(handlers);
-    // Demo: tự giới thiệu để tab kia biết; P2P giới thiệu khi có peer nối vào.
+    state.transport?.start(handlers);
     if (DEMO) state.transport.send("hello", helloPayload());
   } catch (err) {
     console.warn(err);
-    setStatus("CHƯA NỐI ĐƯỢC", "Không khởi tạo được kết nối ngang hàng trên trình duyệt này.", "red");
+  }
+  // Đường relay chạy song song ngay từ đầu: mạng chặn nối thẳng thì
+  // vẫn chat được, không phải chờ báo lỗi rồi mới chuyển.
+  state.relay?.start(handlers).catch((err) => console.warn("relay", err));
+  if (state.relay) {
+    state.timers.push(setInterval(() => {
+      state.relay?.send("hello", helloPayload());
+      renderParticipants(); refreshStatus();
+    }, 20000));
   }
   refreshStatus();
   $("composerInput").focus();
@@ -373,7 +671,9 @@ function enterRoom(name) {
 async function finishSession(text) {
   if (state.ended) return;
   state.ended = true;
+  state.timers.forEach(clearInterval); state.timers = [];
   try { await state.transport?.close(); } catch {}
+  try { await state.relay?.close(); } catch {}
   sessionStorage.removeItem(sessionKey());
   state.messages = []; state.peers.clear();
   state.decision = { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 };
@@ -527,8 +827,11 @@ $("createRoomBtn").addEventListener("click", () => {
   state.title = title; state.createdBy = name; state.createdAt = Date.now();
   state.messages = []; state.peers.clear();
   state.decision = { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 };
+  const extra = ["transport", "relayws"]
+    .filter((k) => params.get(k))
+    .map((k) => `&${k}=${encodeURIComponent(params.get(k))}`).join("");
   history.replaceState(null, "",
-    `?room=${roomId}${DEMO ? "&demo=1" : ""}${roomPassword ? "#" + roomPassword : ""}`);
+    `?room=${roomId}${DEMO ? "&demo=1" : ""}${extra}${roomPassword ? "#" + roomPassword : ""}`);
   enterRoom(name);
   toast(DEMO
     ? "Đã tạo phòng demo — mở link này ở tab thứ hai để chat thử."
@@ -565,8 +868,8 @@ $("endConfirmBtn").addEventListener("click", async () => {
   // Báo máy kia hủy dữ liệu trước, chờ ngắn cho tin kịp đi rồi mới đóng.
   try {
     await Promise.race([
-      Promise.resolve(state.transport?.send("end", { by: state.me.name })),
-      new Promise((r) => setTimeout(r, 700))
+      Promise.resolve(sendAll("end", { by: state.me.name })),
+      new Promise((r) => setTimeout(r, 900))
     ]);
   } catch {}
   finishSession("Bạn đã kết thúc phiên. Dữ liệu phiên đã bị hủy trên cả hai máy.");
@@ -610,8 +913,8 @@ $("composer").addEventListener("submit", (e) => {
   };
   state.messages.push(msg);
   renderMessages(); saveSession();
-  state.transport?.send("msg", msg);
-  if (!state.transport || state.transport.peerCount() === 0) {
+  sendAll("msg", msg);
+  if (!onlinePeers().length) {
     toast("Đã ghi tin trên máy này — máy kia vào phòng sẽ tự đồng bộ.");
   }
   composerInput.focus();
@@ -649,8 +952,8 @@ $("saveDecisionBtn").addEventListener("click", () => {
   state.decision.updatedAt = Date.now();
   state.decisionDirty = false;
   renderDecision(); saveSession();
-  state.transport?.send("decision", state.decision);
-  toast(state.transport && state.transport.peerCount() > 0
+  sendAll("decision", state.decision);
+  toast(onlinePeers().length
     ? "Đã lưu bảng quyết định cho cả hai máy."
     : "Đã lưu trên máy này — máy kia vào phòng sẽ tự đồng bộ.");
 });
@@ -719,3 +1022,5 @@ if (!roomId) {
   }
 }
 refreshCounts();
+
+if (params.get("test") === "1") window.__secp = SECP;
