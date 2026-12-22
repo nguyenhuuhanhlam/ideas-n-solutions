@@ -233,6 +233,49 @@ function renderExams() {
   }).join("");
 }
 
+
+/* Lịch ôn ngược từ lịch thi 28–31/12: ôn tối theo phân môn vừa học trên lớp.
+   Ngày đã qua mờ đi, ngày ôn hôm nay có thẻ "Hôm nay" như mục lịch thi. */
+const REVIEWS = [
+  { date: "2026-12-22", label: "Tối thứ ba 22/12", items: [["Hóa", "Vừa học tiết 3"], ["Tin", "Thi 30/12"]] },
+  { date: "2026-12-23", label: "Tối thứ tư 23/12", items: [["Sinh", "Học 2 tiết"], ["Văn", "Ngữ văn"]] },
+  { date: "2026-12-24", label: "Tối thứ năm 24/12", items: [["Lý", "Vừa học tiết 1"], ["Anh", "Học 2 tiết"]] },
+  { date: "2026-12-25", label: "Tối thứ sáu 25/12", items: [["Địa", "Vừa học"], ["Sử", "Thi cùng ngày KHTN 28/12"]] },
+  { date: "2026-12-26", label: "Thứ bảy 26/12", items: [["Toán", "Thi cuối 31/12"], ["Văn", "Lượt hai"], ["Anh", "Lượt hai"]] },
+  { date: "2026-12-27", label: "Chủ nhật 27/12", items: [["KHTN", "Tổng 3 phân môn Lý · Sinh · Hóa"], ["Sử", "Lượt cuối, nhẹ, kết thúc sớm"]] },
+  { date: "2026-12-28", label: "Thứ hai 28/12", items: [["KHTN", "Sáng: xem lại trước phát đề 13h30"], ["Văn", "Tối: ôn cho 29/12"], ["Anh", "Tối: ôn cho 29/12"]] },
+  { date: "2026-12-29", label: "Tối thứ ba 29/12", items: [["Tin", "Ôn cho 30/12"], ["Địa", "Phân môn Địa lí"]] },
+  { date: "2026-12-30", label: "Tối thứ tư 30/12", items: [["Toán", "Ôn cho 31/12"]] }
+];
+
+function renderReviews() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  $("reviewDays").innerHTML = REVIEWS.map((day) => {
+    const state = day.date < today ? "is-past" : day.date === today ? "is-today" : "";
+    const tag = day.date < today
+      ? '<span class="exam-tag past">Đã qua</span>'
+      : day.date === today ? '<span class="exam-tag today">Hôm nay</span>' : "";
+    const rows = day.items.map(([subject, note]) => {
+      const s = SUBJECTS[subject] || {};
+      const name = s.note ? `${subject} <span class="review-note">${s.note}</span>` : subject;
+      return `
+      <div class="exam-row">
+        <div class="exam-chip" style="${chipVars(subject)}">${subject}</div>
+        <div class="exam-what">
+          <div class="exam-name">${name}</div>
+          <div class="exam-note">${note}</div>
+        </div>
+      </div>`;
+    }).join("");
+    return `<article class="exam-day ${state}">
+      <div class="exam-head"><h4>${day.label}</h4>${tag}</div>
+      ${rows}
+    </article>`;
+  }).join("");
+}
+
 const pane = $("dayPane");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -418,5 +461,6 @@ weekBtn.addEventListener("click", () => {
 
 renderTabs();
 renderDay();
+renderReviews();
 renderExams();
 renderWeek();
