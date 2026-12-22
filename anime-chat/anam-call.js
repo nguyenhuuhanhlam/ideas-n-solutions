@@ -88,18 +88,27 @@ async function startCall() {
     const { createClient } = await import(SDK_URL);
     client = createClient(sessionToken, { disableInputAudio: true });
     videoEl.hidden = false;
+    videoEl.muted = false;
+    videoEl.volume = 1;
     characterWrap.classList.add("is-calling");
     await client.streamToVideoElement("anamVideo");
+    // Một số trình duyệt chặn tự phát có tiếng: thử phát lại ngay trong
+    // chuỗi thao tác bấm nút, và báo rõ nếu video vẫn đứng yên ở poster.
+    try { await videoEl.play(); } catch (e) { /* SDK có thể đã phát */ }
     startedAt = Date.now();
     callBtnLabel.textContent = "Tắt Miu nói";
     callBtn.classList.add("is-live");
-    setStatus("Miu đang sẵn sàng · 00:00 · gõ tin nhắn, Miu sẽ đọc câu trả lời");
+    setStatus(videoEl.paused
+      ? "Phiên đã mở nhưng trình duyệt chưa cho phát video/tiếng — bấm vào khung hình Miu một lần."
+      : "Miu đang sẵn sàng · 00:00 · gõ tin nhắn, Miu sẽ đọc câu trả lời");
     timerId = setInterval(() => {
       if (Date.now() - startedAt >= MAX_CALL_MS) {
         stopCall("Đã tự ngắt sau 10 phút để giữ hạn mức Free.");
         return;
       }
-      setStatus(`Miu đang sẵn sàng · ${fmtElapsed()} · gõ tin nhắn, Miu sẽ đọc câu trả lời`);
+      setStatus(videoEl.paused
+        ? "Phiên đã mở nhưng trình duyệt chưa cho phát video/tiếng — bấm vào khung hình Miu một lần."
+        : `Miu đang sẵn sàng · ${fmtElapsed()} · gõ tin nhắn, Miu sẽ đọc câu trả lời`);
     }, 1000);
   } catch (e) {
     await cleanup();
@@ -145,6 +154,7 @@ window.miuSpeak = async (text) => {
   }
 };
 
+videoEl.addEventListener("click", () => { if (client && videoEl.paused) videoEl.play().catch(() => {}); });
 callBtn.addEventListener("click", () => {
   if (calling) return;
   if (client) stopCall();
