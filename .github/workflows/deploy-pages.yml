@@ -74,7 +74,7 @@ jobs:
         working-directory: gis-tt16-node-model
       # Ghép các app + trang chủ ở root thành một site duy nhất
       - run: |
-          mkdir -p _site/timeline-projects _site/team-assistant-sim _site/platformer-game _site/english-learning _site/surveyjs-demo _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/moi-truong-xanh-ares _site/chat-quyet-dinh _site/chat-nhanh
+          mkdir -p _site/timeline-projects _site/team-assistant-sim _site/platformer-game _site/english-learning _site/surveyjs-demo _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/moi-truong-xanh-ares _site/chat-quyet-dinh _site/terminal-whisper
           cp -r timeline-projects/dist/* _site/timeline-projects/
           cp -r team-assistant-sim/dist/* _site/team-assistant-sim/
           cp -r platformer-game/dist/* _site/platformer-game/
@@ -98,7 +98,7 @@ jobs:
           cp -r word-receipts/* _site/word-receipts/
           cp -r moi-truong-xanh-ares/* _site/moi-truong-xanh-ares/
           cp -r chat-quyet-dinh/* _site/chat-quyet-dinh/
-          cp -r chat-nhanh/* _site/chat-nhanh/
+          cp -r terminal-whisper/* _site/terminal-whisper/
           cp index.html _site/index.html
       - uses: actions/configure-pages@v5
         with:

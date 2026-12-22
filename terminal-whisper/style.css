@@ -61,7 +61,9 @@ main{display:flex;flex-direction:column;min-height:0}
 .led.on{background:var(--fg);box-shadow:0 0 9px var(--fg)}
 .led.on.amber{background:var(--amber);box-shadow:0 0 9px var(--amber)}
 .led.on.red{background:var(--red);box-shadow:0 0 9px var(--red)}
-.readout{border:1px dashed var(--line);padding:4px 14px;text-align:center;background:var(--panel)}
+.status-row{align-items:stretch}
+.readout{border:1px dashed var(--line);padding:4px 14px;text-align:center;background:var(--panel);
+  display:flex;flex-direction:column;justify-content:center}
 .readout .v{display:block;font-size:19px;font-weight:700;line-height:1.15}
 .readout .k{display:block;font-size:10px;letter-spacing:.24em;color:var(--fg-dim)}
 
