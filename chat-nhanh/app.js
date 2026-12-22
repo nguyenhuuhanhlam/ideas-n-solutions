@@ -1075,7 +1075,6 @@ if (!roomId) {
   setStatus("SẴN SÀNG", DEMO
     ? "Chế độ demo: tạo phòng rồi mở link ở tab thứ hai"
     : "Tạo phòng, gửi link cho máy kia", "");
-  if (DEMO) $("demoLink").parentElement.hidden = true;
 } else {
   const saved = loadSession();
   restoreSession(saved);

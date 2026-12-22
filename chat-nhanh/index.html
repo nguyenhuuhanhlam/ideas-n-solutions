@@ -7,7 +7,7 @@
 <meta name="description" content="Chat nhanh ngang hàng: hai máy nối thẳng với nhau, dữ liệu phiên nằm ở cả hai máy và hủy khi kết thúc phiên. Kèm tóm tắt, bảng quyết định và xuất JSON.">
 <title>TERMINAL/CHAT-NHANH</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a06'/%3E%3Cpath d='M7 9l8 7-8 7' fill='none' stroke='%2333ff66' stroke-width='3'/%3E%3Crect x='18' y='21' width='8' height='3' fill='%2333ff66'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261222d">
+<link rel="stylesheet" href="style.css?v=20261222e">
 </head>
 <body>
 <div class="crt">
@@ -36,7 +36,6 @@
   <main id="landing" hidden>
     <section class="panel">
       <div class="titlebar">&gt; TẠO PHIÊN CHAT<span class="block-cursor" aria-hidden="true"></span></div>
-      <p class="muted note">Hai máy nối thẳng với nhau, không qua máy chủ lưu trữ. Mạng chặn nối thẳng thì tự chuyển qua relay mã hóa đầu-cuối. Dữ liệu phiên nằm ở cả hai máy và bị hủy khi kết thúc phiên — muốn giữ lại thì xuất JSON trước.</p>
       <label class="field"><span class="label">Tên phòng / chủ đề</span>
         <input class="input" id="newRoomTitle" type="text" maxlength="120" placeholder="Ví dụ: Thống nhất phương án thi công">
       </label>
@@ -44,7 +43,6 @@
         <input class="input" id="newRoomName" type="text" maxlength="40" placeholder="Tên hiển thị trong phòng">
       </label>
       <button class="btn primary big" id="createRoomBtn" type="button">[ TẠO PHÒNG VÀ LẤY LINK ▸ ]</button>
-      <p class="muted note small">Thử giao diện trên một máy: <a href="?demo=1" id="demoLink">mở chế độ demo</a> (chat giữa các tab cùng trình duyệt, không nối máy khác).</p>
     </section>
   </main>
 
@@ -148,6 +146,6 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=20261222f"></script>
+<script type="module" src="app.js?v=20261222g"></script>
 </body>
 </html>
