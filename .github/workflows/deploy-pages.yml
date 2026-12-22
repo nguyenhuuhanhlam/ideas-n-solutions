@@ -96,7 +96,8 @@ jobs:
           cp -r midi-mod-player/* _site/midi-mod-player/
           cp -r tracker-ui/* _site/tracker-ui/
           cp -r word-receipts/* _site/word-receipts/
-          cp -r moi-truong-xanh-ares/* _site/moi-truong-xanh-ares _site/chat-quyet-dinh/
+          cp -r moi-truong-xanh-ares/* _site/moi-truong-xanh-ares/
+          cp -r chat-quyet-dinh/* _site/chat-quyet-dinh/
           cp index.html _site/index.html
       - uses: actions/configure-pages@v5
         with:
