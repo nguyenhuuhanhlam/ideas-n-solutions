@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262a33">
+<meta name="description" content="Chat nhanh ngang hàng: hai máy nối thẳng với nhau, dữ liệu phiên nằm ở cả hai máy và hủy khi kết thúc phiên. Kèm tóm tắt, bảng quyết định và xuất JSON.">
+<title>Chat nhanh — P2P</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23262a33'/%3E%3Crect x='3' y='3' width='26' height='26' fill='none' stroke='%236a7288' stroke-width='2'/%3E%3Cpath d='M8 12h16M8 17h11M8 22h14' stroke='%2357ff7a' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../tracker-ui/tracker-ui.css">
+<link rel="stylesheet" href="style.css?v=20261222a">
+</head>
+<body class="ft-body">
+<div class="app">
+
+  <header class="ft-panel head">
+    <div class="head-row">
+      <h1 class="ft-title">CHAT <span class="ft-accent">NHANH</span> <span class="ft-ver">P2P v1.0</span></h1>
+      <div class="head-actions">
+        <button class="ft-btn ft-sm" id="themeBtn" type="button" title="Đổi theme Tracker UI">Theme</button>
+        <button class="ft-btn ft-sm" id="shareBtn" type="button" hidden>Chia sẻ link</button>
+        <button class="ft-btn ft-sm ft-danger" id="endBtn" type="button" hidden>Kết thúc phiên</button>
+      </div>
+    </div>
+    <div class="head-row status-row">
+      <div class="ft-lcd status-lcd">
+        <div class="ft-lcd-main"><span class="ft-led" id="led"></span> <span id="statusMain">SẴN SÀNG</span></div>
+        <div class="ft-lcd-sub" id="statusSub">Tạo phòng, gửi link cho máy kia</div>
+      </div>
+      <div class="ft-readout"><span class="ft-k">Peer</span><span class="ft-v" id="peerCount">0</span></div>
+      <div class="ft-readout"><span class="ft-k">Msg</span><span class="ft-v" id="msgCount">0</span></div>
+    </div>
+  </header>
+
+  <!-- Tạo phòng -->
+  <main id="landing" hidden>
+    <section class="ft-panel">
+      <div class="ft-titlebar">Tạo phiên chat</div>
+      <p class="ft-muted note">Hai máy nối thẳng với nhau, không qua máy chủ lưu trữ. Dữ liệu phiên nằm ở cả hai máy và bị hủy khi kết thúc phiên — muốn giữ lại thì xuất JSON trước.</p>
+      <label class="field"><span class="ft-label">Tên phòng / chủ đề</span>
+        <input class="ft-input" id="newRoomTitle" type="text" maxlength="120" placeholder="Ví dụ: Thống nhất phương án thi công">
+      </label>
+      <label class="field"><span class="ft-label">Tên của bạn</span>
+        <input class="ft-input" id="newRoomName" type="text" maxlength="40" placeholder="Tên hiển thị trong phòng">
+      </label>
+      <button class="ft-btn ft-primary big" id="createRoomBtn" type="button">▶ Tạo phòng và lấy link</button>
+      <p class="ft-muted note small">Thử giao diện trên một máy: <a href="?demo=1" id="demoLink">mở chế độ demo</a> (chat giữa các tab cùng trình duyệt, không nối máy khác).</p>
+    </section>
+  </main>
+
+  <!-- Vào phòng bằng link -->
+  <main id="join" hidden>
+    <section class="ft-panel">
+      <div class="ft-titlebar" id="joinTitle">Vào phòng</div>
+      <p class="ft-muted note">Bạn được mời vào phiên chat này. Nhập tên hiển thị để nối thẳng tới máy kia.</p>
+      <label class="field"><span class="ft-label">Tên của bạn</span>
+        <input class="ft-input" id="joinName" type="text" maxlength="40" placeholder="Tên hiển thị trong phòng">
+      </label>
+      <button class="ft-btn ft-primary big" id="joinBtn" type="button">▶ Vào phòng</button>
+    </section>
+  </main>
+
+  <!-- Phiên đã kết thúc -->
+  <main id="ended" hidden>
+    <section class="ft-panel">
+      <div class="ft-titlebar">Phiên đã kết thúc</div>
+      <p class="ft-muted note" id="endedText">Dữ liệu phiên đã bị hủy trên cả hai máy.</p>
+      <button class="ft-btn ft-primary big" id="newSessionBtn" type="button">▶ Tạo phiên mới</button>
+    </section>
+  </main>
+
+  <!-- Phòng chat -->
+  <main id="room" hidden>
+    <div class="ft-titlebar room-bar"><span id="roomTitle">Phòng trao đổi</span><span class="ft-badge" id="modeBadge">P2P</span></div>
+    <nav class="ft-tabs" id="tabs" aria-label="Chuyển khung">
+      <button type="button" class="ft-tab ft-cur" data-pane="chat">Chat</button>
+      <button type="button" class="ft-tab" data-pane="decision">Tóm tắt &amp; Quyết định</button>
+      <button type="button" class="ft-tab" data-pane="json">JSON</button>
+    </nav>
+
+    <section class="ft-panel pane" id="pane-chat">
+      <ul class="ft-list participants" id="participants" aria-label="Người trong phòng"></ul>
+      <div class="ft-screen messages ft-scroll" id="messages" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <textarea class="ft-input" id="composerInput" rows="1" maxlength="4000" placeholder="Nhập tin nhắn… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
+        <button class="ft-btn ft-primary" id="sendBtn" type="submit">Gửi</button>
+      </form>
+    </section>
+
+    <section class="ft-panel pane" id="pane-decision" hidden>
+      <h2 class="ft-h">Tóm tắt cuộc trao đổi</h2>
+      <div class="row-actions">
+        <button class="ft-btn" id="quickSummaryBtn" type="button">Tóm tắt nhanh</button>
+        <button class="ft-btn ft-primary" id="aiSummaryBtn" type="button">Tóm tắt bằng AI</button>
+      </div>
+      <label class="field"><span class="ft-label">Khóa Gemini API (chỉ lưu trên máy này)</span>
+        <input class="ft-input" id="geminiKey" type="password" placeholder="Dán khóa Gemini API" autocomplete="off">
+      </label>
+      <textarea class="ft-input wide" id="summaryText" rows="5" placeholder="Bản tóm tắt ý chính sẽ hiện ở đây, sửa trực tiếp được."></textarea>
+
+      <hr class="ft-sep">
+      <h2 class="ft-h">Bảng quyết định thống nhất</h2>
+      <div class="table-wrap">
+        <table class="ft-table decision-table">
+          <thead><tr><th>Nội dung quyết định</th><th>Bên liên quan</th><th>Trạng thái</th><th>Ghi chú</th><th></th></tr></thead>
+          <tbody id="decisionBody"></tbody>
+        </table>
+      </div>
+      <button class="ft-btn ft-sm" id="addRowBtn" type="button">+ Thêm dòng</button>
+      <label class="field"><span class="ft-label">Vấn đề còn mở (mỗi dòng một ý)</span>
+        <textarea class="ft-input wide" id="openIssues" rows="3" placeholder="Những điểm chưa thống nhất, cần trao đổi tiếp…"></textarea>
+      </label>
+      <p class="ft-muted note small" id="decisionMeta"></p>
+      <div class="row-actions">
+        <button class="ft-btn ft-primary" id="saveDecisionBtn" type="button">Lưu cho cả hai máy</button>
+        <button class="ft-btn" id="exportMdBtn" type="button">Xuất Markdown</button>
+      </div>
+    </section>
+
+    <section class="ft-panel pane" id="pane-json" hidden>
+      <h2 class="ft-h">Bản ghi JSON toàn bộ phiên</h2>
+      <p class="ft-muted note small">Gồm thông tin phòng, người tham gia, mọi tin nhắn kèm thời gian và bảng quyết định hiện tại. Đây là bản sao trên máy này — máy kia có bản tương tự.</p>
+      <div class="row-actions">
+        <button class="ft-btn ft-primary" id="downloadJsonBtn" type="button">Tải file JSON</button>
+        <button class="ft-btn" id="copyJsonBtn" type="button">Sao chép JSON</button>
+        <button class="ft-btn" id="refreshJsonBtn" type="button">Làm mới</button>
+      </div>
+      <pre class="ft-code json-view ft-scroll" id="jsonView"></pre>
+    </section>
+  </main>
+</div>
+
+<!-- Xác nhận kết thúc phiên -->
+<div class="ft-dialog-backdrop" id="endDialog" role="dialog" aria-modal="true" aria-labelledby="endDialogTitle">
+  <div class="ft-dialog">
+    <div class="ft-titlebar" id="endDialogTitle">Kết thúc phiên?</div>
+    <div class="ft-dialog-body">
+      <p class="ft-muted note">Toàn bộ dữ liệu phiên (tin nhắn, bảng quyết định) sẽ bị hủy trên <b>cả hai máy</b> và không khôi phục được. Muốn giữ lại, hãy xuất JSON hoặc Markdown trước.</p>
+    </div>
+    <div class="ft-dialog-foot">
+      <button class="ft-btn" id="endCancelBtn" type="button">Chưa kết thúc</button>
+      <button class="ft-btn ft-danger" id="endConfirmBtn" type="button">Kết thúc &amp; hủy dữ liệu</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="../tracker-ui/tracker-ui.js"></script>
+<script type="module" src="app.js?v=20261222a"></script>
+</body>
+</html>
