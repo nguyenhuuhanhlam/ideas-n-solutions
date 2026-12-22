@@ -17,6 +17,8 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
+body{overflow:hidden;padding:14px}
+[hidden]{display:none!important}
 body{margin:0;background:#101312;color:var(--fg);font-family:var(--font);
   font-size:14.5px;line-height:1.5;text-shadow:var(--glow)}
 ::selection{background:var(--fg);color:#04140a;text-shadow:none}
@@ -24,8 +26,8 @@ a{color:var(--fg-hi)}
 button{font:inherit}
 
 /* Vỏ máy CRT */
-.crt{max-width:980px;margin:14px auto;height:calc(100dvh - 28px);border-radius:26px;
-  padding:18px 24px;overflow:auto;position:relative;
+.crt{max-width:980px;margin:0 auto;height:100%;border-radius:26px;
+  padding:18px 24px;overflow:hidden;position:relative;display:flex;
   background:radial-gradient(ellipse 120% 105% at 50% 42%,#0a1a0d 0,var(--bg) 72%);
   box-shadow:inset 0 0 90px rgba(0,0,0,.85),inset 0 0 26px rgba(51,255,102,.14),
     0 0 0 10px #1b1e1c,0 0 44px rgba(0,0,0,.8)}
@@ -39,7 +41,13 @@ body.crt-off .crt::before,body.crt-off .crt::after{display:none}
 body.crt-off{text-shadow:none}
 @media (prefers-reduced-motion:reduce){.crt::after{animation:none}}
 
-.app{display:flex;flex-direction:column;gap:10px;min-height:100%}
+.app{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0;min-height:0}
+main{display:flex;flex-direction:column;min-height:0}
+#room{flex:1}
+#landing,#join,#ended{flex:1;justify-content:center}
+.pane{min-height:0}
+#pane-chat{display:flex;flex-direction:column;flex:1}
+#pane-decision,#pane-json{overflow:auto;flex:1}
 .head{display:flex;flex-direction:column;gap:10px}
 .head-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .title{font-size:24px;margin:0;letter-spacing:.12em;font-weight:700;
@@ -108,7 +116,7 @@ textarea.input{resize:vertical}
 .participants li.cur .p-name{font-weight:700}
 .participants .p-meta{margin-left:auto;color:var(--fg-faint);font-size:12px}
 
-.messages{height:calc(100dvh - 430px);min-height:230px;overflow:auto;padding:12px 6px;
+.messages{flex:1;min-height:110px;overflow:auto;padding:12px 6px;
   display:flex;flex-direction:column;border-top:1px dashed var(--line-dim);
   border-bottom:1px dashed var(--line-dim);scrollbar-color:var(--fg-faint) transparent}
 .msg{max-width:78%;padding:3px 6px;margin-bottom:9px}
@@ -183,13 +191,14 @@ textarea.input{resize:vertical}
   text-align:center;font-size:13px}
 
 @media (max-width:640px){
-  .crt{margin:0;height:100dvh;border-radius:0;padding:12px 12px;
+  body{padding:0}
+  .crt{margin:0;height:100%;border-radius:0;padding:12px 12px;
     box-shadow:inset 0 0 60px rgba(0,0,0,.85)}
   .title{font-size:18px}
   .readout{padding:3px 9px}
   .readout .v{font-size:15px}
   .tab{padding:7px 9px;font-size:12px}
-  .messages{height:calc(100dvh - 470px);min-height:200px}
+  .messages{min-height:90px}
   .msg{max-width:88%}
   .msg .bubble{font-size:14.5px}
 }
