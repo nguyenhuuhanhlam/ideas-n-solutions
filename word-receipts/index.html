@@ -106,12 +106,37 @@
   }
   #loading.done { opacity: 0; pointer-events: none; }
 
+  .search {
+    position: fixed; left: 22px; bottom: 122px; z-index: 6; display: flex; gap: 6px;
+  }
+  .search input {
+    width: 190px; padding: 9px 14px; border-radius: 999px;
+    border: 1px solid rgba(160,200,210,.28); background: rgba(10,28,36,.78);
+    color: #e8f1f2; font: 500 13px Inter, sans-serif; outline: none; backdrop-filter: blur(8px);
+  }
+  .search input::placeholder { color: #6f939d; }
+  .search input:focus { border-color: #2ee66b; }
+  .search button {
+    border: 1px solid rgba(160,200,210,.28); background: rgba(10,28,36,.78); color: #e8f1f2;
+    font: 600 13px Inter, sans-serif; padding: 9px 14px; border-radius: 999px; cursor: pointer;
+  }
+  .search button:hover { background: #2ee66b; color: #06230f; border-color: #2ee66b; }
+  .toast {
+    position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 7;
+    background: rgba(10,28,36,.9); border: 1px solid rgba(160,200,210,.3); color: #e8f1f2;
+    font: 500 13px Inter, sans-serif; padding: 9px 16px; border-radius: 999px;
+    opacity: 0; pointer-events: none; transition: opacity .3s ease;
+  }
+  .toast.show { opacity: 1; }
+
   @media (max-width: 640px) {
     .hint, .counter { display: none; }
     header { padding: 14px 16px; }
     .logo small { display: none; }
     .focus-bar { bottom: 78px; }
     .focus-bar button { padding: 10px 14px; }
+    .search { left: 12px; bottom: 76px; }
+    .search input { width: 140px; }
     .filters { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
   }
 </style>
@@ -130,8 +155,13 @@
   <button class="pause-btn" id="pauseBtn" title="Dừng / bay tiếp">❚❚</button>
 </header>
 
-<div class="hint">KÉO — NHÌN QUANH<br>CUỘN — BAY NHANH / CHẬM<br>BẤM THẺ — XEM CHI TIẾT</div>
-<div class="counter"><b id="countNum">36</b> TỪ · 6 CHỦ ĐỀ<br><span id="filterLabel">TẤT CẢ</span></div>
+<form class="search" id="searchForm">
+  <input id="searchInput" type="search" placeholder="Tìm từ… (vd: bank)" autocomplete="off">
+  <button type="submit">Tìm</button>
+</form>
+<div class="toast" id="toast"></div>
+<div class="hint">KÉO — NHÌN QUANH<br>CUỘN — BAY NHANH / CHẬM<br>BẤM THẺ — XEM CHI TIẾT<br><span style="opacity:.65">NGHĨA: TỪ ĐIỂN ANH–VIỆT (CC BY-SA 4.0)</span></div>
+<div class="counter"><b id="countNum">…</b> TỪ<br><span id="filterLabel">ĐANG TẢI DỮ LIỆU</span></div>
 
 <div class="focus-bar" id="focusBar">
   <button id="prevBtn" title="Thẻ trước">←</button>
@@ -156,54 +186,45 @@ addEventListener('error', e => {
 <script type="module">
 import * as THREE from 'three';
 
-/* ---------------- Dữ liệu mẫu: 36 từ, 6 chủ đề ---------------- */
-const WORDS = [
-  // City
-  { w:'avenue', ph:'/ˈæv.ə.njuː/', pos:'noun', cat:'City', mean:'đại lộ', ex:'The hotel is on a wide avenue.', exVi:'Khách sạn nằm trên một đại lộ rộng.', col:'a busy avenue' },
-  { w:'bridge', ph:'/brɪdʒ/', pos:'noun', cat:'City', mean:'cây cầu', ex:'We crossed the bridge at sunset.', exVi:'Chúng tôi qua cầu lúc hoàng hôn.', col:'cross a bridge' },
-  { w:'corner', ph:'/ˈkɔː.nər/', pos:'noun', cat:'City', mean:'góc phố', ex:'There is a café on the corner.', exVi:'Có một quán cà phê ở góc phố.', col:'on the corner' },
-  { w:'downtown', ph:'/ˌdaʊnˈtaʊn/', pos:'adverb', cat:'City', mean:'khu trung tâm', ex:'She works downtown.', exVi:'Cô ấy làm việc ở trung tâm.', col:'go downtown' },
-  { w:'traffic', ph:'/ˈtræf.ɪk/', pos:'noun', cat:'City', mean:'giao thông', ex:'Traffic is heavy at rush hour.', exVi:'Giao thông đông vào giờ cao điểm.', col:'heavy traffic' },
-  { w:'neighborhood', ph:'/ˈneɪ.bə.hʊd/', pos:'noun', cat:'City', mean:'khu dân cư', ex:'It is a quiet neighborhood.', exVi:'Đó là một khu dân cư yên tĩnh.', col:'a quiet neighborhood' },
-  // Travel
-  { w:'journey', ph:'/ˈdʒɜː.ni/', pos:'noun', cat:'Travel', mean:'hành trình', ex:'The journey took three hours.', exVi:'Hành trình mất ba giờ.', col:'a long journey' },
-  { w:'luggage', ph:'/ˈlʌɡ.ɪdʒ/', pos:'noun', cat:'Travel', mean:'hành lý', ex:'My luggage is very heavy.', exVi:'Hành lý của tôi rất nặng.', col:'carry luggage' },
-  { w:'passport', ph:'/ˈpɑːs.pɔːt/', pos:'noun', cat:'Travel', mean:'hộ chiếu', ex:'Show your passport, please.', exVi:'Vui lòng xuất trình hộ chiếu.', col:'a valid passport' },
-  { w:'ticket', ph:'/ˈtɪk.ɪt/', pos:'noun', cat:'Travel', mean:'vé', ex:'I bought a ticket online.', exVi:'Tôi đã mua vé trực tuyến.', col:'book a ticket' },
-  { w:'arrive', ph:'/əˈraɪv/', pos:'verb', cat:'Travel', mean:'đến nơi', ex:'We arrive at noon.', exVi:'Chúng tôi đến nơi lúc trưa.', col:'arrive on time' },
-  { w:'departure', ph:'/dɪˈpɑː.tʃər/', pos:'noun', cat:'Travel', mean:'sự khởi hành', ex:'Departure is at 7 a.m.', exVi:'Giờ khởi hành là 7 giờ sáng.', col:'departure time' },
-  // Food
-  { w:'delicious', ph:'/dɪˈlɪʃ.əs/', pos:'adjective', cat:'Food', mean:'ngon', ex:'This soup is delicious.', exVi:'Món súp này ngon.', col:'absolutely delicious' },
-  { w:'recipe', ph:'/ˈres.ɪ.pi/', pos:'noun', cat:'Food', mean:'công thức nấu ăn', ex:'Follow the recipe carefully.', exVi:'Hãy làm theo công thức cẩn thận.', col:'follow a recipe' },
-  { w:'ingredient', ph:'/ɪnˈɡriː.di.ənt/', pos:'noun', cat:'Food', mean:'nguyên liệu', ex:'Fresh ingredients taste better.', exVi:'Nguyên liệu tươi ngon hơn.', col:'fresh ingredients' },
-  { w:'breakfast', ph:'/ˈbrek.fəst/', pos:'noun', cat:'Food', mean:'bữa sáng', ex:'Breakfast is at seven.', exVi:'Bữa sáng lúc bảy giờ.', col:'have breakfast' },
-  { w:'hungry', ph:'/ˈhʌŋ.ɡri/', pos:'adjective', cat:'Food', mean:'đói', ex:'I am hungry after school.', exVi:'Tôi đói sau giờ học.', col:'feel hungry' },
-  { w:'taste', ph:'/teɪst/', pos:'verb', cat:'Food', mean:'nếm, có vị', ex:'Taste the sauce first.', exVi:'Hãy nếm nước sốt trước.', col:'taste great' },
-  // School
-  { w:'homework', ph:'/ˈhəʊm.wɜːk/', pos:'noun', cat:'School', mean:'bài tập về nhà', ex:'Finish your homework first.', exVi:'Làm xong bài tập về nhà trước.', col:'do homework' },
-  { w:'subject', ph:'/ˈsʌb.dʒekt/', pos:'noun', cat:'School', mean:'môn học', ex:'Math is my favorite subject.', exVi:'Toán là môn tôi thích nhất.', col:'a school subject' },
-  { w:'library', ph:'/ˈlaɪ.brər.i/', pos:'noun', cat:'School', mean:'thư viện', ex:'The library is quiet.', exVi:'Thư viện yên tĩnh.', col:'go to the library' },
-  { w:'question', ph:'/ˈkwes.tʃən/', pos:'noun', cat:'School', mean:'câu hỏi', ex:'Ask a question if unsure.', exVi:'Hãy hỏi nếu chưa chắc.', col:'ask a question' },
-  { w:'practice', ph:'/ˈpræk.tɪs/', pos:'verb', cat:'School', mean:'luyện tập', ex:'Practice speaking every day.', exVi:'Luyện nói mỗi ngày.', col:'practice daily' },
-  { w:'remember', ph:'/rɪˈmem.bər/', pos:'verb', cat:'School', mean:'ghi nhớ', ex:'Remember to bring your book.', exVi:'Nhớ mang theo sách.', col:'remember to do' },
-  // Nature
-  { w:'mountain', ph:'/ˈmaʊn.tɪn/', pos:'noun', cat:'Nature', mean:'ngọn núi', ex:'The mountain is covered in snow.', exVi:'Ngọn núi phủ đầy tuyết.', col:'climb a mountain' },
-  { w:'river', ph:'/ˈrɪv.ər/', pos:'noun', cat:'Nature', mean:'dòng sông', ex:'The river flows to the sea.', exVi:'Dòng sông chảy ra biển.', col:'by the river' },
-  { w:'weather', ph:'/ˈweð.ər/', pos:'noun', cat:'Nature', mean:'thời tiết', ex:'The weather is sunny today.', exVi:'Thời tiết hôm nay nắng đẹp.', col:'sunny weather' },
-  { w:'forest', ph:'/ˈfɒr.ɪst/', pos:'noun', cat:'Nature', mean:'khu rừng', ex:'Animals live in the forest.', exVi:'Động vật sống trong rừng.', col:'a dense forest' },
-  { w:'sunshine', ph:'/ˈsʌn.ʃaɪn/', pos:'noun', cat:'Nature', mean:'ánh nắng', ex:'Sunshine makes me happy.', exVi:'Ánh nắng làm tôi vui.', col:'bright sunshine' },
-  { w:'ocean', ph:'/ˈəʊ.ʃən/', pos:'noun', cat:'Nature', mean:'đại dương', ex:'The ocean looks endless.', exVi:'Đại dương trông vô tận.', col:'across the ocean' },
-  // Work
-  { w:'meeting', ph:'/ˈmiː.tɪŋ/', pos:'noun', cat:'Work', mean:'cuộc họp', ex:'The meeting starts at nine.', exVi:'Cuộc họp bắt đầu lúc chín giờ.', col:'attend a meeting' },
-  { w:'deadline', ph:'/ˈded.laɪn/', pos:'noun', cat:'Work', mean:'hạn chót', ex:'The deadline is Friday.', exVi:'Hạn chót là thứ Sáu.', col:'meet a deadline' },
-  { w:'project', ph:'/ˈprɒdʒ.ekt/', pos:'noun', cat:'Work', mean:'dự án', ex:'We finished the project early.', exVi:'Chúng tôi xong dự án sớm.', col:'work on a project' },
-  { w:'manager', ph:'/ˈmæn.ɪ.dʒər/', pos:'noun', cat:'Work', mean:'người quản lý', ex:'Ask your manager first.', exVi:'Hãy hỏi quản lý của bạn trước.', col:'a project manager' },
-  { w:'office', ph:'/ˈɒf.ɪs/', pos:'noun', cat:'Work', mean:'văn phòng', ex:'Her office is on the fifth floor.', exVi:'Văn phòng của cô ấy ở tầng năm.', col:'in the office' },
-  { w:'career', ph:'/kəˈrɪər/', pos:'noun', cat:'Work', mean:'sự nghiệp', ex:'He chose a career in design.', exVi:'Anh ấy chọn sự nghiệp thiết kế.', col:'build a career' },
-];
-const CATS = ['All', ...new Set(WORDS.map(d => d.cat))];
+/* ---------------- Dữ liệu: nạp theo shard, pool thẻ tái sử dụng ----------------
+   manifest.json + w0.json..wN.json, mỗi shard 500 từ dạng mảng gọn
+   [word, ipa, pos, meaning, example, band, exVi?].
+   Chỉ nạp shard đầu để mở app ngay, các shard còn lại nạp nền khi rảnh.
+   Lên 10000 từ chỉ cần thêm shard, số thẻ 3D giữ nguyên. */
+const BANDS = ['TOP 500', '501–1000', '1001–2000', '2001–3000'];
 const PAPER = ['#e9eff0', '#dfe9ec', '#e4ecec', '#f2e3a1', '#e9eff0', '#f5e9b8'];
 const GREEN = '#2ee66b';
+const FALLBACK = [
+  ['journey','/ˈdʒɜː.ni/','noun','hành trình','The journey took three hours.',0],
+  ['library','/ˈlaɪ.brər.i/','noun','thư viện','The library is quiet.',0],
+  ['weather','/ˈweð.ər/','noun','thời tiết','The weather is sunny today.',0],
+  ['remember','/rɪˈmem.bər/','verb','ghi nhớ','Remember to bring your book.',0],
+];
+let entries = [];        // toàn bộ từ đã nạp
+let totalWords = 0;
+let loadAllPromise = null;
+
+function rowToEntry(row, rank) {
+  return { w: row[0], ph: row[1], pos: row[2], mean: row[3], ex: row[4],
+           band: row[5], exVi: row[6] || '', cat: BANDS[row[5]], rank };
+}
+async function fetchShard(file, version, offset) {
+  const res = await fetch('data/' + file + '?v=' + version);
+  if (!res.ok) throw new Error(file + ' ' + res.status);
+  const rows = await res.json();
+  rows.forEach((row, i) => entries.push(rowToEntry(row, offset + i + 1)));
+  updateCounter();
+}
+function updateCounter() {
+  document.getElementById('countNum').textContent =
+    totalWords ? totalWords.toLocaleString('vi-VN') : entries.length;
+  document.getElementById('filterLabel').textContent =
+    entries.length < totalWords
+      ? 'ĐÃ TẢI ' + entries.length.toLocaleString('vi-VN') + ' / ' + totalWords.toLocaleString('vi-VN')
+      : (activeFilter === 'All' ? 'TẤT CẢ' : BANDS[activeFilter]);
+}
+const idle = () => new Promise(r =>
+  window.requestIdleCallback ? requestIdleCallback(r, { timeout: 800 }) : setTimeout(r, 60));
 
 /* ---------------- Vẽ mặt thẻ kiểu hóa đơn ---------------- */
 function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
@@ -219,25 +240,24 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
   return y + lines * lineH;
 }
 
-function makeTexture(draw) {
+function makeCardCanvas() {
   const c = document.createElement('canvas'); c.width = 384; c.height = 540;
   const ctx = c.getContext('2d'); ctx.scale(0.75, 0.75);
-  draw(ctx, 512, 720);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 2;
-  return tex;
+  return { ctx, tex };
 }
 
-function frontTexture(d, i, bg) {
-  return makeTexture((ctx, W, H) => {
+function drawFront(ctx, d, bg) {
+  const W = 512, H = 720; {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#12242c'; ctx.textBaseline = 'top';
     // đầu hóa đơn
     ctx.font = '600 21px "IBM Plex Mono", monospace';
     ctx.fillText(d.cat.toUpperCase(), 40, 38);
     ctx.textAlign = 'right';
-    ctx.fillText('NO.' + String(i + 1).padStart(3, '0'), W - 40, 38);
+    ctx.fillText('NO.' + d.rank, W - 40, 38);
     ctx.textAlign = 'left';
     ctx.fillRect(40, 78, W - 80, 2);
     // từ chính — tự thu nhỏ nếu dài
@@ -253,8 +273,10 @@ function frontTexture(d, i, bg) {
     const y0 = 118 + size + 128;
     ctx.strokeStyle = 'rgba(18,36,44,.35)'; ctx.setLineDash([2, 7]); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(40, y0); ctx.lineTo(W - 40, y0); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#22383f'; ctx.font = '500 30px Inter, sans-serif';
-    wrapText(ctx, '“' + d.ex + '”', 40, y0 + 26, W - 80, 42, 3);
+    if (d.ex) {
+      ctx.fillStyle = '#22383f'; ctx.font = '500 30px Inter, sans-serif';
+      wrapText(ctx, '“' + d.ex + '”', 40, y0 + 26, W - 80, 42, 3);
+    }
     // chân hóa đơn
     ctx.fillRect(40, H - 84, W - 80, 2);
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
@@ -262,11 +284,11 @@ function frontTexture(d, i, bg) {
     ctx.textAlign = 'right';
     ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
     ctx.textAlign = 'left';
-  });
+  }
 }
 
-function backTexture(d, i, bg) {
-  return makeTexture((ctx, W, H) => {
+function drawBack(ctx, d, bg) {
+  const W = 512, H = 720; {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#12242c'; ctx.textBaseline = 'top';
     ctx.font = '600 21px "IBM Plex Mono", monospace';
@@ -280,18 +302,20 @@ function backTexture(d, i, bg) {
     ctx.strokeStyle = 'rgba(18,36,44,.35)'; ctx.setLineDash([2, 7]); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(40, y0); ctx.lineTo(W - 40, y0); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#22383f'; ctx.font = '500 29px Inter, sans-serif';
-    let y = wrapText(ctx, d.ex, 40, y0 + 24, W - 80, 40, 3);
-    ctx.fillStyle = '#52707a'; ctx.font = '500 27px Inter, sans-serif';
-    y = wrapText(ctx, d.exVi, 40, y + 10, W - 80, 38, 3);
+    let y = d.ex ? wrapText(ctx, d.ex, 40, y0 + 24, W - 80, 40, 3) : y0 + 24;
+    if (d.exVi) {
+      ctx.fillStyle = '#52707a'; ctx.font = '500 27px Inter, sans-serif';
+      y = wrapText(ctx, d.exVi, 40, y + 10, W - 80, 38, 3);
+    }
     ctx.fillStyle = '#12242c'; ctx.font = '600 26px "IBM Plex Mono", monospace';
-    ctx.fillText('› ' + d.col, 40, Math.min(y + 26, H - 190));
+    ctx.fillText('› ' + d.cat + ' · NO.' + d.rank, 40, Math.min(y + 26, H - 190));
     ctx.fillRect(40, H - 84, W - 80, 2);
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
     ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 58);
     ctx.textAlign = 'right';
     ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
     ctx.textAlign = 'left';
-  });
+  }
 }
 
 /* ---------------- Shader uốn giấy ---------------- */
@@ -365,31 +389,83 @@ function scatter(card, z) {
   card.group.scale.setScalar(card.baseScale);
 }
 
+let assignSeq = 0;
+const pendingAssign = [];   // hàng đợi vẽ lại texture, tối đa 2 thẻ/khung hình
+
+function pickEntry() {
+  const visible = new Set(cards.map(c => c.data && c.data.w));
+  for (let t = 0; t < 24; t++) {
+    const e = entries[Math.floor(Math.random() * entries.length)];
+    if (activeFilter !== 'All' && e.band !== activeFilter) continue;
+    if (!visible.has(e.w)) return e;
+  }
+  return entries[Math.floor(Math.random() * entries.length)];
+}
+function assignEntry(card, entry) {
+  card.data = entry;
+  card.bg = (assignSeq++ % 11 === 5) ? GREEN : PAPER[entry.rank % PAPER.length];
+  drawFront(card.frontCtx, entry, card.bg);
+  card.frontTex.needsUpdate = true;
+}
+function queueAssign(card) {
+  if (!pendingAssign.includes(card)) pendingAssign.push(card);
+}
+
 async function build() {
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1800))]);
-  const count = isMobile ? 26 : WORDS.length;
-  const order = [...WORDS.keys()].sort(() => Math.random() - .5).slice(0, count);
-  order.forEach((wi, k) => {
-    const d = WORDS[wi];
-    const bg = wi % 11 === 5 ? GREEN : PAPER[wi % PAPER.length];
+  const count = isMobile ? 26 : 36;
+  for (let k = 0; k < count; k++) {
     const phase = Math.random() * Math.PI * 2;
-    const front = new THREE.Mesh(geo, paperMaterial(frontTexture(d, wi, bg), phase));
+    const { ctx, tex } = makeCardCanvas();
+    const front = new THREE.Mesh(geo, paperMaterial(tex, phase));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     const group = new THREE.Group();
     group.add(front, hit);
     const card = {
-      data: d, index: wi, bg, phase, group, front, back: null,
+      data: null, bg: PAPER[0], phase, group, front, back: null,
+      frontCtx: ctx, frontTex: tex,
       homeRot: new THREE.Euler(), baseScale: 1,
       opacity: 1, targetOpacity: 1, curl: 0.16 + Math.random() * 0.18,
       flipY: 0, swayPhase: phase,
     };
     hit.userData.card = card;
+    cards.push(card); pickMeshes.push(hit);
+    assignEntry(card, pickEntry());
     scatter(card, 4 - (k / count) * DEPTH - Math.random() * 3);
     scene.add(group);
-    cards.push(card); pickMeshes.push(hit);
-  });
-  document.getElementById('countNum').textContent = count;
+  }
   document.getElementById('loading').classList.add('done');
+}
+
+/* Nạp dữ liệu: shard đầu trước, phần còn lại nạp nền khi rảnh */
+async function loadData() {
+  try {
+    const man = await (await fetch('data/manifest.json')).json();
+    totalWords = man.total;
+    await fetchShard(man.shards[0].file, man.version, 0);
+    await build();
+    tick();
+    loadAllPromise = (async () => {
+      let offset = man.shards[0].count;
+      for (const shard of man.shards.slice(1)) {
+        await idle();
+        await fetchShard(shard.file, man.version, offset);
+        offset += shard.count;
+      }
+      updateCounter();
+      // dữ liệu đủ: trộn lại các thẻ ở xa để đám mây phủ cả 3000 từ
+      cards.forEach(c => { if (c !== focused && c.group.position.z < -16) queueAssign(c); });
+    })();
+    loadAllPromise.catch(err => console.error(err));
+    return loadAllPromise;
+  } catch (err) {
+    console.error(err);
+    entries = FALLBACK.map((row, i) => rowToEntry(row, i + 1));
+    totalWords = entries.length;
+    updateCounter();
+    await build();
+    tick();
+  }
 }
 
 /* ---------------- Trạng thái tương tác ---------------- */
@@ -405,24 +481,29 @@ function syncPause() { pauseBtn.textContent = drifting ? '❚❚' : '▶'; }
 pauseBtn.onclick = () => { drifting = !drifting; syncPause(); };
 syncPause();
 
-/* Bộ lọc chủ đề */
+/* Bộ lọc theo băng tần suất */
 const filtersEl = document.getElementById('filters');
-CATS.forEach(cat => {
+['All', 0, 1, 2, 3].forEach(cat => {
   const b = document.createElement('button');
-  b.textContent = cat;
+  b.textContent = cat === 'All' ? 'ALL' : BANDS[cat];
   if (cat === 'All') b.classList.add('active');
   b.onclick = () => {
     activeFilter = cat;
     filtersEl.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
-    document.getElementById('filterLabel').textContent = cat === 'All' ? 'TẤT CẢ' : cat.toUpperCase();
+    updateCounter();
     applyOpacity();
+    // thẻ ở xa ngoài băng được gán lại ngay để đám mây đổi dần sang băng mới
+    cards.forEach(c => {
+      if (c !== focused && cat !== 'All' && c.data.band !== cat && c.group.position.z < -18)
+        queueAssign(c);
+    });
   };
   filtersEl.appendChild(b);
 });
 
 function applyOpacity() {
   cards.forEach(c => {
-    const inFilter = activeFilter === 'All' || c.data.cat === activeFilter;
+    const inFilter = activeFilter === 'All' || c.data.band === activeFilter;
     c.targetOpacity = !inFilter ? 0.10 : (focused && c !== focused ? 0.32 : 1);
   });
 }
@@ -499,7 +580,9 @@ function animateCard(card, toPos, toRotY, toScale, toCurl, dur, done) {
 }
 function ensureBack(card) {
   if (card.back) return;
-  card.back = new THREE.Mesh(geo, paperMaterial(backTexture(card.data, card.index, card.bg), card.phase));
+  const { ctx, tex } = makeCardCanvas();
+  drawBack(ctx, card.data, card.bg);
+  card.back = new THREE.Mesh(geo, paperMaterial(tex, card.phase));
   card.back.rotation.y = Math.PI; card.back.position.z = -0.012;
   card.group.add(card.back);
 }
@@ -550,12 +633,17 @@ function flipCard() {
   focused.flipY += Math.PI;
   flipAnim = { card: focused, t: 0, dur: 0.65, from: focused.group.rotation.y, to: focused.flipY };
 }
-function stepCard(dir) {
+async function stepCard(dir) {
   if (!focused) return;
-  const pool = cards.filter(c => activeFilter === 'All' || c.data.cat === activeFilter);
-  const i = pool.indexOf(focused);
-  const next = pool[(i + dir + pool.length) % pool.length];
-  if (next !== focused) focusCard(next);
+  if (loadAllPromise) await loadAllPromise;
+  const i = focused.data.rank - 1;
+  const next = entries[(i + dir + entries.length) % entries.length];
+  disposeBack(focused);
+  assignEntry(focused, next);
+  focused.flipY = 0;
+  focused.group.rotation.set(0, 0, 0);
+  ensureBack(focused);
+  applyOpacity();
 }
 document.getElementById('flipBtn').onclick = flipCard;
 document.getElementById('closeBtn').onclick = unfocus;
@@ -568,7 +656,45 @@ document.getElementById('speakBtn').onclick = () => {
   u.lang = 'en-US'; u.rate = 0.92;
   speechSynthesis.speak(u);
 };
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+async function focusEntry(entry) {
+  const card = focused || cards.reduce((a, c) =>
+    c.group.position.z > a.group.position.z ? c : a, cards[0]);
+  if (card === focused) {
+    disposeBack(card);
+    assignEntry(card, entry);
+    card.flipY = 0; card.group.rotation.set(0, 0, 0);
+    ensureBack(card);
+  } else {
+    assignEntry(card, entry);
+    focusCard(card);
+  }
+}
+async function searchWord(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return;
+  if (loadAllPromise) await loadAllPromise;
+  const exact = entries.find(e => e.w === q);
+  const hit = exact || entries
+    .filter(e => e.w.startsWith(q))
+    .sort((a, b) => a.w.length - b.w.length || a.rank - b.rank)[0];
+  if (hit) focusEntry(hit);
+  else toast('Không thấy từ “' + q + '” trong ' + totalWords.toLocaleString('vi-VN') + ' từ');
+}
+document.getElementById('searchForm').addEventListener('submit', e => {
+  e.preventDefault();
+  searchWord(document.getElementById('searchInput').value);
+  document.getElementById('searchInput').blur();
+});
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape') unfocus();
   else if (e.key === ' ' && focused) { e.preventDefault(); flipCard(); }
   else if (e.key === 'ArrowRight') stepCard(1);
@@ -610,7 +736,7 @@ function tick() {
       g.rotation.y = card.homeRot.y + Math.sin(t * 0.35 + card.swayPhase) * 0.14;
       g.rotation.x = card.homeRot.x + Math.cos(t * 0.28 + card.swayPhase) * 0.08;
       g.position.y += Math.sin(t * 0.5 + card.swayPhase) * 0.0016;
-      if (g.position.z > 7.5) scatter(card, g.position.z - DEPTH - 4);
+      if (g.position.z > 7.5) { scatter(card, g.position.z - DEPTH - 4); queueAssign(card); }
       const target = card.baseScale * (card === hovered ? 1.07 : 1);
       g.scale.setScalar(g.scale.x + (target - g.scale.x) * Math.min(1, dt * 8));
     }
@@ -620,6 +746,11 @@ function tick() {
       m.material.uniforms.uCurl.value = card.curl;
       m.material.uniforms.uOpacity.value = card === focused ? 1 : card.opacity;
     }
+  }
+
+  for (let n = 0; n < 2 && pendingAssign.length; n++) {
+    const c = pendingAssign.shift();
+    if (c !== focused) assignEntry(c, pickEntry());
   }
 
   if (anim) {
@@ -653,23 +784,22 @@ function tick() {
   } else slowFrames = 0;
 }
 
-build().then(() => {
-  tick();
+loadData().then(async () => {
   const q = new URLSearchParams(location.search);
-  const target = q.get('focus') && cards.find(c => c.data.w === q.get('focus'));
-  if (target) {
-    focusCard(target);
-    if (q.get('instant')) {
-      anim = null;
-      target.group.position.set(0, 0.18, 2.4);
-      target.group.scale.setScalar(innerWidth < innerHeight ? 1.12 : 1.38);
-      target.curl = 0.05;
-      if (q.get('flip')) { target.flipY = Math.PI; target.group.rotation.set(0, Math.PI, 0); }
-    } else if (q.get('flip')) setTimeout(flipCard, 950);
+  if (q.get('focus')) {
+    if (loadAllPromise) await loadAllPromise;
+    const entry = entries.find(e => e.w === q.get('focus'));
+    if (entry) {
+      await focusEntry(entry);
+      if (q.get('instant') && focused) {
+        anim = null;
+        focused.group.position.set(0, 0.18, 2.4);
+        focused.group.scale.setScalar(innerWidth < innerHeight ? 1.12 : 1.38);
+        focused.curl = 0.05;
+        if (q.get('flip')) { focused.flipY = Math.PI; focused.group.rotation.set(0, Math.PI, 0); }
+      } else if (q.get('flip')) setTimeout(flipCard, 950);
+    }
   }
-}).catch(err => {
-  document.getElementById('loading').textContent = 'KHÔNG TẢI ĐƯỢC — KIỂM TRA MẠNG RỒI TẢI LẠI TRANG';
-  console.error(err);
 });
 </script>
 </body>
