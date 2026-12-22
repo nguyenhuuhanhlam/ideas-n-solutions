@@ -964,6 +964,8 @@ const composerInput = $("composerInput");
 composerInput.addEventListener("input", () => {
   composerInput.style.height = "auto";
   composerInput.style.height = Math.min(composerInput.scrollHeight, 130) + "px";
+  // Khối nhắc nhấp nháy chỉ hiện khi ô nhập trống; có chữ thì nhường con trỏ thật.
+  $("composerCursor").style.visibility = composerInput.value ? "hidden" : "visible";
 });
 composerInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
@@ -977,6 +979,7 @@ $("composer").addEventListener("submit", (e) => {
   if (!text) return;
   composerInput.value = "";
   composerInput.style.height = "auto";
+  $("composerCursor").style.visibility = "visible";
   const msg = {
     id: "m" + Date.now().toString(36) + newId(6),
     clientId, name: state.me.name, text, clientTs: Date.now()

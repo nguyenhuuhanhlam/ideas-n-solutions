@@ -119,9 +119,14 @@ textarea.input{resize:vertical}
 .msg .meta b{color:var(--fg-dim);font-weight:700}
 .msg .bubble{white-space:pre-wrap;word-break:break-word;font-size:15.5px;line-height:1.6}
 .msg.typing .bubble{cursor:pointer}
-.tcursor{display:inline-block;width:.62em;height:1.05em;vertical-align:-.18em;margin-left:2px;
-  background:var(--fg);box-shadow:0 0 9px var(--fg);animation:blink 1s steps(1) infinite}
+/* Dấu nhắc khối đặc nhấp cứng kiểu terminal thật: chu kỳ 1,06s, hiện–tắt dứt khoát */
+.tcursor,.block-cursor{display:inline-block;width:.62em;height:1.05em;vertical-align:-.18em;
+  margin-left:3px;background:var(--fg);box-shadow:0 0 9px var(--fg);
+  animation:blink 1.06s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tcursor,.block-cursor{animation:none}}
+.composer .block-cursor{align-self:center;margin-left:0}
+.composer textarea{caret-color:var(--fg)}
 .empty-note{color:var(--fg-faint);text-align:center;padding:28px 10px;line-height:1.8;align-self:center}
 
 .composer{display:flex;gap:8px;margin-top:10px;align-items:stretch}
