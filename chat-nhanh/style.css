@@ -134,10 +134,7 @@ textarea.input{resize:vertical}
 /* --- Ô gõ 1 dòng kiểu terminal: khối nhắc nằm đúng vị trí con trỏ ---
    Lớp input thật nằm trên (chữ trong suốt) để giữ bàn phím/IME/bôi đen;
    lớp render bên dưới vẽ chữ + khối nhắc tại đúng caret. */
-.term-input{position:relative;flex:1;min-width:0;overflow:hidden;
-  border:1px solid var(--line);background:rgba(0,0,0,.4)}
-.term-input:focus-within{border-color:var(--fg);
-  box-shadow:0 0 0 1px var(--fg),0 0 14px rgba(51,255,102,.3)}
+.term-input{position:relative;flex:1;min-width:0;overflow:hidden}
 .term-render{padding:10px 11px;white-space:pre;font-size:15px;line-height:1.35;
   min-height:calc(1.35em + 20px);will-change:transform}
 .term-input input{position:absolute;inset:0;width:100%;height:100%;
