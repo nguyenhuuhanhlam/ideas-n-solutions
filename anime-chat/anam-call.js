@@ -6,7 +6,7 @@
 // RELAY_TOKEN như chat text. SDK Anam nạp lười từ esm.sh khi bấm gọi.
 
 const SDK_URL = "https://esm.sh/@anam-ai/js-sdk@4.31.0";
-const MAX_CALL_MS = 10 * 60 * 1000; // tự ngắt sau 10 phút để giữ hạn mức Free
+const MAX_CALL_MS = 3 * 60 * 1000; // gói Free Anam tối đa 3 phút/phiên
 const DEFAULT_WORKER_URL = "https://miu-chat.nguyenhuuhanhlam.workers.dev";
 
 // Chuẩn hóa địa chỉ Worker: thêm https:// nếu thiếu, bỏ đuôi /anam-session,
@@ -103,7 +103,7 @@ async function startCall() {
       : "Miu đang sẵn sàng · 00:00 · gõ tin nhắn, Miu sẽ đọc câu trả lời");
     timerId = setInterval(() => {
       if (Date.now() - startedAt >= MAX_CALL_MS) {
-        stopCall("Đã tự ngắt sau 10 phút để giữ hạn mức Free.");
+        stopCall("Đã hết 3 phút của gói Free — bấm Bật Miu nói để mở phiên mới.");
         return;
       }
       setStatus(videoEl.paused
