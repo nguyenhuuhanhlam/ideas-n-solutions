@@ -7,7 +7,7 @@
 <meta name="description" content="Terminal Whisper — peer-to-peer chat: two machines connect directly, session data lives on both and is destroyed when the session ends. With summary, decision table and JSON export.">
 <title>TERMINAL WHISPER</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a06'/%3E%3Cpath d='M7 9l8 7-8 7' fill='none' stroke='%2333ff66' stroke-width='3'/%3E%3Crect x='18' y='21' width='8' height='3' fill='%2333ff66'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261222j">
+<link rel="stylesheet" href="style.css?v=20261222k">
 </head>
 <body>
 <div class="crt">
@@ -80,7 +80,6 @@
       <ul class="participants" id="participants" aria-label="People in the room"></ul>
       <div class="messages" id="messages" aria-live="polite"></div>
       <form class="composer" id="composer">
-        <span class="prompt" aria-hidden="true">&gt;_</span>
         <div class="term-input" id="termInput">
           <div class="term-render" id="termRender" aria-hidden="true"><span id="tiBefore"></span><span class="ti-cursor" id="tiCursor"> </span><span id="tiAfter"></span><span class="ti-placeholder" id="tiPlaceholder"></span></div>
           <input id="composerInput" type="text" maxlength="4000" autocomplete="off"

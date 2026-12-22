@@ -137,7 +137,6 @@ textarea.input{resize:vertical}
 .empty-note{color:var(--fg-faint);text-align:center;padding:28px 10px;line-height:1.8;align-self:center}
 
 .composer{display:flex;gap:8px;margin-top:10px;align-items:stretch}
-.composer .prompt{align-self:center;font-weight:700;font-size:16px}
 
 /* --- Ô gõ 1 dòng kiểu terminal: khối nhắc nằm đúng vị trí con trỏ ---
    Lớp input thật nằm trên (chữ trong suốt) để giữ bàn phím/IME/bôi đen;
