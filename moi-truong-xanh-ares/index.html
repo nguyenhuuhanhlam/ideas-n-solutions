@@ -464,6 +464,13 @@ nav.main a[aria-current="page"]{color:var(--green-dark);font-weight:700}
 (function(){
   var v=document.querySelector('.water-video');
   if(!v)return;
+  /* half speed: 11s loop plays over ~22s */
+  function slowDown(){try{v.defaultPlaybackRate=0.5;if(v.playbackRate!==0.5)v.playbackRate=0.5;}catch(e){}}
+  slowDown();
+  v.addEventListener('loadedmetadata',slowDown);
+  v.addEventListener('canplay',slowDown);
+  v.addEventListener('play',slowDown);
+  v.addEventListener('ratechange',function(){if(v.playbackRate!==0.5)slowDown();});
   var mq=window.matchMedia('(prefers-reduced-motion: reduce)');
   function applyMotionPref(){
     if(mq.matches){v.removeAttribute('autoplay');v.pause();}
