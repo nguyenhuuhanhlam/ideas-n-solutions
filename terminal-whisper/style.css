@@ -26,11 +26,10 @@ a{color:var(--fg-hi)}
 button{font:inherit}
 
 /* Vỏ máy CRT */
-.crt{max-width:980px;margin:0 auto;height:100%;border-radius:26px;
+.crt{max-width:980px;margin:0 auto;height:100%;
   padding:32px 24px;overflow:hidden;position:relative;display:flex;
   background:radial-gradient(ellipse 120% 105% at 50% 42%,#0a1a0d 0,var(--bg) 72%);
-  box-shadow:inset 0 0 90px rgba(0,0,0,.85),inset 0 0 26px rgba(51,255,102,.14),
-    0 0 0 10px #1b1e1c,0 0 44px rgba(0,0,0,.8)}
+  box-shadow:inset 0 0 90px rgba(0,0,0,.85),inset 0 0 26px rgba(51,255,102,.14)}
 .crt::before{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;
   background:radial-gradient(ellipse 105% 100% at 50% 50%,transparent 64%,rgba(0,0,0,.5) 100%)}
 .crt::after{content:"";position:fixed;inset:0;z-index:41;pointer-events:none;
