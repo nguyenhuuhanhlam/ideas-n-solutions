@@ -46,7 +46,7 @@ main{display:flex;flex-direction:column;min-height:0}
 #room{flex:1}
 #landing,#join,#ended{flex:1;justify-content:center}
 .pane{min-height:0}
-#pane-chat{display:flex;flex-direction:column;flex:1}
+#pane-chat{display:flex;flex-direction:column;flex:1;padding-top:0}
 #pane-decision,#pane-json{overflow:auto;flex:1}
 .head{display:flex;flex-direction:column;gap:10px}
 .head-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -81,7 +81,7 @@ main{display:flex;flex-direction:column;min-height:0}
 
 .panel{border-top:1px dashed var(--line-dim);padding:12px 2px}
 .titlebar{font-weight:700;letter-spacing:.1em;padding:4px 0 8px}
-.room-bar{display:flex;align-items:center;gap:10px}
+.room-bar{display:flex;align-items:center;gap:10px;padding-bottom:12px}
 .room-bar #roomTitle{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   letter-spacing:0;text-transform:none}
 .badge{border:1px solid var(--line);padding:1px 7px;font-size:11px;letter-spacing:.14em}
@@ -103,7 +103,7 @@ textarea.input{resize:vertical}
 .sep{border:0;border-top:1px dashed var(--line-dim);margin:18px 0}
 .row-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 
-.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .tab{background:transparent;color:var(--fg-dim);border:1px solid var(--line-dim);
   padding:8px 14px;cursor:pointer;letter-spacing:.06em;font:inherit}
 .tab:hover{color:var(--fg)}
@@ -111,14 +111,14 @@ textarea.input{resize:vertical}
   box-shadow:0 0 14px rgba(51,255,102,.4)}
 .pane{margin-top:2px}
 
-.participants{list-style:none;margin:0 0 6px;padding:0;max-height:96px;overflow:auto}
+.participants{list-style:none;margin:0 0 12px;padding:0;max-height:96px;overflow:auto}
 .participants li{display:flex;align-items:center;gap:9px;padding:3px 4px;font-size:13px}
 .participants .p-num{color:var(--fg-faint)}
 .participants .p-name{color:var(--fg-hi)}
 .participants li.cur .p-name{font-weight:700}
 .participants .p-meta{margin-left:auto;color:var(--fg-faint);font-size:12px}
 
-.messages{flex:1;min-height:110px;overflow:auto;padding:12px 6px;
+.messages{flex:1;min-height:110px;overflow:auto;padding:14px 6px;
   display:flex;flex-direction:column;border-top:1px dashed var(--line-dim);
   border-bottom:1px dashed var(--line-dim);scrollbar-color:var(--fg-faint) transparent}
 .msg{max-width:78%;padding:3px 6px;margin-bottom:9px}
@@ -138,7 +138,7 @@ textarea.input{resize:vertical}
 
 .empty-note{color:var(--fg-faint);text-align:center;padding:28px 10px;line-height:1.8;align-self:center}
 
-.composer{display:flex;gap:8px;margin-top:10px;align-items:stretch}
+.composer{display:flex;gap:8px;margin-top:12px;align-items:stretch}
 
 /* --- Ô gõ 1 dòng kiểu terminal: khối nhắc nằm đúng vị trí con trỏ ---
    Lớp input thật nằm trên (chữ trong suốt) để giữ bàn phím/IME/bôi đen;
