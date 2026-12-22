@@ -206,8 +206,6 @@ const PAPER = ['#e9eff0', '#dfe9ec', '#e4ecec', '#f2e3a1', '#e9eff0', '#f5e9b8']
 const GREEN = '#2ee66b';
 
 /* ---------------- Vẽ mặt thẻ kiểu hóa đơn ---------------- */
-function seededRand(seed) { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); }
-
 function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
   const words = text.split(' '); let line = '', lines = 0;
   for (const word of words) {
@@ -221,22 +219,13 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 3) {
   return y + lines * lineH;
 }
 
-function drawBarcode(ctx, x, y, w, h, seed) {
-  const rnd = seededRand(seed); let cx = x;
-  ctx.fillStyle = '#12242c';
-  while (cx < x + w - 4) {
-    const bw = 2 + Math.floor(rnd() * 5);
-    if (rnd() > 0.32) ctx.fillRect(cx, y, bw, h);
-    cx += bw + 2 + Math.floor(rnd() * 3);
-  }
-}
-
 function makeTexture(draw) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 720;
-  draw(c.getContext('2d'), 512, 720);
+  const c = document.createElement('canvas'); c.width = 384; c.height = 540;
+  const ctx = c.getContext('2d'); ctx.scale(0.75, 0.75);
+  draw(ctx, 512, 720);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 2;
   return tex;
 }
 
@@ -267,10 +256,12 @@ function frontTexture(d, i, bg) {
     ctx.fillStyle = '#22383f'; ctx.font = '500 30px Inter, sans-serif';
     wrapText(ctx, '“' + d.ex + '”', 40, y0 + 26, W - 80, 42, 3);
     // chân hóa đơn
-    ctx.fillRect(40, H - 128, W - 80, 2);
-    drawBarcode(ctx, 40, H - 108, W - 80, 52, i + 7);
+    ctx.fillRect(40, H - 84, W - 80, 2);
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
-    ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 42);
+    ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 58);
+    ctx.textAlign = 'right';
+    ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
+    ctx.textAlign = 'left';
   });
 }
 
@@ -294,10 +285,12 @@ function backTexture(d, i, bg) {
     y = wrapText(ctx, d.exVi, 40, y + 10, W - 80, 38, 3);
     ctx.fillStyle = '#12242c'; ctx.font = '600 26px "IBM Plex Mono", monospace';
     ctx.fillText('› ' + d.col, 40, Math.min(y + 26, H - 190));
-    ctx.fillRect(40, H - 128, W - 80, 2);
-    drawBarcode(ctx, 40, H - 108, W - 80, 52, i + 7);
+    ctx.fillRect(40, H - 84, W - 80, 2);
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
-    ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 42);
+    ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 58);
+    ctx.textAlign = 'right';
+    ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
+    ctx.textAlign = 'left';
   });
 }
 
@@ -342,8 +335,10 @@ function paperMaterial(tex, phase) {
 
 /* ---------------- Scene ---------------- */
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(devicePixelRatio, 1.25);
+renderer.setPixelRatio(pixelRatio);
+renderer.setClearColor(0x081a22, 1);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 140);
 camera.position.set(0, 0, 8);
@@ -351,7 +346,9 @@ camera.rotation.order = 'YXZ';
 
 const isMobile = Math.min(innerWidth, innerHeight) < 640;
 const CARD_W = 1.6, CARD_H = 2.25, DEPTH = 58;
-const geo = new THREE.PlaneGeometry(CARD_W, CARD_H, 24, 32);
+const geo = new THREE.PlaneGeometry(CARD_W, CARD_H, 16, 20);
+const hitGeo = new THREE.PlaneGeometry(CARD_W, CARD_H);
+const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 const cards = [];
 const pickMeshes = [];
 
@@ -377,20 +374,19 @@ async function build() {
     const bg = wi % 11 === 5 ? GREEN : PAPER[wi % PAPER.length];
     const phase = Math.random() * Math.PI * 2;
     const front = new THREE.Mesh(geo, paperMaterial(frontTexture(d, wi, bg), phase));
-    const back = new THREE.Mesh(geo, paperMaterial(backTexture(d, wi, bg), phase));
-    back.rotation.y = Math.PI; back.position.z = -0.012;
+    const hit = new THREE.Mesh(hitGeo, hitMat);
     const group = new THREE.Group();
-    group.add(front, back);
+    group.add(front, hit);
     const card = {
-      data: d, index: wi, group, front, back,
+      data: d, index: wi, bg, phase, group, front, back: null,
       homeRot: new THREE.Euler(), baseScale: 1,
       opacity: 1, targetOpacity: 1, curl: 0.16 + Math.random() * 0.18,
       flipY: 0, swayPhase: phase,
     };
-    front.userData.card = card; back.userData.card = card;
+    hit.userData.card = card;
     scatter(card, 4 - (k / count) * DEPTH - Math.random() * 3);
     scene.add(group);
-    cards.push(card); pickMeshes.push(front, back);
+    cards.push(card); pickMeshes.push(hit);
   });
   document.getElementById('countNum').textContent = count;
   document.getElementById('loading').classList.add('done');
@@ -401,7 +397,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let drifting = !reduced;
 let boost = 0;
 let yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0;
-let focused = null, hovered = null, anim = null, flipAnim = null;
+let focused = null, hovered = null, anim = null, flipAnim = null, hoverAt = null;
 let activeFilter = 'All';
 
 const pauseBtn = document.getElementById('pauseBtn');
@@ -468,8 +464,7 @@ canvas.addEventListener('pointermove', e => {
       lastPinch = dist;
     }
   } else if (!focused) {
-    hovered = pick(e);
-    canvas.classList.toggle('hovering', !!hovered);
+    hoverAt = { clientX: e.clientX, clientY: e.clientY };
   }
 });
 function endPointer(e) {
@@ -502,7 +497,21 @@ function animateCard(card, toPos, toRotY, toScale, toCurl, dur, done) {
     fromCurl: card.curl, toCurl,
   };
 }
+function ensureBack(card) {
+  if (card.back) return;
+  card.back = new THREE.Mesh(geo, paperMaterial(backTexture(card.data, card.index, card.bg), card.phase));
+  card.back.rotation.y = Math.PI; card.back.position.z = -0.012;
+  card.group.add(card.back);
+}
+function disposeBack(card) {
+  if (!card.back) return;
+  card.group.remove(card.back);
+  card.back.material.uniforms.uMap.value.dispose();
+  card.back.material.dispose();
+  card.back = null;
+}
 function focusCard(card) {
+  ensureBack(card);
   if (focused && focused !== card) returnCard(focused, true);
   focused = card;
   card.savedPos = card.group.position.clone();
@@ -521,9 +530,11 @@ function returnCard(card, instant = false) {
     card.group.rotation.copy(card.savedRot);
     card.group.scale.setScalar(card.baseScale);
     card.curl = 0.22;
+    disposeBack(card);
   } else {
     animateCard(card, pos, card.savedRot.y, card.baseScale, 0.22, 0.7, () => {
       card.group.rotation.copy(card.savedRot);
+      disposeBack(card);
     });
   }
 }
@@ -574,6 +585,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const clock = new THREE.Clock();
+let slowFrames = 0;
 function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -584,6 +596,10 @@ function tick() {
   camera.rotation.y = yaw; camera.rotation.x = pitch;
   camera.position.y = Math.sin(t * 0.4) * 0.08;
 
+  if (hoverAt && !focused) {
+    hovered = pick(hoverAt); hoverAt = null;
+    canvas.classList.toggle('hovering', !!hovered);
+  }
   boost *= Math.pow(0.12, dt); // tắt dần
   const speed = focused ? 0 : (drifting ? 1.05 : 0) + boost;
 
@@ -599,7 +615,7 @@ function tick() {
       g.scale.setScalar(g.scale.x + (target - g.scale.x) * Math.min(1, dt * 8));
     }
     card.opacity += (card.targetOpacity - card.opacity) * Math.min(1, dt * 4);
-    for (const m of [card.front, card.back]) {
+    for (const m of card.back ? [card.front, card.back] : [card.front]) {
       m.material.uniforms.uTime.value = t;
       m.material.uniforms.uCurl.value = card.curl;
       m.material.uniforms.uOpacity.value = card === focused ? 1 : card.opacity;
@@ -629,6 +645,12 @@ function tick() {
   }
 
   renderer.render(scene, camera);
+
+  if (pixelRatio > 1 && dt > 0.024) {
+    if (++slowFrames > 90) {
+      pixelRatio = 1; renderer.setPixelRatio(1); resize(); slowFrames = 0;
+    }
+  } else slowFrames = 0;
 }
 
 build().then(() => {
