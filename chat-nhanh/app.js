@@ -15,7 +15,10 @@
 
 import { joinRoom } from "./vendor/trystero.mjs";
 
-const STATUSES = ["Đã thống nhất", "Đang thảo luận", "Chưa thống nhất"];
+const STATUSES = ["Agreed", "Discussing", "Unresolved"];
+const STATUS_ALIAS = { "Đã thống nhất": "Agreed", "Đang thảo luận": "Discussing",
+  "Chưa thống nhất": "Unresolved" };
+const normStatus = (v) => STATUS_ALIAS[v] || (STATUSES.includes(v) ? v : "Discussing");
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -99,7 +102,7 @@ class P2PTransport {
     this.act.msg.onMessage((d) => h.onMsg(d));
     this.act.decision.onMessage((d) => h.onDecision(d));
     this.act.sync.onMessage((d) => h.onSync(d));
-    this.act.end.onMessage((d) => h.onEnd(d?.by || "Máy kia"));
+    this.act.end.onMessage((d) => h.onEnd(d?.by || "The other machine"));
     this.room.onPeerJoin((ctx) => { this.peers.add(ctx.peerId); h.onPeerJoin(ctx.peerId); });
     this.room.onPeerLeave((ctx) => { this.peers.delete(ctx.peerId); h.onPeerLeave(ctx.peerId); });
     this.room.onError((e) => h.onError(e));
@@ -359,7 +362,7 @@ class RelayTransport {
     else if (payload.kind === "msg") h.onMsg(d);
     else if (payload.kind === "decision") h.onDecision(d);
     else if (payload.kind === "sync") h.onSync(d);
-    else if (payload.kind === "end") h.onEnd(d?.by || "Máy kia");
+    else if (payload.kind === "end") h.onEnd(d?.by || "The other machine");
   }
   async close() {
     this.closed = true;
@@ -421,17 +424,17 @@ function refreshStatus() {
   const direct = state.transport && state.transport.mode === "p2p" &&
     state.transport.peerCount() > 0;
   if (direct || (DEMO && online.length)) {
-    setStatus("ĐÃ NỐI THẲNG", names.length
-      ? `Đang nối với ${names.join(", ")} — dữ liệu chỉ ở hai máy`
-      : "Đã nối với máy kia — dữ liệu chỉ ở hai máy", "green");
+    setStatus("DIRECT LINK", names.length
+      ? `Connected to ${names.join(", ")} — data stays on the two machines`
+      : "Connected — data stays on the two machines", "green");
   } else if (online.length) {
-    setStatus("ĐÃ NỐI QUA RELAY", names.length
-      ? `Nối với ${names.join(", ")} qua relay mã hóa — mạng chặn nối thẳng`
-      : "Nối qua relay mã hóa — mạng chặn nối thẳng", "amber");
+    setStatus("RELAY LINK", names.length
+      ? `Connected to ${names.join(", ")} via encrypted relay — direct link blocked`
+      : "Connected via encrypted relay — direct link blocked", "amber");
   } else {
-    setStatus(DEMO ? "DEMO — CHỜ TAB KIA" : "ĐANG CHỜ MÁY KIA",
-      DEMO ? "Mở link demo ở tab thứ hai trên trình duyệt này"
-           : "Gửi link cho máy kia, chờ kết nối", "amber");
+    setStatus(DEMO ? "DEMO — WAITING FOR OTHER TAB" : "WAITING FOR PEER",
+      DEMO ? "Open the demo link in a second tab of this browser"
+           : "Send the link to the other machine and wait", "amber");
   }
   refreshCounts();
 }
@@ -444,15 +447,15 @@ function show(view) {
   $("endBtn").hidden = view !== "room";
 }
 function renderTitle() {
-  $("roomTitle").textContent = state.title || "Phòng trao đổi";
-  document.title = (state.title || "Phòng chat") + " — Terminal Whisper";
+  $("roomTitle").textContent = state.title || "Chat room";
+  document.title = (state.title || "Chat room") + " — Terminal Whisper";
 }
 function renderParticipants() {
   const rows = [{
     name: state.me.name, mine: true, joinedAt: state.me.joinedAt,
     host: state.createdById ? state.createdById === clientId : state.createdBy === state.me.name
   }, ...onlinePeers().map((p) => ({
-    name: p.name || "Đang nối…", mine: false, joinedAt: p.joinedAt,
+    name: p.name || "Connecting…", mine: false, joinedAt: p.joinedAt,
     host: state.createdById ? state.createdById === p.clientId : state.createdBy === p.name,
     relay: p.via === "relay"
   }))];
@@ -460,8 +463,8 @@ function renderParticipants() {
     <li class="${p.mine ? "cur" : ""}">
       <span class="p-num">[${String(i + 1).padStart(2, "0")}]</span>
       <span class="led on"></span>
-      <span class="p-name">${esc(p.name)}${p.mine ? " (bạn)" : ""}</span>
-      ${p.host ? '<span class="badge accent">CHỦ PHÒNG</span>' : ""}
+      <span class="p-name">${esc(p.name)}${p.mine ? " (you)" : ""}</span>
+      ${p.host ? '<span class="badge accent">HOST</span>' : ""}
       ${p.relay ? '<span class="badge">RELAY</span>' : ""}
       <span class="p-meta">${p.joinedAt ? fmtTime(p.joinedAt) : ""}</span>
     </li>`).join("");
@@ -517,7 +520,7 @@ function renderMessages() {
   const box = $("messages");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
   if (!state.messages.length) {
-    box.innerHTML = '<div class="empty-note">_ chưa có tin nhắn nào _<br>Gửi link phòng cho máy kia rồi bắt đầu trao đổi.</div>';
+    box.innerHTML = "";
   } else {
     box.innerHTML = state.messages.map((m) => {
       const n = typing.shown.get(m.id);
@@ -543,16 +546,16 @@ function renderDecision() {
   }
   $("decisionBody").innerHTML = d.rows.map((r, i) => `
     <tr data-i="${i}">
-      <td><textarea class="input" rows="2" data-f="content" placeholder="Nội dung đã thống nhất…">${esc(r.content)}</textarea></td>
-      <td><input class="input" data-f="parties" value="${esc(r.parties)}" placeholder="Các bên"></td>
+      <td><textarea class="input" rows="2" data-f="content" placeholder="Agreed decision…">${esc(r.content)}</textarea></td>
+      <td><input class="input" data-f="parties" value="${esc(r.parties)}" placeholder="Parties"></td>
       <td><select class="select" data-f="status">${STATUSES.map((s) =>
-        `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-      <td><input class="input" data-f="note" value="${esc(r.note)}" placeholder="Ghi chú"></td>
-      <td><button class="del" type="button" data-del="${i}" title="Xóa dòng">✕</button></td>
+        `<option ${s === normStatus(r.status) ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+      <td><input class="input" data-f="note" value="${esc(r.note)}" placeholder="Note"></td>
+      <td><button class="del" type="button" data-del="${i}" title="Delete row">✕</button></td>
     </tr>`).join("");
   $("decisionMeta").textContent = d.updatedAt
-    ? `Bảng quyết định cập nhật lần cuối bởi ${d.updatedBy || "—"} lúc ${fmtTime(d.updatedAt)}.`
-    : "Chưa có bảng quyết định nào được lưu trong phiên này.";
+    ? `Decision table last updated by ${d.updatedBy || "—"} at ${fmtTime(d.updatedAt)}.`
+    : "No decision table saved in this session yet.";
 }
 function collectDecisionFromUI() {
   state.decision.summary = $("summaryText").value.trim();
@@ -595,7 +598,7 @@ function mergeMessages(incoming) {
 function mergeDecision(d) {
   if (!d || !(d.updatedAt > (state.decision.updatedAt || 0))) return false;
   if (state.decisionDirty) {
-    toast(`Bảng quyết định vừa được ${d.updatedBy || "máy kia"} cập nhật. Bạn đang sửa dở — bấm Lưu sẽ ghi đè bản đó.`);
+    toast(`The decision table was just updated by ${d.updatedBy || "the other machine"}. You have unsaved edits — saving will overwrite it.`);
     return false;
   }
   state.decision = d;
@@ -645,7 +648,7 @@ const handlers = {
       p.via = state.relay ? "relay" : "gone";
       p.lastSeen = Date.now();
       if (!state.relay && p.name) {
-        toast(`${p.name} đã rời phiên. Dữ liệu trên máy này vẫn còn đến khi kết thúc phiên.`);
+        toast(`${p.name} left the session. Data on this machine remains until the session ends.`);
       }
     }
     renderParticipants(); refreshStatus();
@@ -676,7 +679,7 @@ const handlers = {
     if (mergeMessages([m])) { queueTyping(m); renderMessages(); saveSession(); }
   },
   onDecision(d) {
-    if (mergeDecision(d)) { saveSession(); toast("Bảng quyết định đã được máy kia cập nhật."); }
+    if (mergeDecision(d)) { saveSession(); toast("The decision table was updated by the other machine."); }
   },
   onSync(d) {
     if (!d) return;
@@ -684,21 +687,21 @@ const handlers = {
     const added = mergeMessages(d.messages);
     mergeDecision(d.decision);
     renderTitle(); renderMessages(); saveSession();
-    if (added) toast(`Đã đồng bộ ${added} tin nhắn từ máy kia.`);
+    if (added) toast(`Synced ${added} message(s) from the other machine.`);
   },
   onEnd(by) {
-    finishSession(`${by} đã kết thúc phiên. Dữ liệu phiên đã bị hủy trên cả hai máy.`);
+    finishSession(`${by} ended the session. Session data has been destroyed on both machines.`);
   },
   onError(e) {
     if (state.ended || onlinePeers().length) { refreshStatus(); return; }
     if (e?.code === "peer-connect-failed") {
       // Nối thẳng bị chặn: đường relay mã hóa vẫn đang chạy song song.
-      setStatus("ĐANG NỐI QUA RELAY",
-        "Mạng chặn nối thẳng (NAT/tường lửa) — đang chuyển qua relay mã hóa, chờ vài giây.", "amber");
+      setStatus("CONNECTING VIA RELAY",
+        "Direct link blocked (NAT/firewall) — switching to the encrypted relay, wait a few seconds.", "amber");
       state.relay?.send("hello", helloPayload());
     } else if (e?.code === "relay-failed") {
-      setStatus("ĐANG CHỜ MÁY KIA",
-        "Chưa tới được relay bắt tay — kiểm tra mạng rồi chờ, app tự thử lại.", "amber");
+      setStatus("WAITING FOR PEER",
+        "Cannot reach the signaling relay yet — check the network, the app retries automatically.", "amber");
     }
     refreshCounts();
   }
@@ -747,7 +750,7 @@ async function finishSession(text) {
   state.decision = { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 };
   show("ended");
   $("endedText").textContent = text;
-  setStatus("PHIÊN ĐÃ KẾT THÚC", "Dữ liệu phiên đã hủy trên máy này", "");
+  setStatus("SESSION ENDED", "Session data destroyed on this machine", "");
   refreshCounts();
 }
 
@@ -789,7 +792,7 @@ const WEAK = ["sẽ làm", "phân công", "chịu trách nhiệm", "giao cho", "
 
 function quickSummary() {
   const msgs = state.messages;
-  if (!msgs.length) { toast("Chưa có tin nhắn nào để tóm tắt."); return; }
+  if (!msgs.length) { toast("No messages to summarize yet."); return; }
   const names = [...new Set(msgs.map((m) => m.name))];
   const rows = [], openIssues = [];
   for (const m of msgs) {
@@ -799,8 +802,8 @@ function quickSummary() {
     if (strong || weak) {
       rows.push({
         content: m.text, parties: names.join(", "),
-        status: strong ? "Đã thống nhất" : "Đang thảo luận",
-        note: `${m.name} nêu lúc ${fmtTime(m.clientTs)}`
+        status: strong ? "Agreed" : "Discussing",
+        note: `Raised by ${m.name} at ${fmtTime(m.clientTs)}`
       });
     } else if (m.text.includes("?") || t.includes("chưa rõ") || t.includes("chưa thống nhất")) {
       openIssues.push(`${m.name}: ${m.text}`);
@@ -808,36 +811,37 @@ function quickSummary() {
   }
   const span = `${fmtTime(msgs[0].clientTs)} – ${fmtTime(msgs[msgs.length - 1].clientTs)}`;
   state.decision = {
-    summary: `Cuộc trao đổi "${state.title}" gồm ${names.length} người (${names.join(", ")}), ` +
-      `${msgs.length} tin nhắn trong khoảng ${span}. ` +
+    summary: `The conversation "${state.title}" involved ${names.length} people (${names.join(", ")}), ` +
+      `${msgs.length} messages between ${span}. ` +
       (rows.length
-        ? `Ghi nhận ${rows.length} ý liên quan đến quyết định/phân công (xem bảng dưới, cần rà soát lại trước khi lưu).`
-        : "Chưa ghi nhận ý nào rõ ràng về quyết định trong nội dung chat."),
+        ? `Found ${rows.length} item(s) related to decisions or assignments (see the table below, review before saving).`
+        : "No clear decision items found in the chat yet."),
     rows, openIssues,
     updatedBy: state.decision.updatedBy, updatedAt: state.decision.updatedAt
   };
   state.decisionDirty = true;
   renderDecision(); saveSession();
-  toast("Đã tạo tóm tắt nhanh — rà soát bảng rồi bấm “Lưu cho cả hai máy”.");
+  toast("Quick summary ready — review the table, then save to both machines.");
 }
 
 async function aiSummary() {
   const key = $("geminiKey").value.trim();
-  if (!key) { toast("Dán khóa Gemini API vào ô bên dưới trước đã."); $("geminiKey").focus(); return; }
-  if (!state.messages.length) { toast("Chưa có tin nhắn nào để tóm tắt."); return; }
+  if (!key) { toast("Paste your Gemini API key below first."); $("geminiKey").focus(); return; }
+  if (!state.messages.length) { toast("No messages to summarize yet."); return; }
   localStorage.setItem("chatnhanh:geminiKey", key);
   const btn = $("aiSummaryBtn");
-  btn.disabled = true; btn.textContent = "Đang tóm tắt…";
+  btn.disabled = true; btn.textContent = "Summarizing…";
   try {
     const record = buildRecord();
-    const prompt = `Bạn là thư ký cuộc họp. Dưới đây là bản ghi JSON của một cuộc trao đổi giữa các bên.
-Hãy tóm tắt ý chính và lập bảng quyết định thống nhất giữa các bên.
-Chỉ trả về JSON đúng cấu trúc sau, không thêm chữ nào khác:
-{"summary":"tóm tắt ngắn gọn ý chính, các điểm đã thống nhất và điểm còn tranh luận",
- "decisions":[{"content":"nội dung quyết định","parties":"các bên liên quan/chịu trách nhiệm","status":"Đã thống nhất|Đang thảo luận|Chưa thống nhất","note":"thời hạn hoặc ghi chú nếu có"}],
- "openIssues":["vấn đề còn mở, chưa thống nhất"]}
-Bản ghi JSON:
-${JSON.stringify({ room: record.room, participants: record.participants, messages: record.messages })}`;
+    const prompt = `You are a meeting secretary. Below is the JSON record of a conversation between the parties.
+Summarize the key points and build the agreed decision table.
+Write the summary and all text fields in the same language as the conversation.
+Reply with JSON in exactly this structure, nothing else:
+{"summary":"brief summary of key points, agreements and open debates",
+ "decisions":[{"content":"decision content","parties":"parties involved/responsible","status":"Agreed|Discussing|Unresolved","note":"deadline or note if any"}],
+ "openIssues":["open, unresolved issue"]}
+JSON record:
+${JSON.stringify(buildRecord(), null, 1)}`;
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`,
       {
@@ -856,7 +860,7 @@ ${JSON.stringify({ room: record.room, participants: record.participants, message
       summary: parsed.summary || "",
       rows: (parsed.decisions || []).map((r) => ({
         content: r.content || "", parties: r.parties || "",
-        status: STATUSES.includes(r.status) ? r.status : "Đang thảo luận",
+        status: normStatus(r.status),
         note: r.note || ""
       })),
       openIssues: parsed.openIssues || [],
@@ -864,19 +868,19 @@ ${JSON.stringify({ room: record.room, participants: record.participants, message
     };
     state.decisionDirty = true;
     renderDecision(); saveSession();
-    toast("AI đã tóm tắt xong — rà soát bảng rồi bấm “Lưu cho cả hai máy”.");
+    toast("AI summary ready — review the table, then save to both machines.");
   } catch (err) {
     console.warn(err);
-    toast("Tóm tắt AI thất bại: " + err.message);
+    toast("AI summary failed: " + err.message);
   } finally {
-    btn.disabled = false; btn.textContent = "Tóm tắt bằng AI";
+    btn.disabled = false; btn.textContent = "[ AI SUMMARY ]";
   }
 }
 
 /* ---------------- Sự kiện giao diện ---------------- */
 function applyCrt(on) {
   document.body.classList.toggle("crt-off", !on);
-  $("themeBtn").textContent = on ? "CRT: BẬT" : "CRT: TẮT";
+  $("themeBtn").textContent = on ? "CRT: ON" : "CRT: OFF";
   localStorage.setItem("chatnhanh:crt", on ? "1" : "0");
 }
 applyCrt(localStorage.getItem("chatnhanh:crt") !== "0");
@@ -885,9 +889,9 @@ $("themeBtn").addEventListener("click", () => {
 });
 
 $("createRoomBtn").addEventListener("click", () => {
-  const title = $("newRoomTitle").value.trim() || "Phòng trao đổi";
+  const title = $("newRoomTitle").value.trim() || "Chat room";
   const name = $("newRoomName").value.trim();
-  if (!name) { toast("Nhập tên của bạn trước đã."); $("newRoomName").focus(); return; }
+  if (!name) { toast("Enter your name first."); $("newRoomName").focus(); return; }
   roomId = newId(20);
   roomPassword = DEMO ? "" : newId(24);
   state.title = title; state.createdBy = name; state.createdById = clientId;
@@ -901,13 +905,13 @@ $("createRoomBtn").addEventListener("click", () => {
     `?room=${roomId}${DEMO ? "&demo=1" : ""}${extra}${roomPassword ? "#" + roomPassword : ""}`);
   enterRoom(name);
   toast(DEMO
-    ? "Đã tạo phòng demo — mở link này ở tab thứ hai để chat thử."
-    : "Đã tạo phòng — bấm “Chia sẻ link” để gửi cho máy kia.");
+    ? "Demo room created — open this link in a second tab to try chatting."
+    : "Room created — use Share link to send it to the other machine.");
 });
 
 $("joinBtn").addEventListener("click", () => {
   const name = $("joinName").value.trim();
-  if (!name) { toast("Nhập tên của bạn trước đã."); $("joinName").focus(); return; }
+  if (!name) { toast("Enter your name first."); $("joinName").focus(); return; }
   enterRoom(name);
 });
 $("joinName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("joinBtn").click(); });
@@ -915,13 +919,13 @@ $("joinName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("joi
 $("shareBtn").addEventListener("click", async () => {
   const url = location.href;
   try {
-    if (navigator.share) { await navigator.share({ title: state.title || "Phòng chat", url }); return; }
+    if (navigator.share) { await navigator.share({ title: state.title || "Chat room", url }); return; }
     throw new Error("no share");
   } catch {
     await navigator.clipboard.writeText(url);
     toast(DEMO
-      ? "Đã sao chép link demo — chỉ mở được trên trình duyệt này."
-      : "Đã sao chép link phòng — gửi cho máy kia, giữ nguyên phần sau dấu #.");
+      ? "Demo link copied — it only opens in this browser."
+      : "Room link copied — send it to the other machine, keep the part after #.");
   }
 });
 
@@ -939,7 +943,7 @@ $("endConfirmBtn").addEventListener("click", async () => {
       new Promise((r) => setTimeout(r, 900))
     ]);
   } catch {}
-  finishSession("Bạn đã kết thúc phiên. Dữ liệu phiên đã bị hủy trên cả hai máy.");
+  finishSession("You ended the session. Session data has been destroyed on both machines.");
 });
 $("newSessionBtn").addEventListener("click", () => {
   location.href = location.pathname + (DEMO ? "?demo=1" : "");
@@ -1060,7 +1064,7 @@ $("composer").addEventListener("submit", (e) => {
   renderMessages(); saveSession();
   sendAll("msg", msg);
   if (!onlinePeers().length) {
-    toast("Đã ghi tin trên máy này — máy kia vào phòng sẽ tự đồng bộ.");
+    toast("Saved on this machine — it will sync when the other machine joins.");
   }
   composerInput.focus();
 });
@@ -1079,7 +1083,7 @@ $("decisionBody").addEventListener("click", (e) => {
   renderDecision(); saveSession();
 });
 $("addRowBtn").addEventListener("click", () => {
-  state.decision.rows.push({ content: "", parties: "", status: "Đang thảo luận", note: "" });
+  state.decision.rows.push({ content: "", parties: "", status: "Discussing", note: "" });
   state.decisionDirty = true;
   renderDecision();
   const rows = $("decisionBody").querySelectorAll("textarea[data-f='content']");
@@ -1099,8 +1103,8 @@ $("saveDecisionBtn").addEventListener("click", () => {
   renderDecision(); saveSession();
   sendAll("decision", state.decision);
   toast(onlinePeers().length
-    ? "Đã lưu bảng quyết định cho cả hai máy."
-    : "Đã lưu trên máy này — máy kia vào phòng sẽ tự đồng bộ.");
+    ? "Decision table saved to both machines."
+    : "Saved on this machine — it will sync when the other machine joins.");
 });
 
 function download(filename, content, type) {
@@ -1112,30 +1116,30 @@ function download(filename, content, type) {
 }
 $("downloadJsonBtn").addEventListener("click", () => {
   download(`chat-nhanh-${roomId}.json`, JSON.stringify(buildRecord(), null, 2), "application/json");
-  toast("Đã tải bản ghi JSON.");
+  toast("JSON record downloaded.");
 });
 $("copyJsonBtn").addEventListener("click", async () => {
   await navigator.clipboard.writeText(JSON.stringify(buildRecord(), null, 2));
-  toast("Đã sao chép JSON.");
+  toast("JSON copied.");
 });
 $("refreshJsonBtn").addEventListener("click", refreshJsonView);
 $("exportMdBtn").addEventListener("click", () => {
   collectDecisionFromUI();
   const d = state.decision;
   const lines = [
-    `# ${state.title || "Phòng trao đổi"} — Tóm tắt & bảng quyết định`,
-    "", "## Tóm tắt", d.summary || "(chưa có)",
-    "", "## Bảng quyết định thống nhất", "",
-    "| Nội dung quyết định | Bên liên quan | Trạng thái | Ghi chú |",
+    `# ${state.title || "Chat room"} — Summary & decision table`,
+    "", "## Summary", d.summary || "(none yet)",
+    "", "## Agreed decisions", "",
+    "| Decision | Parties | Status | Note |",
     "|---|---|---|---|",
     ...d.rows.map((r) => `| ${r.content.replace(/\|/g, "\\|")} | ${r.parties} | ${r.status} | ${r.note} |`),
-    "", "## Vấn đề còn mở",
-    ...(d.openIssues.length ? d.openIssues.map((s) => `- ${s}`) : ["- (không có)"]),
+    "", "## Open issues",
+    ...(d.openIssues.length ? d.openIssues.map((s) => `- ${s}`) : ["- (none)"]),
     "",
-    `Cập nhật bởi ${d.updatedBy || state.me.name} · ${new Date().toLocaleString("vi-VN")}`
+    `Updated by ${d.updatedBy || state.me.name} · ${new Date().toLocaleString("en-GB")}`
   ];
   download(`quyet-dinh-${roomId}.md`, lines.join("\n"), "text/markdown");
-  toast("Đã xuất bảng quyết định dạng Markdown.");
+  toast("Decision table exported as Markdown.");
 });
 
 /* ---------------- Khởi động ---------------- */
@@ -1143,9 +1147,9 @@ $("geminiKey").value = localStorage.getItem("chatnhanh:geminiKey") || "";
 if (!roomId) {
   show("landing");
   $("newRoomName").value = localStorage.getItem("chatnhanh:name") || "";
-  setStatus("SẴN SÀNG", DEMO
-    ? "Chế độ demo: tạo phòng rồi mở link ở tab thứ hai"
-    : "Tạo phòng, gửi link cho máy kia", "");
+  setStatus("READY", DEMO
+    ? "Demo mode: create a room, then open the link in a second tab"
+    : "Create a room, send the link to the other machine", "");
 } else {
   const saved = loadSession();
   restoreSession(saved);
@@ -1153,14 +1157,14 @@ if (!roomId) {
     enterRoom(saved.myName);   // tải lại trang giữa phiên: vào thẳng, dữ liệu còn nguyên
   } else {
     show("join");
-    $("joinTitle").textContent = state.title || "Vào phòng";
+    $("joinTitle").textContent = state.title || "Join room";
     $("joinName").value = localStorage.getItem("chatnhanh:name") || "";
-    setStatus("CHỜ VÀO PHÒNG", DEMO
-      ? "Nhập tên để vào phòng demo"
-      : "Nhập tên để nối thẳng tới máy kia", "amber");
+    setStatus("WAITING TO JOIN", DEMO
+      ? "Enter your name to join the demo room"
+      : "Enter your name to connect to the other machine", "amber");
     if (!DEMO && !roomPassword) {
       document.querySelector("#join .note").textContent =
-        "Link này thiếu phần mật khẩu sau dấu #. Hãy xin lại link đầy đủ từ người tạo phòng, nếu không hai máy sẽ không tìm thấy nhau.";
+        "This link is missing the password after #. Ask the room creator for the full link, otherwise the two machines cannot find each other.";
     }
     $("joinName").focus();
   }
