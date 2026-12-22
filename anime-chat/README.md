@@ -1,6 +1,6 @@
 # Miu — Anime Chat (prototype)
 
-Prototype giao diện app chat với nhân vật nữ anime **Miu** (22 tuổi, tóc nâu dài,
+Prototype giao diện app chat với nhân vật nữ anime **Miu** (20 tuổi, tóc nâu dài,
 áo len kem, nơ trắng). Nối model thật qua **Cloudflare Worker + Gemini free
 tier** (0 đồng, xem `worker/README.md`): nhập địa chỉ Worker + token ở mục
 **Kết nối AI** dưới khung chat, Miu trả lời kèm biểu cảm thuộc 17 giá trị và
@@ -8,6 +8,16 @@ nhớ 10 lượt gần nhất. Chưa nhập Worker, hoặc Worker lỗi/hết h�
 thì tự rơi về câu mẫu theo từ khóa (`mockReply` trong `app.js`).
 
 Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
+
+## Gọi video trực tiếp (Anam)
+
+Nút **Gọi video với Miu** mở cuộc gọi WebRTC với avatar người thật Miu
+(mẫu 3, 20 tuổi) trên Anam: nói tiếng Việt qua micro, Miu trả lời kèm
+khớp miệng/biểu cảm tạo sinh theo thời gian thực. API key Anam giữ ở
+Worker (secret `ANAM_API_KEY`), app chỉ xin session token qua
+`POST <worker>/anam-session` (xem `worker/README.md`). Gói Free Anam:
+30 phút/tháng, 1 phiên đồng thời; app tự ngắt sau 10 phút/cuộc gọi.
+Chat text vẫn qua Gemini như cũ.
 
 ## Biểu cảm (17, trưởng thành, thêm chút tinh nghịch)
 

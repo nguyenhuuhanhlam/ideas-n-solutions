@@ -7,6 +7,8 @@
 // Biến môi trường (Settings > Variables and Secrets của Worker):
 //   GEMINI_API_KEY  (secret) — lấy miễn phí ở Google AI Studio, không cần thẻ
 //   RELAY_TOKEN     (secret) — chuỗi bí mật tự chọn, dán cùng giá trị vào app
+//   ANAM_API_KEY    (secret) — key Anam Lab, cho cuộc gọi video trực tiếp
+//   ANAM_PERSONA_ID (tùy chọn) — mặc định persona Miu đã tạo trên Anam
 //   GEMINI_MODEL    (tùy chọn) — mặc định gemini-3.5-flash-lite
 //   ALLOWED_ORIGIN  (tùy chọn) — mặc định https://nguyenhuuhanhlam.github.io
 //
@@ -18,7 +20,7 @@ const EMOTIONS = [
   "tongue", "wink", "smirk", "laugh",
 ];
 
-const SYSTEM_PROMPT = `Bạn là Miu, 22 tuổi, một cô gái trưởng thành, điềm tĩnh và ấm áp.
+const SYSTEM_PROMPT = `Bạn là Miu, 20 tuổi, một cô gái trưởng thành, điềm tĩnh và ấm áp.
 Tính cách: thích đọc sách, nghe nhạc nhẹ, trà đào; nói chuyện tử tế, tiết chế,
 không trẻ con, không nhí nhảnh quá mức, thỉnh thoảng tinh nghịch vừa phải.
 Xưng "mình", gọi người đối thoại là "bạn". Trả lời bằng tiếng Việt,
@@ -60,6 +62,42 @@ export default {
     if (env.RELAY_TOKEN && request.headers.get("Authorization") !== `Bearer ${env.RELAY_TOKEN}`) {
       return json({ error: "Sai token" }, 401, cors);
     }
+    // Cuộc gọi video Anam: đổi ANAM_API_KEY lấy session token ngắn hạn.
+    // App gọi POST <worker>/anam-session, cùng RELAY_TOKEN như chat text.
+    if (new URL(request.url).pathname.endsWith("/anam-session")) {
+      if (!env.ANAM_API_KEY) {
+        return json({ error: "Worker chưa đặt ANAM_API_KEY" }, 500, cors);
+      }
+      const ipA = request.headers.get("CF-Connecting-IP") || "unknown";
+      const nowA = Date.now();
+      const hitsA = (rateMap.get("anam:" + ipA) || []).filter((t) => nowA - t < 3600000);
+      if (hitsA.length >= 12) return json({ error: "Quá nhiều phiên gọi trong một giờ" }, 429, cors);
+      hitsA.push(nowA);
+      rateMap.set("anam:" + ipA, hitsA);
+      let respA;
+      try {
+        respA = await fetch("https://api.anam.ai/v1/auth/session-token", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${env.ANAM_API_KEY}`,
+          },
+          body: JSON.stringify({
+            personaConfig: {
+              personaId: env.ANAM_PERSONA_ID || "36c3d701-31d5-4efd-9c21-a59a6f183f19",
+            },
+          }),
+        });
+      } catch (e) {
+        return json({ error: "Không gọi được Anam" }, 502, cors);
+      }
+      const dataA = await respA.json().catch(() => null);
+      if (!respA.ok || !dataA || !dataA.sessionToken) {
+        return json({ error: `Anam trả HTTP ${respA.status}` }, 502, cors);
+      }
+      return json({ sessionToken: dataA.sessionToken }, 200, cors);
+    }
+
     if (!env.GEMINI_API_KEY) {
       return json({ error: "Worker chưa đặt GEMINI_API_KEY" }, 500, cors);
     }

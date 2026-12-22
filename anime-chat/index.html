@@ -55,6 +55,15 @@
         <img class="blink-layer" id="blinkLayer" src="assets/miu-neutral-blink.webp" alt="" aria-hidden="true">
         <div class="thought" id="thought" hidden></div>
         <div class="emotion-pill" id="emotionPill">Bình thường</div>
+        <video class="anam-video" id="anamVideo" poster="assets/miu-20.webp" playsinline hidden></video>
+      </div>
+
+      <div class="call-bar">
+        <button type="button" id="callBtn" class="call-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+          <span id="callBtnLabel">Gọi video với Miu</span>
+        </button>
+        <span class="call-status" id="callStatus">Cuộc gọi trực tiếp qua Anam · gói Free 30 phút/tháng</span>
       </div>
 
     </section>
@@ -99,5 +108,6 @@
     </section>
   </main>
   <script src="app.js"></script>
+  <script type="module" src="anam-call.js"></script>
 </body>
 </html>
