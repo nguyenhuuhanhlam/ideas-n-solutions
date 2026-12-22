@@ -9,11 +9,13 @@ thì tự rơi về câu mẫu theo từ khóa (`mockReply` trong `app.js`).
 
 Live: https://nguyenhuuhanhlam.github.io/ideas-n-solutions/anime-chat/
 
-## Gọi video trực tiếp (Anam)
+## Miu đọc câu trả lời (Anam, không cần micro)
 
-Nút **Gọi video với Miu** mở cuộc gọi WebRTC với avatar người thật Miu
-(mẫu 3, 20 tuổi) trên Anam: nói tiếng Việt qua micro, Miu trả lời kèm
-khớp miệng/biểu cảm tạo sinh theo thời gian thực. API key Anam giữ ở
+Ảnh chính trên sân khấu là người mẫu Miu 20 tuổi (mẫu 3). Nút
+**Bật Miu nói** mở phiên WebRTC với avatar Anam ở chế độ tắt micro
+(`disableInputAudio`): người dùng vẫn chat text như cũ, mỗi câu trả lời
+(Gemini hoặc câu mẫu) được gửi qua `client.talk()` để nhân vật đọc
+thành tiếng kèm khớp miệng/biểu cảm tạo sinh theo thời gian thực. API key Anam giữ ở
 Worker (secret `ANAM_API_KEY`), app chỉ xin session token qua
 `POST <worker>/anam-session` (xem `worker/README.md`). Gói Free Anam:
 30 phút/tháng, 1 phiên đồng thời; app tự ngắt sau 10 phút/cuộc gọi.

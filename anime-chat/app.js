@@ -225,6 +225,8 @@ async function miuReply(userText) {
   setEmotion(reply.emotion);
   chatStatus.textContent = "Miu đang nói...";
 
+  // Nếu phiên Anam đang bật, Miu đọc đúng câu trả lời này (không cần micro).
+  if (window.miuSpeak) window.miuSpeak(reply.text);
   const bubble = addMessage("", "miu");
   for (const ch of reply.text) {
     bubble.textContent += ch;
@@ -283,7 +285,7 @@ document.getElementById("clearBtn").addEventListener("click", () => {
 });
 
 function greet() {
-  addMessage("Chào bạn, mình là Miu. Đây là bản prototype — mình trả lời bằng câu mẫu và đổi biểu cảm theo nội dung bạn nhắn. Bạn cứ kể chuyện của mình nhé.", "miu");
+  addMessage("Chào bạn, mình là Miu. Bạn cứ nhắn tin, mình sẽ trả lời — bật nút Miu nói thì mình đọc luôn câu trả lời cho bạn nghe.", "miu");
 }
 
 /* Chớp mắt mẫu cho biểu cảm neutral: lớp mắt nhắm căn khớp từ chính ảnh

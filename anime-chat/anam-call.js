@@ -1,4 +1,6 @@
-// Cuộc gọi video trực tiếp với Miu qua Anam (avatar mẫu 3, 20 tuổi).
+// Miu nói qua Anam (avatar mẫu 3, 20 tuổi): chat text như cũ, câu trả lời
+// được nhân vật đọc thành tiếng kèm khớp miệng. Không dùng micro
+// (disableInputAudio) — app.js gọi window.miuSpeak(replyText) sau mỗi câu.
 // API key Anam nằm ở Cloudflare Worker (secret ANAM_API_KEY); app chỉ xin
 // session token ngắn hạn qua endpoint POST <worker>/anam-session, kèm
 // RELAY_TOKEN như chat text. SDK Anam nạp lười từ esm.sh khi bấm gọi.
@@ -63,33 +65,31 @@ async function startCall() {
   setStatus("Đang xin phiên Anam qua Worker…");
   try {
     const sessionToken = await fetchSessionToken();
-    setStatus("Đang tải SDK và mở camera/micro…");
+    setStatus("Đang tải SDK và mở phiên Miu nói…");
     const { createClient } = await import(SDK_URL);
-    client = createClient(sessionToken);
+    client = createClient(sessionToken, { disableInputAudio: true });
     videoEl.hidden = false;
     characterWrap.classList.add("is-calling");
     await client.streamToVideoElement("anamVideo");
     startedAt = Date.now();
-    callBtnLabel.textContent = "Kết thúc cuộc gọi";
+    callBtnLabel.textContent = "Tắt Miu nói";
     callBtn.classList.add("is-live");
-    setStatus("Đang gọi · 00:00 · nói tiếng Việt với Miu nhé");
+    setStatus("Miu đang sẵn sàng · 00:00 · gõ tin nhắn, Miu sẽ đọc câu trả lời");
     timerId = setInterval(() => {
       if (Date.now() - startedAt >= MAX_CALL_MS) {
         stopCall("Đã tự ngắt sau 10 phút để giữ hạn mức Free.");
         return;
       }
-      setStatus(`Đang gọi · ${fmtElapsed()} · nói tiếng Việt với Miu nhé`);
+      setStatus(`Miu đang sẵn sàng · ${fmtElapsed()} · gõ tin nhắn, Miu sẽ đọc câu trả lời`);
     }, 1000);
   } catch (e) {
     await cleanup();
     const msg = String((e && e.message) || e);
-    setStatus(/permission|denied|NotAllowed/i.test(msg)
-      ? "Trình duyệt chưa cấp quyền micro. Cho phép micro rồi bấm gọi lại."
-      : `Chưa gọi được: ${msg}`);
+    setStatus(`Chưa bật được Miu nói: ${msg}`);
   } finally {
     calling = false;
     callBtn.disabled = false;
-    if (!client) callBtnLabel.textContent = "Gọi video với Miu";
+    if (!client) callBtnLabel.textContent = "Bật Miu nói";
   }
 }
 
@@ -109,9 +109,22 @@ async function stopCall(note) {
   callBtn.disabled = true;
   await cleanup();
   callBtn.disabled = false;
-  callBtnLabel.textContent = "Gọi video với Miu";
-  setStatus(note || "Đã kết thúc cuộc gọi.");
+  callBtnLabel.textContent = "Bật Miu nói";
+  setStatus(note || "Đã tắt Miu nói. Chat text vẫn dùng bình thường.");
 }
+
+// app.js gọi sau mỗi câu trả lời: nhân vật đọc đúng văn bản đó.
+window.miuSpeak = async (text) => {
+  if (!client || !text) return false;
+  try {
+    if (client.interruptPersona) client.interruptPersona();
+    await client.talk(String(text).slice(0, 600));
+    return true;
+  } catch (e) {
+    setStatus(`Miu chưa đọc được câu này: ${String((e && e.message) || e)}`);
+    return false;
+  }
+};
 
 callBtn.addEventListener("click", () => {
   if (calling) return;
