@@ -983,7 +983,7 @@ $("tabs").addEventListener("click", (e) => {
 const composerInput = $("composerInput");
 const termInput = (() => {
   const input = composerInput, render = $("termRender");
-  const before = $("tiBefore"), cursor = $("tiCursor"),
+  const before = $("tiBefore"), comp = $("tiComp"), cursor = $("tiCursor"),
         after = $("tiAfter"), placeholder = $("tiPlaceholder");
   let composing = null; // {text, start} khi đang gõ dấu bằng IME
   let blinkTimer = 0;
@@ -993,16 +993,22 @@ const termInput = (() => {
     let caret = input.selectionDirection === "backward"
       ? input.selectionStart : input.selectionEnd;
     if (caret == null) caret = value.length;
+    // input.value đã chứa sẵn chữ đang composition (trình duyệt chèn vào),
+    // không chèn thêm lần nữa — chèn thêm sẽ nhân đôi ký tự trước dấu nhắc.
     if (composing) {
-      value = value.slice(0, composing.start) + composing.text +
-              value.slice(composing.start);
-      caret = composing.start + composing.text.length;
+      caret = Math.min(value.length, composing.start + composing.text.length);
     }
     return { value, caret };
   }
   function draw() {
     const { value, caret } = view();
-    before.textContent = value.slice(0, caret);
+    if (composing) {
+      before.textContent = value.slice(0, composing.start);
+      comp.textContent = value.slice(composing.start, caret);
+    } else {
+      before.textContent = value.slice(0, caret);
+      comp.textContent = "";
+    }
     cursor.textContent = value[caret] || " ";
     after.textContent = value.slice(caret + 1);
     placeholder.hidden = value.length > 0;
