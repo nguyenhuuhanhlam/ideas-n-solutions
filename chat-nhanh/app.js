@@ -382,7 +382,7 @@ function toast(msg) {
 function fmtTime(ts) {
   const d = new Date(ts);
   const pad = (n) => String(n).padStart(2, "0");
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   const t = new Date();
   const sameDay = d.getDate() === t.getDate() && d.getMonth() === t.getMonth() &&
     d.getFullYear() === t.getFullYear();
