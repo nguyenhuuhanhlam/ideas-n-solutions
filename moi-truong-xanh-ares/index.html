@@ -32,26 +32,20 @@ a:hover,a:focus{text-decoration:none}
 a:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:2px}
 img{max-width:100%;display:block}
 
-/* ---------- gentle animated water-wave background ---------- */
+/* ---------- animated water-wave background (CSS keyframes) ---------- */
 .water-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
   background-image:var(--grain),linear-gradient(180deg,#e9f4fa 0%,#f7fbfd 30%,#ffffff 55%,#eef7f1 100%);
   background-size:180px 180px,100% 100%;background-blend-mode:soft-light,normal}
-.water-bg svg{position:absolute;left:0;top:0;width:200%;height:100%;display:block}
-.water-bg path{fill:none;stroke-linecap:round}
-.water-bg .wash{stroke-width:30;opacity:.035}
-.water-bg .line{stroke-width:1.4}
-.water-bg .blue{stroke:#1f8fc9}
-.water-bg .green{stroke:#22a35c}
-.water-bg .teal{stroke:#0e6b4a}
-.water-bg .o1{opacity:.13}.water-bg .o2{opacity:.09}.water-bg .o3{opacity:.06}
-.water-bg g{will-change:transform;animation:wave-drift 78s linear infinite}
-.water-bg g.slow{animation-duration:118s;animation-direction:reverse}
-.water-bg g.mid{animation-duration:96s}
-@keyframes wave-drift{
-  0%{transform:translate3d(0,0,0)}
-  50%{transform:translate3d(-180px,7px,0)}
-  100%{transform:translate3d(-360px,0,0)}
-}
+.water-bg .wave{position:absolute;left:0;width:calc(100% + 600px);height:230px;
+  background-repeat:repeat-x;background-size:600px 100%;will-change:transform;
+  animation:wave-slide 14s linear infinite,wave-bob 7s ease-in-out infinite alternate}
+.water-bg .w1{top:2%;height:260px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%231f8fc9' fill-opacity='.13'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%231f8fc9' stroke-opacity='.55' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%231f8fc9' stroke-opacity='.28' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");animation-duration:13s,6.5s}
+.water-bg .w2{top:24%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%2322a35c' fill-opacity='.11'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%23128a47' stroke-opacity='.50' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%23128a47' stroke-opacity='.25' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:210px;animation-duration:17s,8s;animation-direction:reverse,alternate}
+.water-bg .w3{top:47%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%235db3dd' fill-opacity='.12'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%232a9ad6' stroke-opacity='.48' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%232a9ad6' stroke-opacity='.24' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:90px;animation-duration:11s,5.5s}
+.water-bg .w4{top:70%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%230e6b4a' fill-opacity='.09'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%230e6b4a' stroke-opacity='.42' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%230e6b4a' stroke-opacity='.22' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:330px;animation-duration:18s,9s;animation-direction:reverse,alternate}
+.water-bg .w5{top:88%;height:200px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%2322a35c' fill-opacity='.11'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%23128a47' stroke-opacity='.50' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%23128a47' stroke-opacity='.25' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:150px;animation-duration:15s,7.5s}
+@keyframes wave-slide{from{transform:translateX(0)}to{transform:translateX(-600px)}}
+@keyframes wave-bob{from{translate:0 -6px}to{translate:0 8px}}
 main,footer{position:relative;z-index:1}
 .wrap{max-width:1440px;margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
 button{font:inherit;cursor:pointer;min-height:36px}
@@ -256,7 +250,7 @@ footer a:hover{color:#a9e8c4}
 /* content is always visible; .rv only marks count-up observation */
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .water-bg g{animation:none}
+  .water-bg .wave{animation:none}
 }
 
 /* ---------- responsive ---------- */
@@ -298,24 +292,11 @@ footer a:hover{color:#a9e8c4}
 </head>
 <body>
 <div class="water-bg" aria-hidden="true">
-  <svg viewBox="0 0 2880 1000" preserveAspectRatio="none" focusable="false">
-    <g class="slow">
-      <path class="wash blue" d="M-360 210 Q-270 178 -180 210 T0 210 T180 210 T360 210 T540 210 T720 210 T900 210 T1080 210 T1260 210 T1440 210 T1620 210 T1800 210 T1980 210 T2160 210 T2340 210 T2520 210 T2700 210 T2880 210 T3060 210 T3240 210"/>
-      <path class="wash green" d="M-360 640 Q-270 606 -180 640 T0 640 T180 640 T360 640 T540 640 T720 640 T900 640 T1080 640 T1260 640 T1440 640 T1620 640 T1800 640 T1980 640 T2160 640 T2340 640 T2520 640 T2700 640 T2880 640 T3060 640 T3240 640"/>
-    </g>
-    <g>
-      <path class="line blue o1" d="M-360 96 Q-270 70 -180 96 T0 96 T180 96 T360 96 T540 96 T720 96 T900 96 T1080 96 T1260 96 T1440 96 T1620 96 T1800 96 T1980 96 T2160 96 T2340 96 T2520 96 T2700 96 T2880 96 T3060 96 T3240 96"/>
-      <path class="line teal o3" d="M-360 300 Q-270 272 -180 300 T0 300 T180 300 T360 300 T540 300 T720 300 T900 300 T1080 300 T1260 300 T1440 300 T1620 300 T1800 300 T1980 300 T2160 300 T2340 300 T2520 300 T2700 300 T2880 300 T3060 300 T3240 300"/>
-      <path class="line green o2" d="M-360 520 Q-270 490 -180 520 T0 520 T180 520 T360 520 T540 520 T720 520 T900 520 T1080 520 T1260 520 T1440 520 T1620 520 T1800 520 T1980 520 T2160 520 T2340 520 T2520 520 T2700 520 T2880 520 T3060 520 T3240 520"/>
-      <path class="line blue o2" d="M-360 770 Q-270 740 -180 770 T0 770 T180 770 T360 770 T540 770 T720 770 T900 770 T1080 770 T1260 770 T1440 770 T1620 770 T1800 770 T1980 770 T2160 770 T2340 770 T2520 770 T2700 770 T2880 770 T3060 770 T3240 770"/>
-    </g>
-    <g class="mid">
-      <path class="line green o2" d="M-360 175 Q-270 146 -180 175 T0 175 T180 175 T360 175 T540 175 T720 175 T900 175 T1080 175 T1260 175 T1440 175 T1620 175 T1800 175 T1980 175 T2160 175 T2340 175 T2520 175 T2700 175 T2880 175 T3060 175 T3240 175"/>
-      <path class="line blue o3" d="M-360 405 Q-270 376 -180 405 T0 405 T180 405 T360 405 T540 405 T720 405 T900 405 T1080 405 T1260 405 T1440 405 T1620 405 T1800 405 T1980 405 T2160 405 T2340 405 T2520 405 T2700 405 T2880 405 T3060 405 T3240 405"/>
-      <path class="line teal o3" d="M-360 640 Q-270 610 -180 640 T0 640 T180 640 T360 640 T540 640 T720 640 T900 640 T1080 640 T1260 640 T1440 640 T1620 640 T1800 640 T1980 640 T2160 640 T2340 640 T2520 640 T2700 640 T2880 640 T3060 640 T3240 640"/>
-      <path class="line green o1" d="M-360 895 Q-270 866 -180 895 T0 895 T180 895 T360 895 T540 895 T720 895 T900 895 T1080 895 T1260 895 T1440 895 T1620 895 T1800 895 T1980 895 T2160 895 T2340 895 T2520 895 T2700 895 T2880 895 T3060 895 T3240 895"/>
-    </g>
-  </svg>
+  <div class="wave w1"></div>
+  <div class="wave w2"></div>
+  <div class="wave w3"></div>
+  <div class="wave w4"></div>
+  <div class="wave w5"></div>
 </div>
 <header>
   <div class="wrap hbar">
