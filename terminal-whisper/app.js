@@ -1185,9 +1185,7 @@ function fileCardHtml(c) {
   return `
       <div class="msg ${isHostMsg(c) ? "host" : "guest"} ${c.clientId === clientId ? "mine" : ""}" data-file-id="${esc(c.id)}">
         <div class="meta">[${fmtTime(c.clientTs)}] <b>${esc(c.name)}</b></div>
-        <div class="bubble file-card">▸ FILE ${esc(c.fileName)} (${fmtSize(c.size)})
-          <div class="file-status">${status}${dl}</div>${bar}
-        </div>
+        <div class="bubble file-card">▸ FILE ${esc(c.fileName)} (${fmtSize(c.size)})<div class="file-status">${status}${dl}</div>${bar}</div>
       </div>`;
 }
 function updateFileCard(c) {
