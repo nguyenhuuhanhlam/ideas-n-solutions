@@ -387,10 +387,23 @@ function fmtTime(ts) {
 }
 const iso = (ts) => ts ? new Date(ts).toISOString() : null;
 
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let statusTimer = 0, statusShown = "";
 function setStatus(main, sub, led) {
-  $("statusMain").textContent = main;
   $("statusSub").textContent = sub;
-  $("led").className = "ft-led" + (led ? " ft-on" + (led === "green" ? "" : " ft-" + led) : "");
+  $("led").className = "led" + (led ? " on" + (led === "green" ? "" : " " + led) : "");
+  if (main === statusShown) return;
+  statusShown = main;
+  clearInterval(statusTimer);
+  const el = $("statusMain");
+  if (REDUCED_MOTION) { el.textContent = main; return; }
+  // Gõ từng ký tự kiểu terminal khi trạng thái đổi.
+  let i = 0;
+  el.textContent = "";
+  statusTimer = setInterval(() => {
+    el.textContent = main.slice(0, ++i);
+    if (i >= main.length) clearInterval(statusTimer);
+  }, 22);
 }
 function onlinePeers() {
   const now = Date.now();
@@ -444,13 +457,13 @@ function renderParticipants() {
     relay: p.via === "relay"
   }))];
   $("participants").innerHTML = rows.map((p, i) => `
-    <li class="${p.mine ? "ft-cur" : ""}">
-      <span class="ft-num">${String(i + 1).padStart(2, "0")}</span>
-      <span class="ft-led ft-on"></span>
-      <span class="ft-nm">${esc(p.name)}${p.mine ? " (bạn)" : ""}</span>
-      ${p.host ? '<span class="ft-badge ft-accent">Chủ phòng</span>' : ""}
-      ${p.relay ? '<span class="ft-badge">Relay</span>' : ""}
-      <span class="ft-meta">${p.joinedAt ? fmtTime(p.joinedAt) : ""}</span>
+    <li class="${p.mine ? "cur" : ""}">
+      <span class="p-num">[${String(i + 1).padStart(2, "0")}]</span>
+      <span class="led on"></span>
+      <span class="p-name">${esc(p.name)}${p.mine ? " (bạn)" : ""}</span>
+      ${p.host ? '<span class="badge accent">CHỦ PHÒNG</span>' : ""}
+      ${p.relay ? '<span class="badge">RELAY</span>' : ""}
+      <span class="p-meta">${p.joinedAt ? fmtTime(p.joinedAt) : ""}</span>
     </li>`).join("");
 }
 function isHostMsg(m) {
@@ -458,17 +471,63 @@ function isHostMsg(m) {
   return state.createdById ? m.clientId === state.createdById
     : !!state.createdBy && m.name === state.createdBy;
 }
+/* Gõ từng ký tự cho tin đến: ~24 ký tự/giây, tin dài tự tăng tốc để xong
+   trong tối đa ~1,5 giây; bấm vào tin đang gõ để hiện hết ngay.
+   Tin đồng bộ hàng loạt và tin của mình hiện ngay. */
+const typing = { queue: [], current: null, shown: new Map(), timer: 0 };
+function queueTyping(m) {
+  if (REDUCED_MOTION || m.clientId === clientId) return;
+  typing.shown.set(m.id, 0);
+  typing.queue.push(m.id);
+  pumpTyping();
+}
+function pumpTyping() {
+  if (typing.current || !typing.queue.length) return;
+  const id = typing.queue.shift();
+  const m = state.messages.find((x) => x.id === id);
+  if (!m) { pumpTyping(); return; }
+  typing.current = id;
+  const cps = Math.min(420, Math.max(24, m.text.length / 1.5));
+  const step = Math.max(1, Math.round(cps / 60));
+  typing.timer = setInterval(() => {
+    const n = Math.min(m.text.length, (typing.shown.get(id) || 0) + step);
+    typing.shown.set(id, n);
+    const el = document.querySelector(`.msg[data-id="${CSS.escape(id)}"] .bubble`);
+    if (el) {
+      el.innerHTML = esc(m.text.slice(0, n)) +
+        (n < m.text.length ? '<span class="tcursor"></span>' : "");
+      const box = $("messages");
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < 220) {
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+    if (n >= m.text.length) finishTyping(id);
+  }, 16);
+}
+function finishTyping(id) {
+  clearInterval(typing.timer);
+  typing.shown.delete(id);
+  if (typing.current === id) typing.current = null;
+  typing.queue = typing.queue.filter((x) => x !== id);
+  renderMessages();
+  pumpTyping();
+}
 function renderMessages() {
   const box = $("messages");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
   if (!state.messages.length) {
-    box.innerHTML = '<div class="empty-note">Chưa có tin nhắn nào.<br>Gửi link phòng cho máy kia rồi bắt đầu trao đổi.</div>';
+    box.innerHTML = '<div class="empty-note">_ chưa có tin nhắn nào _<br>Gửi link phòng cho máy kia rồi bắt đầu trao đổi.</div>';
   } else {
-    box.innerHTML = state.messages.map((m) => `
-      <div class="msg ${isHostMsg(m) ? "host" : "guest"} ${m.clientId === clientId ? "mine" : ""}">
+    box.innerHTML = state.messages.map((m) => {
+      const n = typing.shown.get(m.id);
+      const isTyping = n !== undefined && n < m.text.length;
+      const text = isTyping ? m.text.slice(0, n) : m.text;
+      return `
+      <div class="msg ${isHostMsg(m) ? "host" : "guest"} ${m.clientId === clientId ? "mine" : ""}${isTyping ? " typing" : ""}" data-id="${esc(m.id)}">
         <div class="meta">[${fmtTime(m.clientTs)}] <b>${esc(m.name)}</b></div>
-        <div class="bubble">${esc(m.text)}</div>
-      </div>`).join("");
+        <div class="bubble">${esc(text)}${isTyping ? '<span class="tcursor"></span>' : ""}</div>
+      </div>`;
+    }).join("");
     if (nearBottom || state.messages[state.messages.length - 1]?.clientId === clientId) {
       box.scrollTop = box.scrollHeight;
     }
@@ -483,11 +542,11 @@ function renderDecision() {
   }
   $("decisionBody").innerHTML = d.rows.map((r, i) => `
     <tr data-i="${i}">
-      <td><textarea class="ft-input" rows="2" data-f="content" placeholder="Nội dung đã thống nhất…">${esc(r.content)}</textarea></td>
-      <td><input class="ft-input" data-f="parties" value="${esc(r.parties)}" placeholder="Các bên"></td>
-      <td><select class="ft-select" data-f="status">${STATUSES.map((s) =>
+      <td><textarea class="input" rows="2" data-f="content" placeholder="Nội dung đã thống nhất…">${esc(r.content)}</textarea></td>
+      <td><input class="input" data-f="parties" value="${esc(r.parties)}" placeholder="Các bên"></td>
+      <td><select class="select" data-f="status">${STATUSES.map((s) =>
         `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select></td>
-      <td><input class="ft-input" data-f="note" value="${esc(r.note)}" placeholder="Ghi chú"></td>
+      <td><input class="input" data-f="note" value="${esc(r.note)}" placeholder="Ghi chú"></td>
       <td><button class="del" type="button" data-del="${i}" title="Xóa dòng">✕</button></td>
     </tr>`).join("");
   $("decisionMeta").textContent = d.updatedAt
@@ -613,7 +672,7 @@ const handlers = {
     state.relay?.send("hello", helloPayload());
   },
   onMsg(m) {
-    if (mergeMessages([m])) { renderMessages(); saveSession(); }
+    if (mergeMessages([m])) { queueTyping(m); renderMessages(); saveSession(); }
   },
   onDecision(d) {
     if (mergeDecision(d)) { saveSession(); toast("Bảng quyết định đã được máy kia cập nhật."); }
@@ -814,16 +873,14 @@ ${JSON.stringify({ room: record.room, participants: record.participants, message
 }
 
 /* ---------------- Sự kiện giao diện ---------------- */
-const THEMES = ["", "amber", "terminal"];
-function applyTheme(t) {
-  if (t) document.documentElement.dataset.ftTheme = t;
-  else delete document.documentElement.dataset.ftTheme;
-  localStorage.setItem("chatnhanh:theme", t);
+function applyCrt(on) {
+  document.body.classList.toggle("crt-off", !on);
+  $("themeBtn").textContent = on ? "CRT: BẬT" : "CRT: TẮT";
+  localStorage.setItem("chatnhanh:crt", on ? "1" : "0");
 }
-applyTheme(localStorage.getItem("chatnhanh:theme") || "");
+applyCrt(localStorage.getItem("chatnhanh:crt") !== "0");
 $("themeBtn").addEventListener("click", () => {
-  const cur = document.documentElement.dataset.ftTheme || "";
-  applyTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
+  applyCrt(document.body.classList.contains("crt-off"));
 });
 
 $("createRoomBtn").addEventListener("click", () => {
@@ -867,13 +924,13 @@ $("shareBtn").addEventListener("click", async () => {
   }
 });
 
-$("endBtn").addEventListener("click", () => $("endDialog").classList.add("ft-open"));
-$("endCancelBtn").addEventListener("click", () => $("endDialog").classList.remove("ft-open"));
+$("endBtn").addEventListener("click", () => $("endDialog").classList.add("open"));
+$("endCancelBtn").addEventListener("click", () => $("endDialog").classList.remove("open"));
 $("endDialog").addEventListener("click", (e) => {
-  if (e.target === $("endDialog")) $("endDialog").classList.remove("ft-open");
+  if (e.target === $("endDialog")) $("endDialog").classList.remove("open");
 });
 $("endConfirmBtn").addEventListener("click", async () => {
-  $("endDialog").classList.remove("ft-open");
+  $("endDialog").classList.remove("open");
   // Báo máy kia hủy dữ liệu trước, chờ ngắn cho tin kịp đi rồi mới đóng.
   try {
     await Promise.race([
@@ -887,11 +944,15 @@ $("newSessionBtn").addEventListener("click", () => {
   location.href = location.pathname + (DEMO ? "?demo=1" : "");
 });
 
+$("messages").addEventListener("click", (e) => {
+  const el = e.target.closest(".msg.typing");
+  if (el) finishTyping(el.dataset.id);
+});
 $("tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-pane]");
   if (!btn) return;
-  $("tabs").querySelectorAll(".ft-tab").forEach((b) =>
-    b.classList.toggle("ft-cur", b === btn));
+  $("tabs").querySelectorAll(".tab").forEach((b) =>
+    b.classList.toggle("cur", b === btn));
   for (const p of ["chat", "decision", "json"]) {
     $("pane-" + p).hidden = p !== btn.dataset.pane;
   }
