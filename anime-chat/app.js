@@ -154,11 +154,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- Kết nối AI qua Cloudflare Worker ---------- */
 const AI_SETTINGS_KEY = "miu-ai-settings";
+const DEFAULT_WORKER_URL = "https://miu-chat.nguyenhuuhanhlam.workers.dev";
+
+// Chuẩn hóa địa chỉ Worker: thêm https:// nếu thiếu, bỏ đuôi /anam-session,
+// và nếu dán nhầm địa chỉ app GitHub Pages (POST vào đó trả 405) thì dùng
+// địa chỉ Worker mặc định.
+function normalizeWorkerUrl(raw) {
+  let v = String(raw || "").trim();
+  if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+  try {
+    const u = new URL(v);
+    if (u.hostname.endsWith(".github.io")) return DEFAULT_WORKER_URL;
+    if (u.hostname.endsWith(".workers.dev")) u.protocol = "https:";
+    u.pathname = u.pathname.replace(/\/anam-session\/?$/, "").replace(/\/+$/, "");
+    u.search = "";
+    u.hash = "";
+    return u.pathname === "/" ? u.origin : u.origin + u.pathname;
+  } catch (e) {
+    return v.replace(/\/+$/, "");
+  }
+}
+
 let aiSettings = { url: "", token: "" };
 try {
   const saved = JSON.parse(localStorage.getItem(AI_SETTINGS_KEY) || "null");
   if (saved && typeof saved === "object") aiSettings = { ...aiSettings, ...saved };
 } catch (e) { /* cài đặt hỏng thì dùng mặc định */ }
+aiSettings.url = normalizeWorkerUrl(aiSettings.url);
 const chatHistory = []; // [{role: "user"|"miu", text}] — gửi kèm 10 lượt gần nhất
 
 function saveAiSettings() {
@@ -309,7 +332,7 @@ const workerTokenEl = document.getElementById("workerToken");
 workerUrlEl.value = aiSettings.url;
 workerTokenEl.value = aiSettings.token;
 workerUrlEl.addEventListener("input", () => {
-  aiSettings.url = workerUrlEl.value.trim();
+  aiSettings.url = normalizeWorkerUrl(workerUrlEl.value);
   saveAiSettings();
   updateAiNote();
 });

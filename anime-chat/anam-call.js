@@ -7,6 +7,28 @@
 
 const SDK_URL = "https://esm.sh/@anam-ai/js-sdk@4.31.0";
 const MAX_CALL_MS = 10 * 60 * 1000; // tự ngắt sau 10 phút để giữ hạn mức Free
+const DEFAULT_WORKER_URL = "https://miu-chat.nguyenhuuhanhlam.workers.dev";
+
+// Chuẩn hóa địa chỉ Worker: thêm https:// nếu thiếu, bỏ đuôi /anam-session,
+// và nếu dán nhầm địa chỉ app GitHub Pages (POST vào đó trả 405) thì dùng
+// địa chỉ Worker mặc định.
+function normalizeWorkerUrl(raw) {
+  let v = String(raw || "").trim();
+  if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+  try {
+    const u = new URL(v);
+    if (u.hostname.endsWith(".github.io")) return DEFAULT_WORKER_URL;
+    if (u.hostname.endsWith(".workers.dev")) u.protocol = "https:";
+    u.pathname = u.pathname.replace(/\/anam-session\/?$/, "").replace(/\/+$/, "");
+    u.search = "";
+    u.hash = "";
+    return u.pathname === "/" ? u.origin : u.origin + u.pathname;
+  } catch (e) {
+    return v.replace(/\/+$/, "");
+  }
+}
+
 
 const callBtn = document.getElementById("callBtn");
 const callBtnLabel = document.getElementById("callBtnLabel");
@@ -37,12 +59,9 @@ function fmtElapsed() {
 }
 
 async function fetchSessionToken() {
-  const { url, token } = readSettings();
-  if (!url) {
-    const details = document.querySelector(".ai-settings");
-    if (details) details.open = true;
-    throw new Error("Chưa nhập địa chỉ Worker ở mục Kết nối AI bên dưới khung chat.");
-  }
+  const saved = readSettings();
+  const url = normalizeWorkerUrl(saved.url) || DEFAULT_WORKER_URL;
+  const token = saved.token;
   const resp = await fetch(`${url.replace(/\/+$/, "")}/anam-session`, {
     method: "POST",
     headers: {
@@ -53,7 +72,7 @@ async function fetchSessionToken() {
   });
   const data = await resp.json().catch(() => null);
   if (!resp.ok || !data || !data.sessionToken) {
-    throw new Error((data && data.error) || `Worker trả HTTP ${resp.status}`);
+    throw new Error((data && data.error) || `Worker trả HTTP ${resp.status} (địa chỉ đang dùng: ${url})`);
   }
   return data.sessionToken;
 }
