@@ -403,7 +403,7 @@ function setStatus(main, sub, led) {
   statusTimer = setInterval(() => {
     el.textContent = main.slice(0, ++i);
     if (i >= main.length) clearInterval(statusTimer);
-  }, 22);
+  }, 30);
 }
 function onlinePeers() {
   const now = Date.now();
@@ -471,8 +471,8 @@ function isHostMsg(m) {
   return state.createdById ? m.clientId === state.createdById
     : !!state.createdBy && m.name === state.createdBy;
 }
-/* Gõ từng ký tự cho tin đến: ~24 ký tự/giây, tin dài tự tăng tốc để xong
-   trong tối đa ~1,5 giây; bấm vào tin đang gõ để hiện hết ngay.
+/* Gõ từng ký tự cho tin đến: ~17 ký tự/giây, tin dài tự tăng tốc để xong
+   trong tối đa ~2 giây; bấm vào tin đang gõ để hiện hết ngay.
    Tin đồng bộ hàng loạt và tin của mình hiện ngay. */
 const typing = { queue: [], current: null, shown: new Map(), timer: 0 };
 function queueTyping(m) {
@@ -487,10 +487,11 @@ function pumpTyping() {
   const m = state.messages.find((x) => x.id === id);
   if (!m) { pumpTyping(); return; }
   typing.current = id;
-  const cps = Math.min(420, Math.max(24, m.text.length / 1.5));
-  const step = Math.max(1, Math.round(cps / 60));
+  const cps = Math.min(300, Math.max(17, m.text.length / 2));
+  let progress = typing.shown.get(id) || 0;
   typing.timer = setInterval(() => {
-    const n = Math.min(m.text.length, (typing.shown.get(id) || 0) + step);
+    progress += cps * 0.016; // cộng dồn phân số để tốc độ đúng ~17 ký tự/giây
+    const n = Math.min(m.text.length, Math.floor(progress));
     typing.shown.set(id, n);
     const el = document.querySelector(`.msg[data-id="${CSS.escape(id)}"] .bubble`);
     if (el) {
