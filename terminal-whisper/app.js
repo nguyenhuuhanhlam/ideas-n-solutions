@@ -1063,9 +1063,6 @@ $("composer").addEventListener("submit", (e) => {
   state.messages.push(msg);
   renderMessages(); saveSession();
   sendAll("msg", msg);
-  if (!onlinePeers().length) {
-    toast("Saved on this machine — it will sync when the other machine joins.");
-  }
   composerInput.focus();
 });
 
