@@ -40,7 +40,7 @@ const clientId = (() => {
 
 const state = {
   me: { name: "", joinedAt: 0 },
-  title: "", createdBy: "", createdAt: 0,
+  title: "", createdBy: "", createdById: "", createdAt: 0,
   messages: [],                 // {id, clientId, name, text, clientTs}
   peers: new Map(),             // clientId -> {clientId, name, joinedAt, lastSeen, via}
   p2pPeerIds: new Map(),        // peerId WebRTC -> clientId
@@ -58,8 +58,8 @@ function saveSession() {
   if (!roomId || state.ended) return;
   try {
     sessionStorage.setItem(sessionKey(), JSON.stringify({
-      title: state.title, createdBy: state.createdBy, createdAt: state.createdAt,
-      messages: state.messages, decision: state.decision,
+      title: state.title, createdBy: state.createdBy, createdById: state.createdById,
+      createdAt: state.createdAt, messages: state.messages, decision: state.decision,
       myName: state.me.name, joinedAt: state.me.joinedAt
     }));
   } catch { /* hết quota: phiên vẫn chạy trong RAM */ }
@@ -70,6 +70,7 @@ function loadSession() {
 function restoreSession(s) {
   if (!s) return;
   state.title = s.title || ""; state.createdBy = s.createdBy || "";
+  state.createdById = s.createdById || "";
   state.createdAt = s.createdAt || 0;
   state.messages = Array.isArray(s.messages) ? s.messages : [];
   if (s.decision) state.decision = s.decision;
@@ -436,10 +437,10 @@ function renderTitle() {
 function renderParticipants() {
   const rows = [{
     name: state.me.name, mine: true, joinedAt: state.me.joinedAt,
-    host: state.createdBy && state.createdBy === state.me.name
+    host: state.createdById ? state.createdById === clientId : state.createdBy === state.me.name
   }, ...onlinePeers().map((p) => ({
     name: p.name || "Đang nối…", mine: false, joinedAt: p.joinedAt,
-    host: state.createdBy && state.createdBy === p.name,
+    host: state.createdById ? state.createdById === p.clientId : state.createdBy === p.name,
     relay: p.via === "relay"
   }))];
   $("participants").innerHTML = rows.map((p, i) => `
@@ -452,6 +453,11 @@ function renderParticipants() {
       <span class="ft-meta">${p.joinedAt ? fmtTime(p.joinedAt) : ""}</span>
     </li>`).join("");
 }
+function isHostMsg(m) {
+  // Chủ phòng bên trái, người kia bên phải — giống nhau trên cả hai máy.
+  return state.createdById ? m.clientId === state.createdById
+    : !!state.createdBy && m.name === state.createdBy;
+}
 function renderMessages() {
   const box = $("messages");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
@@ -459,7 +465,7 @@ function renderMessages() {
     box.innerHTML = '<div class="empty-note">Chưa có tin nhắn nào.<br>Gửi link phòng cho máy kia rồi bắt đầu trao đổi.</div>';
   } else {
     box.innerHTML = state.messages.map((m) => `
-      <div class="msg ${m.clientId === clientId ? "mine" : ""}">
+      <div class="msg ${isHostMsg(m) ? "host" : "guest"} ${m.clientId === clientId ? "mine" : ""}">
         <div class="meta">[${fmtTime(m.clientTs)}] <b>${esc(m.name)}</b></div>
         <div class="bubble">${esc(m.text)}</div>
       </div>`).join("");
@@ -499,19 +505,21 @@ function renderAll() { renderTitle(); renderParticipants(); renderMessages(); re
 function helloPayload() {
   return {
     clientId, name: state.me.name, joinedAt: state.me.joinedAt,
-    title: state.title, createdBy: state.createdBy, createdAt: state.createdAt
+    title: state.title, createdBy: state.createdBy, createdById: state.createdById,
+    createdAt: state.createdAt
   };
 }
 function syncPayload() {
   return {
-    title: state.title, createdBy: state.createdBy, createdAt: state.createdAt,
-    messages: state.messages, decision: state.decision
+    title: state.title, createdBy: state.createdBy, createdById: state.createdById,
+    createdAt: state.createdAt, messages: state.messages, decision: state.decision
   };
 }
 function adoptRoomMeta(d) {
   if (!d) return;
   if (!state.title && d.title) state.title = d.title;
   if (!state.createdBy && d.createdBy) state.createdBy = d.createdBy;
+  if (!state.createdById && d.createdById) state.createdById = d.createdById;
   if (!state.createdAt && d.createdAt) state.createdAt = d.createdAt;
 }
 function mergeMessages(incoming) {
@@ -554,8 +562,8 @@ function sendSyncRelay() {
   chunks.push(cur);
   chunks.forEach((messages, i) => {
     state.relay.send("sync", {
-      title: state.title, createdBy: state.createdBy, createdAt: state.createdAt,
-      messages, decision: i === chunks.length - 1 ? state.decision : null
+      title: state.title, createdBy: state.createdBy, createdById: state.createdById,
+      createdAt: state.createdAt, messages, decision: i === chunks.length - 1 ? state.decision : null
     });
   });
 }
@@ -594,7 +602,7 @@ const handlers = {
       via: old?.via === "p2p" && via === "relay" ? "p2p" : via
     });
     adoptRoomMeta(d);
-    renderTitle(); renderParticipants(); refreshStatus(); saveSession();
+    renderTitle(); renderParticipants(); renderMessages(); refreshStatus(); saveSession();
     if (via === "relay" && isNew) {
       // Máy kia mới thấy mình qua relay: giới thiệu lại + đồng bộ dữ liệu.
       state.relay?.send("hello", helloPayload());
@@ -824,7 +832,8 @@ $("createRoomBtn").addEventListener("click", () => {
   if (!name) { toast("Nhập tên của bạn trước đã."); $("newRoomName").focus(); return; }
   roomId = newId(20);
   roomPassword = DEMO ? "" : newId(24);
-  state.title = title; state.createdBy = name; state.createdAt = Date.now();
+  state.title = title; state.createdBy = name; state.createdById = clientId;
+  state.createdAt = Date.now();
   state.messages = []; state.peers.clear();
   state.decision = { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 };
   const extra = ["transport", "relayws"]
