@@ -1,4 +1,4 @@
-/* Chat nhanh — P2P, không máy chủ lưu trữ.
+/* Terminal Whisper — chat P2P, không máy chủ lưu trữ.
    - Hai máy nối thẳng bằng WebRTC qua Trystero (vendor/trystero.mjs):
      relay Nostr công cộng chỉ làm khâu bắt tay, tin nhắn đi thẳng 2 máy.
    - Mạng chặn nối thẳng (NAT/tường lửa): tự chuyển sang relay Nostr —
@@ -445,7 +445,7 @@ function show(view) {
 }
 function renderTitle() {
   $("roomTitle").textContent = state.title || "Phòng trao đổi";
-  document.title = (state.title || "Phòng chat") + " — Chat nhanh";
+  document.title = (state.title || "Phòng chat") + " — Terminal Whisper";
 }
 function renderParticipants() {
   const rows = [{
