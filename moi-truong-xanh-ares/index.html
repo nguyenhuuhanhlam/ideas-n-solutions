@@ -32,20 +32,16 @@ a:hover,a:focus{text-decoration:none}
 a:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:2px}
 img{max-width:100%;display:block}
 
-/* ---------- animated water-wave background (CSS keyframes) ---------- */
+/* ---------- animated water-wave background: one faint strip, aligned bottom, no repeat ---------- */
 .water-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
   background-image:var(--grain),linear-gradient(180deg,#e9f4fa 0%,#f7fbfd 30%,#ffffff 55%,#eef7f1 100%);
   background-size:180px 180px,100% 100%;background-blend-mode:soft-light,normal}
-.water-bg .wave{position:absolute;left:0;width:calc(100% + 600px);height:230px;
-  background-repeat:repeat-x;background-size:600px 100%;will-change:transform;
-  animation:wave-slide 14s linear infinite,wave-bob 7s ease-in-out infinite alternate}
-.water-bg .w1{top:2%;height:260px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%231f8fc9' fill-opacity='.13'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%231f8fc9' stroke-opacity='.55' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%231f8fc9' stroke-opacity='.28' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");animation-duration:13s,6.5s}
-.water-bg .w2{top:24%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%2322a35c' fill-opacity='.11'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%23128a47' stroke-opacity='.50' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%23128a47' stroke-opacity='.25' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:210px;animation-duration:17s,8s;animation-direction:reverse,alternate}
-.water-bg .w3{top:47%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%235db3dd' fill-opacity='.12'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%232a9ad6' stroke-opacity='.48' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%232a9ad6' stroke-opacity='.24' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:90px;animation-duration:11s,5.5s}
-.water-bg .w4{top:70%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%230e6b4a' fill-opacity='.09'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%230e6b4a' stroke-opacity='.42' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%230e6b4a' stroke-opacity='.22' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:330px;animation-duration:18s,9s;animation-direction:reverse,alternate}
-.water-bg .w5{top:88%;height:200px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200' viewBox='0 0 600 200'%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82 V200 H0 Z' fill='%2322a35c' fill-opacity='.11'/%3E%3Cpath d='M0 82 Q75 34 150 82 T300 82 T450 82 T600 82' fill='none' stroke='%23128a47' stroke-opacity='.50' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M0 122 Q75 82 150 122 T300 122 T450 122 T600 122' fill='none' stroke='%23128a47' stroke-opacity='.25' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-position-x:150px;animation-duration:15s,7.5s}
-@keyframes wave-slide{from{transform:translateX(0)}to{transform:translateX(-600px)}}
-@keyframes wave-bob{from{translate:0 -6px}to{translate:0 8px}}
+.water-bg .wave{position:absolute;left:0;bottom:0;width:200%;min-width:1600px;
+  height:clamp(150px,26vh,240px);will-change:transform;
+  animation:wave-drift 26s ease-in-out infinite alternate}
+.water-bg .wave svg{display:block;width:100%;height:100%}
+.water-bg .w2{bottom:-34px;opacity:.7;animation-duration:36s;animation-direction:alternate-reverse}
+@keyframes wave-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-7%,7px,0)}}
 main,footer{position:relative;z-index:1}
 .wrap{max-width:1440px;margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
 button{font:inherit;cursor:pointer;min-height:36px}
@@ -292,11 +288,19 @@ footer a:hover{color:#a9e8c4}
 </head>
 <body>
 <div class="water-bg" aria-hidden="true">
-  <div class="wave w1"></div>
-  <div class="wave w2"></div>
-  <div class="wave w3"></div>
-  <div class="wave w4"></div>
-  <div class="wave w5"></div>
+  <div class="wave w1">
+    <svg viewBox="0 0 2880 220" preserveAspectRatio="none" focusable="false">
+      <path d="M0 96 C240 46 480 146 720 96 S1200 46 1440 96 S1920 146 2160 96 S2640 46 2880 96 V220 H0 Z" fill="#1f8fc9" fill-opacity=".05"/>
+      <path d="M0 96 C240 46 480 146 720 96 S1200 46 1440 96 S1920 146 2160 96 S2640 46 2880 96" fill="none" stroke="#1f8fc9" stroke-opacity=".16" stroke-width="2"/>
+      <path d="M0 140 C240 98 480 182 720 140 S1200 98 1440 140 S1920 182 2160 140 S2640 98 2880 140" fill="none" stroke="#1f8fc9" stroke-opacity=".08" stroke-width="1.6"/>
+    </svg>
+  </div>
+  <div class="wave w2">
+    <svg viewBox="0 0 2880 220" preserveAspectRatio="none" focusable="false">
+      <path d="M0 120 C300 70 540 168 840 120 S1380 70 1680 120 S2220 168 2520 120 S2760 88 2880 104 V220 H0 Z" fill="#22a35c" fill-opacity=".045"/>
+      <path d="M0 120 C300 70 540 168 840 120 S1380 70 1680 120 S2220 168 2520 120 S2760 88 2880 104" fill="none" stroke="#128a47" stroke-opacity=".13" stroke-width="2"/>
+    </svg>
+  </div>
 </div>
 <header>
   <div class="wrap hbar">
