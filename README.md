@@ -26,6 +26,7 @@ thư mục mới và một thẻ vào trang chủ ở `index.html`.
 
 | Tracker UI — thư viện giao diện phong cách FastTracker II: panel bevel, LCD, scope, pattern editor; vanilla CSS+JS, 3 theme | `tracker-ui/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/tracker-ui/ |
 
+| Môi Trường Xanh ARES — demo trang chủ xử lý nước sạch/nước thải theo phong cách Ramboll Insights, nền sóng nước động nhẹ | `moi-truong-xanh-ares/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/moi-truong-xanh-ares/ |
 | Word Receipts — flashcard tiếng Anh Three.js: thẻ hóa đơn giấy cong bay trong không gian tối, kéo/cuộn khám phá, bấm thẻ lật xem nghĩa + nghe phát âm | `word-receipts/` | https://nguyenhuuhanhlam.github.io/ideas-n-solutions/word-receipts/ |
 
 ## App desktop (không deploy lên Pages)
