@@ -1381,7 +1381,7 @@ $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0)
   const canvas = $("matrixRain");
   const ctx = canvas.getContext("2d");
   const CHARS = "アィウェオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF<>/\\|+=*";
-  const FONT = 16, COLW = 18;
+  const FONT = 16, COLW = 20;
   let cols = [], W = 0, H = 0, intensity = 0, last = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function resize() {
@@ -1400,7 +1400,7 @@ $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0)
   function frame(t) {
     requestAnimationFrame(frame);
     if (reduced || document.hidden || document.body.classList.contains("crt-off")) return;
-    if (t - last < 33) return;  // ~30fps cho nhẹ máy
+    if (t - last < 50) return;  // ~20fps, ưu tiên nhẹ máy
     const dt = Math.min(50, t - last); last = t;
     intensity += ((transferring() ? 1 : 0) - intensity) * 0.04;
     ctx.fillStyle = `rgba(2,6,4,${0.16 - intensity * 0.07})`;
@@ -1424,17 +1424,13 @@ $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0)
         const ch = CHARS[(Math.random() * CHARS.length) | 0];
         if (j === 0) {
           ctx.fillStyle = intensity > 0.3 ? "#eaffef" : "#b9ffd0";
-          ctx.shadowColor = "rgba(51,255,102,.9)";
-          ctx.shadowBlur = 6 + intensity * 12;
         } else {
           const fade = 1 - j / col.len;
           const a = (0.10 + fade * 0.30) * (1 + intensity * 1.1);
           ctx.fillStyle = `rgba(51,255,102,${Math.min(0.85, a)})`;
-          ctx.shadowBlur = 0;
         }
         ctx.fillText(ch, x, y);
       }
-      ctx.shadowBlur = 0;
     });
   }
   requestAnimationFrame(frame);
