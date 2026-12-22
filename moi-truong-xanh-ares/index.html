@@ -249,13 +249,6 @@ footer a:hover{color:#a9e8c4}
   display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:13.5px;color:#aecfe2}
 .foot-base a{padding:4px 0}
 
-/* floating contact, Ramboll-style */
-.float-contact{position:fixed;right:0;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 0px);z-index:60;
-  display:inline-flex;align-items:center;gap:10px;background:var(--green);color:#fff;text-decoration:none;
-  font-weight:600;font-size:16px;padding:14px 22px;border-radius:6px 0 0 0;box-shadow:0 10px 30px rgba(13,110,56,.30)}
-.float-contact:hover{background:var(--green-dark)}
-.float-contact svg{width:21px;height:21px}
-
 /* content is always visible; .rv only marks count-up observation */
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -295,7 +288,6 @@ footer a:hover{color:#a9e8c4}
   .step{grid-template-columns:52px 1fr;gap:8px 18px}
   .step p{grid-column:2}
   .step .grp{grid-column:2}
-  .float-contact{padding:12px 18px;font-size:15px}
 }
 
 /* ---------- subpages (hash routes) ---------- */
@@ -434,6 +426,64 @@ nav.main a[aria-current="page"]{color:var(--green-dark);font-weight:700}
   .page-body tr{border-bottom:1px solid var(--line);padding:8px 0}
   .page-body td{border-bottom:0;padding:2px 0}
   .page-body td:first-child{font-weight:600}
+}
+
+/* ---------- floating contact button ---------- */
+.contact-fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));
+  bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 18px);
+  z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.contact-fab-menu{background:#fff;border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 18px 44px rgba(11,51,42,.18),0 4px 12px rgba(11,51,42,.10);
+  padding:8px;min-width:262px;max-width:min(300px,calc(100vw - 36px));transform-origin:bottom right}
+.contact-fab-menu[hidden]{display:none}
+.contact-fab.open .contact-fab-menu{animation:contactFabMenuIn .18s ease}
+@keyframes contactFabMenuIn{
+  from{opacity:0;transform:translateY(8px) scale(.98)}
+  to{opacity:1;transform:none}}
+.contact-fab-menu a{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:9px;
+  color:var(--ink);text-decoration:none;font-size:14.5px;font-weight:500;line-height:1.35;white-space:nowrap}
+.contact-fab-menu a:hover{background:#eef6f1;color:var(--green-dark)}
+.contact-fab-menu a:focus-visible{outline:3px solid rgba(31,143,201,.55);outline-offset:-1px}
+.contact-fab-menu a svg{width:19px;height:19px;flex:none;color:var(--green)}
+.contact-fab-menu a .num{color:var(--muted);font-weight:600}
+.contact-fab-btn{position:relative;isolation:isolate;width:56px;height:56px;min-height:56px;padding:0;
+  border:0;border-radius:50%;background:var(--green);color:#fff;cursor:pointer;
+  box-shadow:0 10px 26px rgba(11,81,56,.34),0 3px 8px rgba(11,81,56,.24);
+  transition:background .18s ease,transform .18s ease}
+.contact-fab-btn:hover{background:var(--green-dark)}
+.contact-fab-btn:active{transform:scale(.96)}
+.contact-fab-btn:focus-visible{outline:3px solid rgba(31,143,201,.6);outline-offset:3px}
+.contact-fab-btn::before{content:"";position:absolute;inset:0;border-radius:50%;z-index:-1;
+  background:rgba(34,163,92,.5);animation:contactFabPulse 2.4s ease-out infinite}
+.contact-fab.open .contact-fab-btn::before{animation:none;opacity:0}
+@keyframes contactFabPulse{
+  0%{transform:scale(1);opacity:.55}
+  70%{transform:scale(1.55);opacity:0}
+  100%{transform:scale(1.55);opacity:0}}
+.contact-fab-btn svg{position:absolute;top:50%;left:50%;width:25px;height:25px;
+  transform:translate(-50%,-50%);transition:opacity .16s ease,transform .16s ease}
+.contact-fab-btn .icon-close{opacity:0;transform:translate(-50%,-50%) rotate(-60deg) scale(.7)}
+.contact-fab.open .contact-fab-btn .icon-phone{opacity:0;transform:translate(-50%,-50%) rotate(60deg) scale(.7)}
+.contact-fab.open .contact-fab-btn .icon-close{opacity:1;transform:translate(-50%,-50%)}
+.contact-fab-label{position:absolute;right:calc(100% + 12px);top:50%;white-space:nowrap;
+  transform:translateY(-50%) translateX(4px);background:#fff;color:var(--green-dark);
+  border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:13.5px;font-weight:600;
+  box-shadow:0 6px 18px rgba(11,51,42,.14);opacity:0;pointer-events:none;
+  transition:opacity .16s ease,transform .16s ease}
+@media (hover:hover) and (pointer:fine){
+  .contact-fab:not(.open) .contact-fab-btn:hover .contact-fab-label,
+  .contact-fab:not(.open) .contact-fab-btn:focus-visible .contact-fab-label{
+    opacity:1;transform:translateY(-50%)}
+}
+@media (max-width:640px){
+  .contact-fab{right:max(16px,env(safe-area-inset-right,0px));
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px)}
+  .contact-fab-menu{min-width:0;width:min(292px,calc(100vw - 32px))}
+}
+@media (prefers-reduced-motion:reduce){
+  .contact-fab-btn::before{animation:none;opacity:0}
+  .contact-fab.open .contact-fab-menu{animation:none}
+  .contact-fab-label,.contact-fab-btn,.contact-fab-btn svg{transition:none}
 }
 </style>
 </head>
@@ -1033,11 +1083,6 @@ nav.main a[aria-current="page"]{color:var(--green-dark);font-weight:700}
     </div>
   </div>
 </footer>
-
-<a class="float-contact" href="#/lien-he/">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
-  Liên hệ
-</a>
 
 <template data-route="/bao-tri-dinh-ky-he-thong-xu-ly-nuoc-thai/" data-title="Bảo trì định kỳ hệ thống xử lý nước thải: danh mục theo ngày, tuần, tháng, quý">
 <article class="section article-wrap"><header class="article-header"><h1>Bảo trì định kỳ hệ thống xử lý nước thải: danh mục theo ngày, tuần, tháng, quý</h1><p class="post-meta"><time datetime="2026-11-14T03:46:09+07:00">14/11/2026</time></p><p class="post-meta">Nhu cầu: Xử lý nước thải</p><p class="post-meta">Trụ nội dung: Vận hành và bảo trì</p></header><div class="entry-content"><p>Trạm xử lý nước thải chạy gần như liên tục, thiết bị mòn dần còn vi sinh thay đổi theo tải. Bảo trì định kỳ giúp phát hiện hỏng hóc sớm, tránh dừng đột ngột và giữ chi phí điện, sửa chữa trong tầm dự đoán.</p><p><em>Checklist bảo trì hệ thống xử lý nước thải</em> dưới đây là khung tham khảo, mỗi trạm cần điều chỉnh theo thiết kế và khuyến cáo của nhà sản xuất thiết bị.</p><h2 id="danh-mục-theo-chu-kỳ">Danh mục theo chu kỳ</h2><table><thead><tr><th>Chu kỳ</th><th>Việc cần làm</th></tr></thead><tbody><tr><td>Hằng ngày</td><td>Quan sát nước vào, nước ra, mùi, bọt, màu bùn; ghi lưu lượng, DO, pH; nghe tiếng ồn, độ rung, nhiệt thiết bị; vớt rác và mỡ</td></tr><tr><td>Hằng tuần</td><td>Đo thể tích bùn lắng; kiểm tra bơm định lượng và mức hóa chất; vệ sinh lưới, miệng thu; tìm rò rỉ ở van, ống</td></tr><tr><td>Hằng tháng</td><td>Phân tích các chỉ số chính; bôi trơn, kiểm tra dây đai, bạc đạn; kiểm tra tủ điện và dòng motor; vệ sinh hố bơm khi cần</td></tr><tr><td>Hằng quý</td><td>Kiểm tra phân phối khí, thay màng đĩa xuống cấp; hiệu chuẩn đồng hồ, cảm biến; xem lại xu hướng số liệu</td></tr><tr><td>Hằng năm</td><td>Bảo dưỡng lớn máy thổi khí, bơm; kiểm tra chống thấm, nứt, ăn mòn; tổng kết nhật ký</td></tr></tbody></table><p>Riêng đầu dò pH và DO thường cần làm sạch, hiệu chuẩn dày hơn lịch quý, theo hướng dẫn của hãng.</p><h2 id="để-danh-mục-không-nằm-trên-giấy">Để danh mục không nằm trên giấy</h2><p>Mỗi việc nên có người chịu trách nhiệm và chữ xác nhận trên một biểu mẫu ngắn. Đội nội bộ đủ sức làm phần hằng ngày, hằng tuần, còn bảo dưỡng lớn, phân tích và đánh giá có thể giao đơn vị chuyên môn theo hợp đồng lịch cố định. Trước khi vào hầm hoặc bể kín, phải thực hiện quy trình an toàn vì khí H2S có thể gây nguy hiểm tính mạng.</p><p>Đội kỹ thuật ARES có thể cùng anh chị lập danh mục riêng qua trang Liên hệ, dựa trên danh sách thiết bị của trạm.</p></div><section class="m2-block card campaign-teaser"><div class="campaign-cover"><span>PDF</span><strong>Checklist hệ thống xử lý nước thải trước mùa mưa</strong></div><div><p class="since">Tài liệu miễn phí</p><h2>Danh mục kiểm tra hệ thống xử lý nước thải trước mùa mưa</h2><p>Mùa mưa làm lưu lượng tăng, nước thải loãng, thiết bị dễ ngập và hệ vi sinh dễ mất ổn định. Danh mục này giúp đội vận hành rà từng hạng mục trước mùa mưa, đánh dấu việc đã làm và ghi chú việc cần xử lý.</p><a class="btn primary" href="#/tai-lieu/checklist-mua-mua/">Nhận tài liệu miễn phí</a></div></section><aside class="card post-next-steps"><h2 id="post-next-title">Đọc tiếp theo nhu cầu của bạn</h2><ul class="group-links"><li><a href="#/nganh/">Giải pháp theo ngành</a></li><li><a href="#/dich-vu/">Ba nhóm dịch vụ của ARES</a></li><li><a href="#/kien-thuc/">Tất cả bài Kiến thức</a></li></ul></aside><div class="article-actions"><a class="btn primary" href="#/lien-he/">Nhận tư vấn</a></div><nav class="navigation post-navigation" aria-label="Posts"><h2 class="screen-reader-text">Post navigation</h2><div class="nav-links"><div class="nav-previous"><a href="#/bun-thai-he-thong-xu-ly-nuoc-thai-giam-khoi-luong/">Bài trước: Bùn thải từ hệ thống xử lý nước thải: giảm khối lượng và chi phí xử lý</a></div><div class="nav-next"><a href="#/nhat-ky-van-hanh-he-thong-xu-ly-nuoc-thai/">Bài sau: Nhật ký vận hành hệ thống xử lý nước thải: ghi gì và vì sao</a></div></div></nav></article>
@@ -1802,6 +1847,49 @@ function renderRoute(){
 }
 window.addEventListener('hashchange', renderRoute);
 renderRoute();
+</script>
+
+<div class="contact-fab" id="contactFab">
+  <div class="contact-fab-menu" id="contactFabMenu" aria-label="Lựa chọn liên hệ" hidden>
+    <a href="tel:+84909939108"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Gọi tư vấn — <span class="num">0909 939 108</span></span></a>
+    <a href="tel:+84906939108"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>Gọi bảo trì — <span class="num">0906 939 108</span></span></a>
+    <a href="mailto:tuvan@moitruongxanh.vn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span>Gửi email tư vấn</span></a>
+    <a href="#/lien-he/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span>Trang liên hệ</span></a>
+  </div>
+  <button class="contact-fab-btn" id="contactFabBtn" type="button" aria-expanded="false" aria-controls="contactFabMenu" aria-label="Mở menu liên hệ: gọi điện, gửi email hoặc tới trang liên hệ">
+    <span class="contact-fab-label" aria-hidden="true">Liên hệ</span>
+    <svg class="icon-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+    <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
+</div>
+<script>
+(function(){
+  var fab = document.getElementById('contactFab');
+  if (!fab) return;
+  var btn = document.getElementById('contactFabBtn');
+  var menu = document.getElementById('contactFabMenu');
+  function setOpen(open){
+    menu.hidden = !open;
+    fab.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open
+      ? 'Đóng menu liên hệ'
+      : 'Mở menu liên hệ: gọi điện, gửi email hoặc tới trang liên hệ');
+  }
+  btn.addEventListener('click', function(e){
+    e.stopPropagation();
+    setOpen(!fab.classList.contains('open'));
+  });
+  document.addEventListener('click', function(e){
+    if (fab.classList.contains('open') && !fab.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && fab.classList.contains('open')) { setOpen(false); btn.focus(); }
+  });
+  menu.addEventListener('click', function(e){
+    if (e.target.closest('a')) setOpen(false);
+  });
+})();
 </script>
 </body>
 </html>
