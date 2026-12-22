@@ -45,6 +45,7 @@ const state = {
   me: { name: "", joinedAt: 0 },
   title: "", createdBy: "", createdById: "", createdAt: 0,
   messages: [],                 // {id, clientId, name, text, clientTs}
+  fileCards: [],                // thẻ file trong khung chat (chỉ ở RAM, không đồng bộ/lưu)
   peers: new Map(),             // clientId -> {clientId, name, joinedAt, lastSeen, via}
   p2pPeerIds: new Map(),        // peerId WebRTC -> clientId
   decision: { summary: "", rows: [], openIssues: [], updatedBy: "", updatedAt: 0 },
@@ -96,13 +97,15 @@ class P2PTransport {
       msg: this.room.makeAction("msg"),
       decision: this.room.makeAction("decision"),
       sync: this.room.makeAction("sync"),
-      end: this.room.makeAction("end")
+      end: this.room.makeAction("end"),
+      file: this.room.makeAction("file")
     };
     this.act.hello.onMessage((d, ctx) => h.onHello(ctx.peerId, d));
     this.act.msg.onMessage((d) => h.onMsg(d));
     this.act.decision.onMessage((d) => h.onDecision(d));
     this.act.sync.onMessage((d) => h.onSync(d));
     this.act.end.onMessage((d) => h.onEnd(d?.by || "The other machine"));
+    this.act.file.onMessage((d) => h.onFile(d));
     this.room.onPeerJoin((ctx) => { this.peers.add(ctx.peerId); h.onPeerJoin(ctx.peerId); });
     this.room.onPeerLeave((ctx) => { this.peers.delete(ctx.peerId); h.onPeerLeave(ctx.peerId); });
     this.room.onError((e) => h.onError(e));
@@ -143,6 +146,7 @@ class DemoTransport {
       else if (m.kind === "decision") h.onDecision(m.data);
       else if (m.kind === "sync") h.onSync(m.data);
       else if (m.kind === "end") h.onEnd(m.data?.by || "Tab kia");
+      else if (m.kind === "file") h.onFile(m.data);
     };
     window.addEventListener("beforeunload", () => this.post("bye", {}));
   }
@@ -363,6 +367,7 @@ class RelayTransport {
     else if (payload.kind === "decision") h.onDecision(d);
     else if (payload.kind === "sync") h.onSync(d);
     else if (payload.kind === "end") h.onEnd(d?.by || "The other machine");
+    else if (payload.kind === "file") h.onFile(d);
   }
   async close() {
     this.closed = true;
@@ -519,10 +524,13 @@ function finishTyping(id) {
 function renderMessages() {
   const box = $("messages");
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
-  if (!state.messages.length) {
+  const items = [...state.messages, ...state.fileCards]
+    .sort((a, b) => (a.clientTs || 0) - (b.clientTs || 0));
+  if (!items.length) {
     box.innerHTML = "";
   } else {
-    box.innerHTML = state.messages.map((m) => {
+    box.innerHTML = items.map((m) => {
+      if (m.isFile) return fileCardHtml(m);
       const n = typing.shown.get(m.id);
       const isTyping = n !== undefined && n < m.text.length;
       const text = isTyping ? m.text.slice(0, n) : m.text;
@@ -532,7 +540,7 @@ function renderMessages() {
         <div class="bubble">${esc(text)}${isTyping ? '<span class="tcursor"></span>' : ""}</div>
       </div>`;
     }).join("");
-    if (nearBottom || state.messages[state.messages.length - 1]?.clientId === clientId) {
+    if (nearBottom || items[items.length - 1]?.clientId === clientId) {
       box.scrollTop = box.scrollHeight;
     }
   }
@@ -689,6 +697,7 @@ const handlers = {
     renderTitle(); renderMessages(); saveSession();
     if (added) toast(`Synced ${added} message(s) from the other machine.`);
   },
+  onFile(d) { handleFileFrame(d); },
   onEnd(by) {
     finishSession(`${by} ended the session. Session data has been destroyed on both machines.`);
   },
@@ -1137,6 +1146,210 @@ $("exportMdBtn").addEventListener("click", () => {
   ];
   download(`quyet-dinh-${roomId}.md`, lines.join("\n"), "text/markdown");
   toast("Decision table exported as Markdown.");
+});
+
+
+/* ---------------- Gửi file: kéo thả vào cửa sổ chat ----------------
+   Luồng: offer -> máy kia hiện dialog hỏi nhận -> accept -> gửi từng
+   chunk base64 24KB qua cả hai đường (nối thẳng + relay mã hóa),
+   trùng lặp tự loại theo chỉ số chunk. Nhận đủ thì tự tải xuống.
+   File không lưu vào phiên, không đồng bộ lịch sử. */
+const FILE_CHUNK = 24576;
+const FILE_MAX = 100 * 1024 * 1024;
+const outgoingFiles = new Map();  // fileId -> {file, card, started}
+const incomingFiles = new Map();  // fileId -> {meta, chunks, received, card, accepted}
+let pendingOffer = null;
+
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1024 / 1024).toFixed(2) + " MB";
+}
+function fileCardHtml(c) {
+  const pct = Math.round((c.progress || 0) * 100);
+  const status = {
+    waiting: "WAITING FOR ACCEPT…", declined: "DECLINED",
+    sending: `SENDING ${pct}%`, receiving: `RECEIVING ${pct}%`,
+    done: c.dir === "in" ? "DOWNLOADED" : "SENT", error: "FAILED"
+  }[c.status] || c.status;
+  const bar = (c.status === "sending" || c.status === "receiving")
+    ? `<div class="file-bar"><i style="width:${pct}%"></i></div>` : "";
+  const dl = c.url
+    ? ` <a class="file-dl" href="${c.url}" download="${esc(c.fileName)}">[ DOWNLOAD AGAIN ]</a>` : "";
+  return `
+      <div class="msg ${isHostMsg(c) ? "host" : "guest"} ${c.clientId === clientId ? "mine" : ""}" data-file-id="${esc(c.id)}">
+        <div class="meta">[${fmtTime(c.clientTs)}] <b>${esc(c.name)}</b></div>
+        <div class="bubble file-card">▸ FILE ${esc(c.fileName)} (${fmtSize(c.size)})
+          <div class="file-status">${status}${dl}</div>${bar}
+        </div>
+      </div>`;
+}
+function updateFileCard(c) {
+  const el = document.querySelector(`[data-file-id="${CSS.escape(c.id)}"]`);
+  if (!el) { renderMessages(); return; }
+  const pct = Math.round((c.progress || 0) * 100);
+  const st = el.querySelector(".file-status");
+  if (st && !c.url) {
+    st.textContent = {
+      waiting: "WAITING FOR ACCEPT…", declined: "DECLINED",
+      sending: `SENDING ${pct}%`, receiving: `RECEIVING ${pct}%`,
+      done: c.dir === "in" ? "DOWNLOADED" : "SENT", error: "FAILED"
+    }[c.status] || c.status;
+  }
+  const bar = el.querySelector(".file-bar i");
+  if (bar) bar.style.width = pct + "%";
+  if (c.status === "done" || c.status === "declined" || c.status === "error") renderMessages();
+}
+
+async function offerFile(file) {
+  if (!file) return;
+  if (state.ended || !state.me.name) return;
+  if (!onlinePeers().length) { toast("No peer connected — wait for the other machine, then drop the file again."); return; }
+  if (file.size > FILE_MAX) { toast(`File too large (${fmtSize(file.size)}). Limit is ${fmtSize(FILE_MAX)}.`); return; }
+  const fileId = "f" + Date.now().toString(36) + newId(8);
+  const card = {
+    isFile: true, id: fileId, clientId, name: state.me.name,
+    fileName: file.name, size: file.size, dir: "out",
+    status: "waiting", progress: 0, clientTs: Date.now(), url: null
+  };
+  state.fileCards.push(card);
+  outgoingFiles.set(fileId, { file, card, started: false });
+  renderMessages();
+  const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())));
+  sendAll("file", {
+    t: "offer", fileId, from: clientId, name: state.me.name,
+    fileName: file.name, size: file.size, mime: file.type || "application/octet-stream",
+    chunks: Math.max(1, Math.ceil(file.size / FILE_CHUNK)), sha
+  });
+}
+
+async function streamFile(fileId) {
+  const out = outgoingFiles.get(fileId);
+  if (!out || out.started) return;
+  out.started = true;
+  const { file, card } = out;
+  card.status = "sending"; updateFileCard(card);
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const total = Math.max(1, Math.ceil(buf.length / FILE_CHUNK));
+  try {
+    for (let i = 0; i < total; i++) {
+      // Chờ bộ đệm relay xả bớt để không dồn ứ bộ nhớ khi file lớn.
+      while (state.relay?.sockets?.some((ws) => ws.bufferedAmount > 2 * 1024 * 1024)) {
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      const part = buf.subarray(i * FILE_CHUNK, (i + 1) * FILE_CHUNK);
+      await sendAll("file", { t: "chunk", fileId, idx: i, data: b64(part) });
+      card.progress = (i + 1) / total;
+      updateFileCard(card);
+    }
+    card.status = "done"; card.progress = 1;
+  } catch {
+    card.status = "error";
+  }
+  updateFileCard(card);
+  outgoingFiles.delete(fileId);
+}
+
+function handleFileFrame(d) {
+  if (!d || !d.t || d.from === clientId) return;
+  if (d.t === "offer") {
+    if (incomingFiles.has(d.fileId)) return;  // trùng qua hai đường
+    const card = {
+      isFile: true, id: d.fileId, clientId: d.from, name: d.name,
+      fileName: d.fileName, size: d.size, dir: "in",
+      status: "waiting", progress: 0, clientTs: Date.now(), url: null
+    };
+    incomingFiles.set(d.fileId, {
+      meta: d, chunks: new Array(d.chunks), received: 0, card, accepted: false
+    });
+    state.fileCards.push(card);
+    renderMessages();
+    pendingOffer = d;
+    $("fileDialogText").innerHTML =
+      `<b>${esc(d.name)}</b> wants to send you a file:<br><br>` +
+      `▸ ${esc(d.fileName)} (${fmtSize(d.size)})<br><br>Accept and download it?`;
+    $("fileDialog").classList.add("open");
+  } else if (d.t === "accept") {
+    streamFile(d.fileId);
+  } else if (d.t === "decline") {
+    const out = outgoingFiles.get(d.fileId);
+    if (out && !out.started) {
+      out.card.status = "declined"; updateFileCard(out.card);
+      outgoingFiles.delete(d.fileId);
+      toast("The other machine declined the file.");
+    }
+  } else if (d.t === "chunk") {
+    const inc = incomingFiles.get(d.fileId);
+    if (!inc || !inc.accepted || inc.chunks[d.idx]) return;
+    inc.chunks[d.idx] = unb64(d.data);
+    inc.received++;
+    inc.card.status = "receiving";
+    inc.card.progress = inc.received / inc.meta.chunks;
+    updateFileCard(inc.card);
+    if (inc.received >= inc.meta.chunks) finishIncoming(d.fileId);
+  }
+}
+
+async function finishIncoming(fileId) {
+  const inc = incomingFiles.get(fileId);
+  if (!inc) return;
+  incomingFiles.delete(fileId);
+  const blob = new Blob(inc.chunks, { type: inc.meta.mime });
+  const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())));
+  if (inc.meta.sha && sha !== inc.meta.sha) {
+    inc.card.status = "error"; updateFileCard(inc.card);
+    toast("File checksum mismatch — transfer corrupted, ask them to send again.");
+    return;
+  }
+  inc.card.url = URL.createObjectURL(blob);
+  inc.card.status = "done"; inc.card.progress = 1;
+  updateFileCard(inc.card);
+  const a = document.createElement("a");
+  a.href = inc.card.url; a.download = inc.meta.fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast(`Downloaded ${inc.meta.fileName}.`);
+}
+
+$("fileAcceptBtn").addEventListener("click", () => {
+  $("fileDialog").classList.remove("open");
+  if (!pendingOffer) return;
+  const inc = incomingFiles.get(pendingOffer.fileId);
+  if (inc) { inc.accepted = true; inc.card.status = "receiving"; updateFileCard(inc.card); }
+  sendAll("file", { t: "accept", fileId: pendingOffer.fileId, from: clientId });
+  pendingOffer = null;
+});
+$("fileDeclineBtn").addEventListener("click", () => {
+  $("fileDialog").classList.remove("open");
+  if (!pendingOffer) return;
+  const inc = incomingFiles.get(pendingOffer.fileId);
+  if (inc) { inc.card.status = "declined"; updateFileCard(inc.card); incomingFiles.delete(pendingOffer.fileId); }
+  sendAll("file", { t: "decline", fileId: pendingOffer.fileId, from: clientId });
+  pendingOffer = null;
+});
+
+/* Kéo file vào cửa sổ chat + nút FILE (cho điện thoại) */
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => {
+  if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+  e.preventDefault();
+  if (++dragDepth === 1) $("dropOverlay").classList.add("open");
+});
+window.addEventListener("dragover", (e) => {
+  if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault();
+});
+window.addEventListener("dragleave", () => {
+  if (--dragDepth <= 0) { dragDepth = 0; $("dropOverlay").classList.remove("open"); }
+});
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0; $("dropOverlay").classList.remove("open");
+  const files = [...(e.dataTransfer?.files || [])];
+  files.forEach((f, i) => setTimeout(() => offerFile(f), i * 400));
+});
+$("fileBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  [...e.target.files].forEach((f, i) => setTimeout(() => offerFile(f), i * 400));
+  e.target.value = "";
 });
 
 /* ---------------- Khởi động ---------------- */

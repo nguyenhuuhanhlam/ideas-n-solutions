@@ -7,7 +7,7 @@
 <meta name="description" content="Terminal Whisper — peer-to-peer chat: two machines connect directly, session data lives on both and is destroyed when the session ends. With summary, decision table and JSON export.">
 <title>TERMINAL WHISPER</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a06'/%3E%3Cpath d='M7 9l8 7-8 7' fill='none' stroke='%2333ff66' stroke-width='3'/%3E%3Crect x='18' y='21' width='8' height='3' fill='%2333ff66'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261222n">
+<link rel="stylesheet" href="style.css?v=20261222o">
 </head>
 <body>
 <div class="crt">
@@ -85,7 +85,9 @@
           <input id="composerInput" type="text" maxlength="4000" autocomplete="off"
             autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Type a message">
         </div>
+        <button class="btn" id="fileBtn" type="button">[ FILE ]</button>
         <button class="btn primary" id="sendBtn" type="submit">[ SEND ▸ ]</button>
+        <input id="fileInput" type="file" multiple hidden>
       </form>
     </section>
 
@@ -147,8 +149,22 @@
   </div>
 </div>
 
+<!-- Hỏi nhận file -->
+<div class="dialog-backdrop" id="fileDialog" role="dialog" aria-modal="true" aria-labelledby="fileDialogTitle">
+  <div class="dialog">
+    <div class="titlebar" id="fileDialogTitle">&gt; INCOMING FILE<span class="block-cursor" aria-hidden="true"></span></div>
+    <div class="dialog-body"><p class="muted note" id="fileDialogText"></p></div>
+    <div class="dialog-foot">
+      <button class="btn" id="fileDeclineBtn" type="button">[ DECLINE ]</button>
+      <button class="btn primary" id="fileAcceptBtn" type="button">[ ACCEPT &amp; DOWNLOAD ]</button>
+    </div>
+  </div>
+</div>
+
+<div class="drop-overlay" id="dropOverlay" aria-hidden="true"><div>DROP FILE TO SEND<span class="block-cursor"></span></div></div>
+
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=20261222l"></script>
+<script type="module" src="app.js?v=20261222m"></script>
 </body>
 </html>
