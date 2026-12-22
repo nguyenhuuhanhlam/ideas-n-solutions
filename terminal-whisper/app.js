@@ -442,6 +442,7 @@ function refreshStatus() {
            : "Send the link to the other machine and wait", "amber");
   }
   refreshCounts();
+  updateTabTitle();
 }
 function show(view) {
   $("landing").hidden = view !== "landing";
@@ -453,8 +454,43 @@ function show(view) {
 }
 function renderTitle() {
   $("roomTitle").textContent = state.title || "Chat room";
-  document.title = (state.title || "Chat room") + " — Terminal Whisper";
+  updateTabTitle();
 }
+/* Dấu hiệu trên tab trình duyệt: ● có người trong phòng, ○ đang chờ;
+   người mới vào thì tab nhấp nháy "▶ TÊN JOINED" (tab ẩn thì nháy tới khi xem). */
+let titleFlash = null, titleFlashTimer = 0;
+function baseTabTitle() {
+  return (state.title || "Chat room") + " — Terminal Whisper";
+}
+function updateTabTitle() {
+  if (titleFlash) { document.title = titleFlash; return; }
+  if (!state.me.name) { document.title = "Terminal Whisper"; return; }
+  document.title = (onlinePeers().length ? "● " : "○ ") + baseTabTitle();
+}
+function flashTabTitle(text) {
+  clearInterval(titleFlashTimer);
+  let on = true, ticks = 0;
+  titleFlash = text;
+  document.title = text;
+  titleFlashTimer = setInterval(() => {
+    ticks++;
+    on = !on;
+    titleFlash = on ? text : baseTabTitle();
+    document.title = titleFlash;
+    if (!document.hidden && ticks >= 6) {
+      clearInterval(titleFlashTimer);
+      titleFlash = null;
+      updateTabTitle();
+    }
+  }, 700);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && titleFlash) {
+    clearInterval(titleFlashTimer);
+    titleFlash = null;
+    updateTabTitle();
+  }
+});
 function renderParticipants() {
   const rows = [{
     name: state.me.name, mine: true, joinedAt: state.me.joinedAt,
@@ -673,6 +709,10 @@ const handlers = {
       via: old?.via === "p2p" && via === "relay" ? "p2p" : via
     });
     adoptRoomMeta(d);
+    if (isNew && d.name && d.clientId !== clientId) {
+      flashTabTitle(`▶ ${d.name} JOINED — Terminal Whisper`);
+      toast(`${d.name} joined the room.`);
+    }
     renderTitle(); renderParticipants(); renderMessages(); refreshStatus(); saveSession();
     if (via === "relay" && isNew) {
       // Máy kia mới thấy mình qua relay: giới thiệu lại + đồng bộ dữ liệu.
