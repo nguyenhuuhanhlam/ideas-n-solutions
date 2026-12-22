@@ -125,13 +125,41 @@ textarea.input{resize:vertical}
   animation:blink 1.06s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.tcursor,.block-cursor{animation:none}}
-.composer .block-cursor{align-self:center;margin-left:0}
-.composer textarea{caret-color:var(--fg)}
+
 .empty-note{color:var(--fg-faint);text-align:center;padding:28px 10px;line-height:1.8;align-self:center}
 
 .composer{display:flex;gap:8px;margin-top:10px;align-items:stretch}
 .composer .prompt{align-self:center;font-weight:700;font-size:16px}
-.composer textarea{flex:1;resize:none;max-height:130px}
+
+/* --- Ô gõ 1 dòng kiểu terminal: khối nhắc nằm đúng vị trí con trỏ ---
+   Lớp input thật nằm trên (chữ trong suốt) để giữ bàn phím/IME/bôi đen;
+   lớp render bên dưới vẽ chữ + khối nhắc tại đúng caret. */
+.term-input{position:relative;flex:1;min-width:0;overflow:hidden;
+  border:1px solid var(--line);background:rgba(0,0,0,.4)}
+.term-input:focus-within{border-color:var(--fg);
+  box-shadow:0 0 0 1px var(--fg),0 0 14px rgba(51,255,102,.3)}
+.term-render{padding:10px 11px;white-space:pre;font-size:15px;line-height:1.35;
+  min-height:calc(1.35em + 20px);will-change:transform}
+.term-input input{position:absolute;inset:0;width:100%;height:100%;
+  padding:10px 11px;font:inherit;font-size:15px;line-height:1.35;
+  background:transparent;border:0;outline:none;
+  color:transparent;caret-color:transparent;text-shadow:none}
+.term-input input::selection{background:rgba(51,255,102,.35)}
+.ti-placeholder{color:var(--fg-faint)}
+/* Khối nhắc: rộng đúng 1 ký tự monospace, cao hơn dòng chữ một chút.
+   Đứng trên ký tự: đảo màu ký tự đó. Cuối dòng: khối đặc trên khoảng trắng.
+   Nhấp cứng 1,06s; đang gõ thì đứng yên sáng; mất focus thành khối rỗng. */
+.ti-cursor{display:inline-block;width:1ch;height:1.18em;vertical-align:-.24em;
+  text-align:center;background:var(--fg);color:#04140a;text-shadow:none;
+  box-shadow:0 0 9px rgba(51,255,102,.65)}
+.ti-cursor.blink{animation:ti-blink 1.06s steps(1) infinite}
+@keyframes ti-blink{
+  0%,49%{background:var(--fg);color:#04140a;box-shadow:0 0 9px rgba(51,255,102,.65)}
+  50%,100%{background:transparent;color:var(--fg);box-shadow:none}
+}
+.ti-cursor.hollow{background:transparent;color:var(--fg);box-shadow:none;
+  outline:1.5px solid var(--fg);outline-offset:-1.5px}
+@media (prefers-reduced-motion:reduce){.ti-cursor.blink{animation:none}}
 
 .table-wrap{overflow:auto;margin-bottom:10px}
 .decision-table{border-collapse:collapse;min-width:640px;width:100%}

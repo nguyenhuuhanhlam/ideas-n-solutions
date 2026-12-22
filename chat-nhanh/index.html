@@ -7,7 +7,7 @@
 <meta name="description" content="Terminal Whisper — chat ngang hàng: hai máy nối thẳng với nhau, dữ liệu phiên nằm ở cả hai máy và hủy khi kết thúc phiên. Kèm tóm tắt, bảng quyết định và xuất JSON.">
 <title>TERMINAL WHISPER</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050a06'/%3E%3Cpath d='M7 9l8 7-8 7' fill='none' stroke='%2333ff66' stroke-width='3'/%3E%3Crect x='18' y='21' width='8' height='3' fill='%2333ff66'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261222e">
+<link rel="stylesheet" href="style.css?v=20261222f">
 </head>
 <body>
 <div class="crt">
@@ -80,8 +80,12 @@
       <ul class="participants" id="participants" aria-label="Người trong phòng"></ul>
       <div class="messages" id="messages" aria-live="polite"></div>
       <form class="composer" id="composer">
-        <span class="prompt" aria-hidden="true">&gt;_</span><span class="block-cursor" id="composerCursor" aria-hidden="true"></span>
-        <textarea class="input" id="composerInput" rows="1" maxlength="4000" placeholder="gõ tin nhắn… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
+        <span class="prompt" aria-hidden="true">&gt;_</span>
+        <div class="term-input" id="termInput">
+          <div class="term-render" id="termRender" aria-hidden="true"><span id="tiBefore"></span><span class="ti-cursor" id="tiCursor"> </span><span id="tiAfter"></span><span class="ti-placeholder" id="tiPlaceholder">gõ tin nhắn… (Enter gửi)</span></div>
+          <input id="composerInput" type="text" maxlength="4000" autocomplete="off"
+            autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Nhập tin nhắn">
+        </div>
         <button class="btn primary" id="sendBtn" type="submit">[ GỬI ▸ ]</button>
       </form>
     </section>
@@ -146,6 +150,6 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=20261222h"></script>
+<script type="module" src="app.js?v=20261222i"></script>
 </body>
 </html>

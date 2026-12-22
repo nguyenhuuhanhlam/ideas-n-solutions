@@ -961,15 +961,87 @@ $("tabs").addEventListener("click", (e) => {
   if (btn.dataset.pane === "chat") renderMessages();
 });
 
+/* --- Component ô gõ 1 dòng kiểu terminal ---
+   Input thật (chữ trong suốt) giữ bàn phím, IME tiếng Việt, bôi đen, cuộn ngang.
+   Lớp render vẽ lại chữ và đặt khối nhắc nhấp cứng đúng vị trí caret:
+   đứng trên ký tự thì đảo màu ký tự, cuối dòng là khối đặc.
+   Đang gõ khối đứng yên sáng, ngừng 0,6 giây mới nhấp lại (như terminal thật);
+   mất focus thành khối rỗng. Dán nhiều dòng tự gộp thành 1 dòng. */
 const composerInput = $("composerInput");
-composerInput.addEventListener("input", () => {
-  composerInput.style.height = "auto";
-  composerInput.style.height = Math.min(composerInput.scrollHeight, 130) + "px";
-  // Khối nhắc nhấp nháy chỉ hiện khi ô nhập trống; có chữ thì nhường con trỏ thật.
-  $("composerCursor").style.visibility = composerInput.value ? "hidden" : "visible";
-});
+const termInput = (() => {
+  const input = composerInput, render = $("termRender");
+  const before = $("tiBefore"), cursor = $("tiCursor"),
+        after = $("tiAfter"), placeholder = $("tiPlaceholder");
+  let composing = null; // {text, start} khi đang gõ dấu bằng IME
+  let blinkTimer = 0;
+
+  function view() {
+    let value = input.value;
+    let caret = input.selectionDirection === "backward"
+      ? input.selectionStart : input.selectionEnd;
+    if (caret == null) caret = value.length;
+    if (composing) {
+      value = value.slice(0, composing.start) + composing.text +
+              value.slice(composing.start);
+      caret = composing.start + composing.text.length;
+    }
+    return { value, caret };
+  }
+  function draw() {
+    const { value, caret } = view();
+    before.textContent = value.slice(0, caret);
+    cursor.textContent = value[caret] || " ";
+    after.textContent = value.slice(caret + 1);
+    placeholder.hidden = value.length > 0;
+    syncScroll();
+  }
+  function syncScroll() {
+    render.style.transform = `translateX(${-input.scrollLeft}px)`;
+  }
+  function holdBlink() {
+    cursor.classList.remove("blink");
+    clearTimeout(blinkTimer);
+    blinkTimer = setTimeout(() => {
+      if (document.activeElement === input) cursor.classList.add("blink");
+    }, 600);
+  }
+  input.addEventListener("input", () => { draw(); holdBlink(); });
+  input.addEventListener("select", draw);
+  input.addEventListener("keyup", draw);
+  input.addEventListener("click", draw);
+  input.addEventListener("scroll", syncScroll);
+  input.addEventListener("focus", () => {
+    cursor.classList.remove("hollow");
+    cursor.classList.add("blink");
+    draw();
+  });
+  input.addEventListener("blur", () => {
+    clearTimeout(blinkTimer);
+    cursor.classList.remove("blink");
+    cursor.classList.add("hollow");
+  });
+  input.addEventListener("compositionstart", () => {
+    composing = { text: "", start: input.selectionStart ?? input.value.length };
+  });
+  input.addEventListener("compositionupdate", (e) => {
+    if (composing) { composing.text = e.data || ""; draw(); holdBlink(); }
+  });
+  input.addEventListener("compositionend", () => { composing = null; draw(); });
+  input.addEventListener("paste", (e) => {
+    const text = (e.clipboardData?.getData("text") || "").replace(/\s*\n\s*/g, " ");
+    if (!text.includes("\n") && text === e.clipboardData?.getData("text")) return;
+    e.preventDefault();
+    const a = input.selectionStart ?? input.value.length;
+    const b = input.selectionEnd ?? a;
+    input.value = (input.value.slice(0, a) + text + input.value.slice(b)).slice(0, 4000);
+    input.selectionStart = input.selectionEnd = Math.min(4000, a + text.length);
+    draw(); holdBlink();
+  });
+  draw();
+  return { draw, focus: () => input.focus() };
+})();
 composerInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
     $("composer").requestSubmit();
   }
@@ -979,8 +1051,7 @@ $("composer").addEventListener("submit", (e) => {
   const text = composerInput.value.trim();
   if (!text) return;
   composerInput.value = "";
-  composerInput.style.height = "auto";
-  $("composerCursor").style.visibility = "visible";
+  termInput.draw();
   const msg = {
     id: "m" + Date.now().toString(36) + newId(6),
     clientId, name: state.me.name, text, clientTs: Date.now()
