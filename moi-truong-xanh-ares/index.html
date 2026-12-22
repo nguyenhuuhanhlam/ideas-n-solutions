@@ -43,32 +43,16 @@ a:hover,a:focus{text-decoration:none}
 a:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:2px}
 img{max-width:100%;display:block}
 
-/* ---------- animated water-video background: fixed behind everything ----------
-   Gradient + grain stay as the base layer, so if the video fails to load the page
-   keeps its previous background. The veil is deliberately light at the top so the
-   turquoise water and its movement read immediately behind the hero, then deepens
-   downward for calmer, readable content while scrolling. */
-.water-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
-  background-image:var(--grain),linear-gradient(180deg,#e9f4fa 0%,#f7fbfd 30%,#ffffff 55%,#eef7f1 100%);
+/* ---------- interactive dot-grid background: fixed canvas behind everything ----------
+   Fine grain over a blue-green gradient (pale at the top, deeper toward the
+   bottom) carries a close dot grid drawn on canvas. Moving the pointer parts
+   the dots like a finger drawn across water; they spring back and settle.
+   The canvas never receives events and sits below all content, so dots never
+   cover cards, buttons, or text. */
+.dots-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  background-image:var(--grain),linear-gradient(180deg,#f4fafc 0%,#e8f4f8 34%,#dcedf4 68%,#cfe7ec 100%);
   background-size:180px 180px,100% 100%;background-blend-mode:soft-light,normal}
-.water-bg .water-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
-  opacity:1;filter:saturate(1.3) contrast(1.16) brightness(1.02)}
-.water-bg .water-veil{position:absolute;inset:0;
-  background-image:var(--grain),linear-gradient(180deg,rgba(246,251,252,.35) 0%,rgba(249,252,253,.45) 42%,rgba(247,251,250,.55) 72%,rgba(240,248,244,.62) 100%);
-  background-size:180px 180px,100% 100%;background-blend-mode:soft-light,normal}
-/* faint halftone dot grid blended into the water: small white/pale-turquoise dots
-   on a 20px grid (plus a fainter offset layer), overlay-blended so they melt into
-   the ripples instead of reading as a hard pattern; mask keeps them clearest at
-   the top/hero and lets them fade downward. Sits above video + veil, below content. */
-.water-bg .water-dots{position:absolute;inset:0;pointer-events:none;
-  background-image:
-    radial-gradient(circle,rgba(255,255,255,.92) 1px,rgba(255,255,255,0) 1.7px),
-    radial-gradient(circle,rgba(205,242,236,.4) .7px,rgba(205,242,236,0) 1.3px);
-  background-size:20px 20px,20px 20px;
-  background-position:0 0,10px 10px;
-  opacity:.27;mix-blend-mode:overlay;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 42%,rgba(0,0,0,.55) 78%,rgba(0,0,0,.38) 100%);
-  mask-image:linear-gradient(180deg,#000 0%,#000 42%,rgba(0,0,0,.55) 78%,rgba(0,0,0,.38) 100%)}
+.dots-bg canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 main,footer{position:relative;z-index:1}
 .wrap{max-width:1440px;margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
 button{font:inherit;cursor:pointer;min-height:36px}
@@ -274,7 +258,7 @@ footer a:hover{color:#a9e8c4}
 /* content is always visible; .rv only marks count-up observation */
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  /* video autoplay is stopped by the script under .water-bg; poster stays */
+  /* dot grid stays static: the canvas script checks this preference */
 }
 
 /* ---------- responsive ---------- */
@@ -453,35 +437,234 @@ nav.main a[aria-current="page"]{color:var(--green-dark);font-weight:700}
 </style>
 </head>
 <body>
-<div class="water-bg" aria-hidden="true">
-  <video class="water-video" autoplay muted loop playsinline preload="auto" poster="water-bg-poster-v2.jpg" tabindex="-1">
-    <source src="water-bg-v2.mp4" type="video/mp4">
-  </video>
-  <div class="water-veil"></div>
-  <div class="water-dots"></div>
-</div>
+<div class="dots-bg" aria-hidden="true"><canvas id="dotsCanvas"></canvas></div>
 <script>
 (function(){
-  var v=document.querySelector('.water-video');
-  if(!v)return;
-  /* half speed: 11s loop plays over ~22s */
-  function slowDown(){try{v.defaultPlaybackRate=0.5;if(v.playbackRate!==0.5)v.playbackRate=0.5;}catch(e){}}
-  slowDown();
-  v.addEventListener('loadedmetadata',slowDown);
-  v.addEventListener('canplay',slowDown);
-  v.addEventListener('play',slowDown);
-  v.addEventListener('ratechange',function(){if(v.playbackRate!==0.5)slowDown();});
-  var mq=window.matchMedia('(prefers-reduced-motion: reduce)');
-  function applyMotionPref(){
-    if(mq.matches){v.removeAttribute('autoplay');v.pause();}
+  var canvas=document.getElementById('dotsCanvas');
+  if(!canvas||!canvas.getContext)return;
+  var ctx=canvas.getContext('2d');
+  var reduceMq=window.matchMedia('(prefers-reduced-motion: reduce)');
+  var W=0,H=0,dots=[],groups=[],groupStyles=[];
+  var pointer={x:-9999,y:-9999,vx:0,vy:0,speed:0,active:false,lastT:0};
+  var ripples=[],rafId=0,lastFrame=0,lastRippleX=0,lastRippleY=0,lastRippleT=0;
+  var RADIUS=132,SPRING=0.06,DAMPING=0.86,TAU=Math.PI*2;
+
+  /* dot colour runs green (top-left) to blue (bottom-right), in 7 steps,
+     each at 3 alpha bands so the grid stays even over the gradient */
+  function buildStyles(){
+    groupStyles=[];
+    for(var band=0;band<3;band++){
+      var alpha=[0.30,0.28,0.27][band];
+      for(var step=0;step<7;step++){
+        var t=step/6;
+        var r=Math.round(18+(31-18)*t),g=Math.round(138+(143-138)*t),b=Math.round(71+(201-71)*t);
+        groupStyles.push('rgba('+r+','+g+','+b+','+alpha+')');
+      }
+    }
   }
-  applyMotionPref();
-  if(mq.addEventListener)mq.addEventListener('change',applyMotionPref);
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){v.pause();}
-    else if(!mq.matches){var p=v.play();if(p&&p.catch)p.catch(function(){});}
+  function build(){
+    W=window.innerWidth;H=window.innerHeight;
+    var dpr=Math.min(window.devicePixelRatio||1,1.5);
+    canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    var spacing=W<640?14:15;
+    dots=[];groups=[];
+    for(var i=0;i<21;i++)groups.push([]);
+    for(var y=spacing/2;y<H+spacing;y+=spacing){
+      for(var x=spacing/2;x<W+spacing;x+=spacing){
+        var t=Math.min(1,Math.max(0,(x/Math.max(W,1))*0.35+(y/Math.max(H,1))*0.65));
+        var step=Math.min(6,Math.round(t*6));
+        var band=y<H/3?0:(y<H*2/3?1:2);
+        var dot={ox:x,oy:y,x:x,y:y,vx:0,vy:0,r:0.92,step:step,band:band};
+        dots.push(dot);
+        groups[band*7+step].push(dot);
+      }
+    }
+    ripples.length=0;
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    var px=pointer.x,py=pointer.y,active=pointer.active;
+    var gi,di,dot,dx,dy,d2;
+    /* resting dots, batched by colour */
+    for(gi=0;gi<groups.length;gi++){
+      ctx.fillStyle=groupStyles[gi];
+      ctx.beginPath();
+      var group=groups[gi];
+      for(di=0;di<group.length;di++){
+        dot=group[di];
+        dx=dot.x-dot.ox;dy=dot.y-dot.oy;
+        if(dx*dx+dy*dy>9)continue;                 /* displaced: drawn below */
+        if(active){dx=dot.x-px;dy=dot.y-py;if(dx*dx+dy*dy<22500)continue;}
+        ctx.moveTo(dot.x+dot.r,dot.y);
+        ctx.arc(dot.x,dot.y,dot.r,0,TAU);
+      }
+      ctx.fill();
+    }
+    /* dots near the pointer or still displaced: brighter and a touch larger */
+    for(di=0;di<dots.length;di++){
+      dot=dots[di];
+      dx=dot.x-dot.ox;dy=dot.y-dot.oy;
+      var disp=Math.sqrt(dx*dx+dy*dy);
+      var fall=0;
+      if(active){
+        dx=dot.x-px;dy=dot.y-py;d2=dx*dx+dy*dy;
+        if(d2<22500)fall=1-Math.sqrt(d2)/150;
+      }
+      if(disp<=3&&fall<=0)continue;
+      var t=dot.step/6;
+      var r=Math.round(18+(31-18)*t),g=Math.round(138+(143-138)*t),b=Math.round(71+(201-71)*t);
+      var alpha=Math.min(0.85,0.28+fall*0.5+Math.min(disp/60,0.18));
+      ctx.fillStyle='rgba('+r+','+g+','+b+','+alpha.toFixed(3)+')';
+      ctx.beginPath();
+      ctx.arc(dot.x,dot.y,dot.r+fall*0.75+Math.min(disp/90,0.35),0,TAU);
+      ctx.fill();
+    }
+  }
+  function step(now){
+    var dt=lastFrame?Math.min(50,now-lastFrame):16.7;
+    lastFrame=now;
+    var s=Math.max(0.5,Math.min(2,dt/16.667));
+    var damp=Math.pow(DAMPING,s);
+    var px=pointer.x,py=pointer.y,active=pointer.active;
+    var strength=2.6+Math.min(pointer.speed*0.05,1.7);
+    var i,dot,dx,dy,d,fall,f;
+    /* age ripples: an expanding ring that nudges dots outward as it passes */
+    for(i=ripples.length-1;i>=0;i--){
+      if(now-ripples[i].t0>1150)ripples.splice(i,1);
+    }
+    var maxVel=0;
+    for(i=0;i<dots.length;i++){
+      dot=dots[i];
+      var ax=(dot.ox-dot.x)*SPRING,ay=(dot.oy-dot.y)*SPRING;
+      if(active){
+        dx=dot.x-px;dy=dot.y-py;
+        var d2=dx*dx+dy*dy;
+        if(d2<RADIUS*RADIUS){
+          d=Math.sqrt(d2)||0.001;
+          fall=1-d/RADIUS;
+          f=strength*Math.pow(fall,1.6);
+          ax+=(dx/d)*f;ay+=(dy/d)*f;
+          /* wake: fast movement drags nearby dots along with the finger */
+          ax+=pointer.vx*fall*0.012;ay+=pointer.vy*fall*0.012;
+        }
+      }
+      for(var j=0;j<ripples.length;j++){
+        var rp=ripples[j];
+        dx=dot.x-rp.x;dy=dot.y-rp.y;
+        d=Math.sqrt(dx*dx+dy*dy)||0.001;
+        var front=(now-rp.t0)*0.30;               /* ring expands ~300px/s */
+        var off=d-front;
+        if(off>-38&&off<38){
+          var age=(now-rp.t0)/1150;
+          f=Math.sin((1-Math.abs(off)/38)*Math.PI/2)*rp.strength*(1-age);
+          ax+=(dx/d)*f;ay+=(dy/d)*f;
+        }
+      }
+      dot.vx=(dot.vx+ax*s)*damp;
+      dot.vy=(dot.vy+ay*s)*damp;
+      dot.x+=dot.vx*s;dot.y+=dot.vy*s;
+      var v2=dot.vx*dot.vx+dot.vy*dot.vy;
+      if(v2>maxVel)maxVel=v2;
+    }
+    pointer.speed*=0.82;pointer.vx*=0.82;pointer.vy*=0.82;
+    draw();
+    /* keep animating only while something is still moving or rippling;
+       a resting parted grid around a still pointer needs no redraw */
+    if(ripples.length||maxVel>0.0004){
+      rafId=requestAnimationFrame(step);
+    }else{
+      rafId=0;lastFrame=0;
+    }
+  }
+  function wake(){
+    if(reduceMq.matches||document.hidden||rafId)return;
+    lastFrame=0;
+    rafId=requestAnimationFrame(step);
+  }
+  function addRipple(x,y,strength,now){
+    if(ripples.length>7)ripples.shift();
+    ripples.push({x:x,y:y,t0:now,strength:strength});
+    lastRippleX=x;lastRippleY=y;lastRippleT=now;
+  }
+  function onMove(e){
+    if(reduceMq.matches)return;
+    var now=performance.now();
+    var x=e.clientX,y=e.clientY;
+    if(pointer.active&&pointer.lastT){
+      var dt=Math.max(8,now-pointer.lastT);
+      var mvx=(x-pointer.x)/dt*16.7,mvy=(y-pointer.y)/dt*16.7;
+      pointer.vx=pointer.vx*0.55+mvx*0.45;
+      pointer.vy=pointer.vy*0.55+mvy*0.45;
+      pointer.speed=Math.sqrt(pointer.vx*pointer.vx+pointer.vy*pointer.vy);
+      var rdx=x-lastRippleX,rdy=y-lastRippleY;
+      if(pointer.speed>7&&rdx*rdx+rdy*rdy>2116&&now-lastRippleT>80){
+        addRipple(x,y,Math.min(0.55+pointer.speed*0.02,1.15),now);
+      }
+    }
+    pointer.x=x;pointer.y=y;pointer.active=true;pointer.lastT=now;
+    wake();
+  }
+  function onDown(e){
+    if(reduceMq.matches)return;
+    pointer.x=e.clientX;pointer.y=e.clientY;pointer.active=true;
+    pointer.lastT=performance.now();pointer.speed=10;
+    addRipple(e.clientX,e.clientY,1.25,pointer.lastT);
+    wake();
+  }
+  function onRelease(e){
+    /* mouse leaving the window or touch ending lets the surface settle */
+    if(e&&e.pointerType==='mouse'&&e.type==='pointerup')return;
+    pointer.active=false;pointer.x=-9999;pointer.y=-9999;
+    pointer.vx=0;pointer.vy=0;pointer.speed=0;
+    wake();
+  }
+  buildStyles();
+  build();
+  draw();
+  window.addEventListener('pointermove',onMove,{passive:true});
+  window.addEventListener('pointerdown',onDown,{passive:true});
+  window.addEventListener('pointerup',onRelease,{passive:true});
+  window.addEventListener('pointercancel',onRelease,{passive:true});
+  document.documentElement.addEventListener('pointerleave',onRelease);
+  window.addEventListener('blur',function(){onRelease(null);});
+  var resizeT=0;
+  window.addEventListener('resize',function(){
+    clearTimeout(resizeT);
+    resizeT=setTimeout(function(){build();draw();wake();},120);
   });
-  v.addEventListener('error',function(){v.style.display='none';},true);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden&&rafId){cancelAnimationFrame(rafId);rafId=0;lastFrame=0;}
+    else if(!document.hidden){draw();wake();}
+  });
+  if(reduceMq.addEventListener)reduceMq.addEventListener('change',function(){
+    if(reduceMq.matches){
+      if(rafId){cancelAnimationFrame(rafId);rafId=0;}
+      pointer.active=false;ripples.length=0;
+      for(var i=0;i<dots.length;i++){dots[i].x=dots[i].ox;dots[i].y=dots[i].oy;dots[i].vx=0;dots[i].vy=0;}
+      draw();
+    }
+  });
+  /* small read-only handle so the effect can be measured in checks */
+  window.__aresDots={
+    count:function(){return dots.length;},
+    maxDisplacement:function(){
+      var m=0;for(var i=0;i<dots.length;i++){
+        var dx=dots[i].x-dots[i].ox,dy=dots[i].y-dots[i].oy;
+        var d=Math.sqrt(dx*dx+dy*dy);if(d>m)m=d;
+      }return m;
+    },
+    displacedNear:function(x,y,r){
+      var n=0,m=0;for(var i=0;i<dots.length;i++){
+        var dx=dots[i].ox-x,dy=dots[i].oy-y;
+        if(dx*dx+dy*dy<=r*r){
+          n++;var ddx=dots[i].x-dots[i].ox,ddy=dots[i].y-dots[i].oy;
+          var d=Math.sqrt(ddx*ddx+ddy*ddy);if(d>m)m=d;
+        }
+      }return {dots:n,max:m};
+    },
+    animating:function(){return !!rafId;}
+  };
 })();
 </script>
 <header>
