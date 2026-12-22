@@ -1311,7 +1311,7 @@ async function finishIncoming(fileId) {
 }
 
 $("fileAcceptBtn").addEventListener("click", () => {
-  $("fileDialog").classList.remove("open");
+  $("fileDialog").classList.remove("open"); refocusComposer();
   if (!pendingOffer) return;
   const inc = incomingFiles.get(pendingOffer.fileId);
   if (inc) { inc.accepted = true; inc.card.status = "receiving"; updateFileCard(inc.card); }
@@ -1319,7 +1319,7 @@ $("fileAcceptBtn").addEventListener("click", () => {
   pendingOffer = null;
 });
 $("fileDeclineBtn").addEventListener("click", () => {
-  $("fileDialog").classList.remove("open");
+  $("fileDialog").classList.remove("open"); refocusComposer();
   if (!pendingOffer) return;
   const inc = incomingFiles.get(pendingOffer.fileId);
   if (inc) { inc.card.status = "declined"; updateFileCard(inc.card); incomingFiles.delete(pendingOffer.fileId); }
@@ -1351,6 +1351,24 @@ $("fileInput").addEventListener("change", (e) => {
   [...e.target.files].forEach((f, i) => setTimeout(() => offerFile(f), i * 400));
   e.target.value = "";
 });
+
+
+/* Luôn giữ focus ở ô gõ chat (trừ khi đang dùng ô nhập/nút/dialog khác) */
+function refocusComposer() {
+  if (state.ended || $("room").hidden || $("pane-chat").hidden) return;
+  if (document.querySelector(".dialog-backdrop.open")) return;
+  const ae = document.activeElement;
+  if (ae && ae !== $("composerInput") && ae.matches("input, textarea, select")) return;
+  $("composerInput").focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("input, textarea, select, button, a, .dialog-backdrop")) return;
+  if (window.getSelection()?.toString()) return;  // đang bôi đen chữ thì để yên
+  refocusComposer();
+});
+window.addEventListener("focus", refocusComposer);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refocusComposer(); });
+$("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0));
 
 /* ---------------- Khởi động ---------------- */
 $("geminiKey").value = localStorage.getItem("chatnhanh:geminiKey") || "";
