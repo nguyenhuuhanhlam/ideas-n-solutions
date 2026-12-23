@@ -336,6 +336,27 @@ function clearMediaSession() {
   try { navigator.mediaSession.metadata = null; } catch (e) { /* bỏ qua */ }
 }
 
+/** Đưa phiên âm thanh của trang sang kênh media (playback) trên iOS.
+ *  Mặc định trang ở kênh ambient/chuông: giọng Theo máy (speechSynthesis)
+ *  bị nút im lặng chi phối và nút âm lượng trên tai nghe chỉnh âm lượng
+ *  chuông chứ không ăn vào tiếng đọc. Kênh playback thì nút tai nghe/máy
+ *  chỉnh đúng âm lượng phát. API có từ Safari 16.4; phải đặt trong cử chỉ
+ *  chạm của người dùng mới có tác dụng, nên đặt ngay cú chạm đầu tiên và
+ *  nhắc lại mỗi lần bấm Phát. */
+function ensurePlaybackAudioSession() {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+      navigator.audioSession.type = "playback";
+    }
+  } catch (e) { /* trình duyệt không hỗ trợ: bỏ qua */ }
+}
+document.addEventListener("pointerdown", ensurePlaybackAudioSession, { capture: true, once: true });
+
+function setPlaybackState(state) {
+  if (!("mediaSession" in navigator)) return;
+  try { navigator.mediaSession.playbackState = state; } catch (e) { /* bỏ qua */ }
+}
+
 /** Nút trên màn hình khóa / tai nghe điều khiển engine đang hoạt động gần nhất. */
 let lastActiveEngine = null;
 function initMediaSessionHandlers() {
@@ -398,6 +419,32 @@ function startKeepAlive() {
   edgeAudio.src = getSilentLoopUrl();
   edgeAudio.playbackRate = 1;
   edgeAudio.play().catch(() => { /* bị chặn thì thôi, hẹn giờ vẫn cố chạy */ });
+}
+
+/** Keep-alive cho cả phiên đọc (mọi nguồn giọng): một thẻ <audio> phát vòng
+ *  lặp im lặng suốt lúc đang phát, kể cả khi đang đọc và khoảng nghỉ.
+ *  Nhờ đó iOS giữ phiên media liên tục — nút âm lượng trên tai nghe/máy
+ *  chỉnh đúng tiếng đọc ngay cả với giọng Theo máy, và điều khiển màn
+ *  hình khóa không bị mất giữa các câu. Dừng khi tạm dừng/dừng/hết danh
+ *  sách để trả phiên âm thanh lại cho ứng dụng khác. */
+const sessionKeepAliveAudio = new Audio();
+sessionKeepAliveAudio.preload = "auto";
+sessionKeepAliveAudio.setAttribute("playsinline", "");
+
+function startSessionKeepAlive() {
+  ensurePlaybackAudioSession();
+  const url = getSilentLoopUrl();
+  if (sessionKeepAliveAudio.src !== url) sessionKeepAliveAudio.src = url;
+  sessionKeepAliveAudio.loop = true;
+  if (sessionKeepAliveAudio.paused) {
+    sessionKeepAliveAudio.play().catch(() => { /* bị chặn thì thôi */ });
+  }
+}
+
+function stopSessionKeepAlive() {
+  sessionKeepAliveAudio.pause();
+  sessionKeepAliveAudio.removeAttribute("src");
+  sessionKeepAliveAudio.load();
 }
 
 function stopEdgeAudio() {
@@ -523,6 +570,8 @@ const playerEngine = {
     lastActiveEngine = this;
     this.isPlaying = true;
     acquireWakeLock();
+    startSessionKeepAlive();
+    setPlaybackState("playing");
     if (!this.remainingIndices.length && !this.currentWord) {
       this.remainingIndices = shuffle(this.words.map((_, i) => i));
       this.currentRepeat = 0;
@@ -544,6 +593,8 @@ const playerEngine = {
     this.pauseTimer = null;
     speechSynthesis.cancel();
     stopEdgeAudio();
+    stopSessionKeepAlive();
+    setPlaybackState("paused");
     releaseWakeLock();
     updatePlayerUI();
   },
@@ -554,6 +605,8 @@ const playerEngine = {
     this.pauseTimer = null;
     speechSynthesis.cancel();
     stopEdgeAudio();
+    stopSessionKeepAlive();
+    setPlaybackState("none");
     releaseWakeLock();
     clearMediaSession();
     this.remainingIndices = this.words.length ? shuffle(this.words.map((_, i) => i)) : [];
@@ -586,6 +639,8 @@ const playerEngine = {
     if (index === undefined) {
       // Hết một vòng: dừng (Phase 1 chưa có lặp toàn bộ danh sách — backlog của Swift).
       this.isPlaying = false;
+      stopSessionKeepAlive();
+      setPlaybackState("none");
       releaseWakeLock();
       clearMediaSession();
       this.currentWord = "";
@@ -665,6 +720,8 @@ const dialogueEngine = {
     lastActiveEngine = this;
     this.isPlaying = true;
     acquireWakeLock();
+    startSessionKeepAlive();
+    setPlaybackState("playing");
     if (this.currentIndex === -1 && this.completedRepeats === 0) {
       this.speakNext();
     } else if (this.currentIndex >= 0 && this.currentIndex < this.lines.length && this.isUtteranceActive) {
@@ -681,6 +738,8 @@ const dialogueEngine = {
     this.pauseTimer = null;
     speechSynthesis.cancel();
     stopEdgeAudio();
+    stopSessionKeepAlive();
+    setPlaybackState("paused");
     releaseWakeLock();
     updateDialogueUI();
   },
@@ -691,6 +750,8 @@ const dialogueEngine = {
     this.pauseTimer = null;
     speechSynthesis.cancel();
     stopEdgeAudio();
+    stopSessionKeepAlive();
+    setPlaybackState("none");
     releaseWakeLock();
     clearMediaSession();
     this.currentIndex = -1;
@@ -721,6 +782,8 @@ const dialogueEngine = {
         this.speakNext();
       } else {
         this.isPlaying = false;
+        stopSessionKeepAlive();
+        setPlaybackState("none");
         releaseWakeLock();
         clearMediaSession();
         this.currentIndex = -1;
