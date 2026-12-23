@@ -518,6 +518,68 @@ function isHostMsg(m) {
 /* Gõ từng ký tự cho tin đến: ~17 ký tự/giây, tin dài tự tăng tốc để xong
    trong tối đa ~2 giây; bấm vào tin đang gõ để hiện hết ngay.
    Tin đồng bộ hàng loạt và tin của mình hiện ngay. */
+
+/* Âm thanh gõ phím kiểu phim hacker, tổng hợp bằng WebAudio (không file):
+   mình gõ = tiếng phím cơ, tin đến hiện từng ký tự = blip điện tử nhẹ. */
+let audioCtx = null, noiseBuf = null;
+let soundOn = localStorage.getItem("chatnhanh:sound") !== "0";
+function ensureAudio() {
+  if (!soundOn) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+    noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.08, audioCtx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function keyClick(kind) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  // Tiếng "clack": nhiễu ngắn qua lọc dải, cao độ dao động nhẹ mỗi phím.
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+  const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.1;
+  bp.frequency.value = (kind === "enter" ? 900 : kind === "back" ? 1200 : 1900)
+    * (0.9 + Math.random() * 0.25);
+  const g = ctx.createGain();
+  const vol = kind === "enter" ? 0.20 : 0.13;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+  src.connect(bp).connect(g).connect(ctx.destination);
+  src.start(t); src.stop(t + 0.07);
+  // Tiếng "thock" trầm của thân phím.
+  const osc = ctx.createOscillator(); osc.type = "sine";
+  osc.frequency.setValueAtTime(kind === "enter" ? 110 : 150, t);
+  osc.frequency.exponentialRampToValueAtTime(70, t + 0.05);
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.10, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+  osc.connect(og).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.07);
+}
+function blip() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator(); osc.type = "square";
+  osc.frequency.value = 1250 + Math.random() * 750;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.018, t);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.035);
+}
+function applySound(on) {
+  soundOn = on;
+  $("soundBtn").textContent = on ? "SOUND: ON" : "SOUND: OFF";
+  localStorage.setItem("chatnhanh:sound", on ? "1" : "0");
+  if (on) ensureAudio();
+}
+
 const typing = { queue: [], current: null, shown: new Map(), timer: 0 };
 function queueTyping(m) {
   if (REDUCED_MOTION || m.clientId === clientId) return;
@@ -533,10 +595,12 @@ function pumpTyping() {
   typing.current = id;
   const cps = Math.min(300, Math.max(17, m.text.length / 2));
   let progress = typing.shown.get(id) || 0;
+  let lastBlip = 0;
   typing.timer = setInterval(() => {
     progress += cps * 0.016; // cộng dồn phân số để tốc độ đúng ~17 ký tự/giây
     const n = Math.min(m.text.length, Math.floor(progress));
     typing.shown.set(id, n);
+    if (n - lastBlip >= 2 && m.text[n - 1] !== " ") { lastBlip = n; blip(); }
     const el = document.querySelector(`.msg[data-id="${CSS.escape(id)}"] .bubble`);
     if (el) {
       el.innerHTML = esc(m.text.slice(0, n)) +
@@ -939,6 +1003,12 @@ function applyRain(on) {
   localStorage.setItem("chatnhanh:rain", on ? "1" : "0");
 }
 applyRain(localStorage.getItem("chatnhanh:rain") !== "0");
+applySound(soundOn);
+$("soundBtn").addEventListener("click", () => {
+  applySound(!soundOn);
+  if (soundOn) keyClick("key");
+  refocusComposer();
+});
 $("rainBtn").addEventListener("click", () => {
   applyRain(document.body.classList.contains("rain-off"));
   refocusComposer();
@@ -1110,6 +1180,11 @@ const termInput = (() => {
   return { draw, focus: () => input.focus() };
 })();
 composerInput.addEventListener("keydown", (e) => {
+  if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === "Enter") keyClick("enter");
+    else if (e.key === "Backspace" || e.key === "Delete") keyClick("back");
+    else if (e.key.length === 1) keyClick("key");
+  }
   if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
     $("composer").requestSubmit();
