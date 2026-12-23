@@ -40,6 +40,14 @@ button{font:inherit}
 .crt::before{content:"";position:absolute;inset:0;z-index:40;pointer-events:none;border-radius:44px/36px;
   background:radial-gradient(ellipse 34% 58% at 72% 26%,rgba(220,255,235,.13),transparent 70%),
     radial-gradient(ellipse 105% 100% at 50% 50%,transparent 62%,rgba(0,0,0,.55) 100%)}
+/* Vạch quét mờ chạy dọc màn hình như CRT cũ */
+.scan-band{position:absolute;left:0;right:0;top:0;height:130px;z-index:42;pointer-events:none;
+  background:linear-gradient(180deg,transparent 0,rgba(190,255,215,.045) 38%,
+    rgba(190,255,215,.09) 50%,rgba(190,255,215,.045) 62%,transparent 100%);
+  animation:scanband 7.5s linear infinite}
+@keyframes scanband{from{transform:translateY(-140px)}to{transform:translateY(110vh)}}
+body.crt-off .scan-band{display:none}
+@media (prefers-reduced-motion:reduce){.scan-band{animation:none;opacity:0}}
 .chin{height:66px;flex:none;display:flex;align-items:center;gap:26px;padding:0 26px}
 .vents{flex:1;height:26px;border-radius:4px;
   background:repeating-linear-gradient(90deg,rgba(0,0,0,.72) 0 7px,rgba(255,255,255,.07) 7px 9px,transparent 9px 22px)}
