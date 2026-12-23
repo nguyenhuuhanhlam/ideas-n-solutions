@@ -1004,16 +1004,6 @@ function applyRain(on) {
 }
 applyRain(localStorage.getItem("chatnhanh:rain") !== "0");
 applySound(soundOn);
-function applyCircuit(on) {
-  document.body.classList.toggle("circuit-off", !on);
-  $("circuitBtn").textContent = on ? "CIRCUIT: ON" : "CIRCUIT: OFF";
-  localStorage.setItem("chatnhanh:circuit", on ? "1" : "0");
-}
-applyCircuit(localStorage.getItem("chatnhanh:circuit") !== "0");
-$("circuitBtn").addEventListener("click", () => {
-  applyCircuit(document.body.classList.contains("circuit-off"));
-  refocusComposer();
-});
 $("soundBtn").addEventListener("click", () => {
   applySound(!soundOn);
   if (soundOn) keyClick("key");
