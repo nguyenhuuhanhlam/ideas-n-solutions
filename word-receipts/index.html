@@ -59,6 +59,21 @@
     color: #d7e6ea; font-size: 13px; cursor: pointer; backdrop-filter: blur(8px);
   }
 
+  .groups {
+    position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 5;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    width: min(980px, calc(100vw - 24px)); padding: 2px;
+  }
+  .groups::-webkit-scrollbar { display: none; }
+  .groups button {
+    flex: none; border: 1px solid rgba(160,200,210,.22); cursor: pointer;
+    background: rgba(8,22,29,.78); color: #b9d2d8; backdrop-filter: blur(8px);
+    font: 600 12.5px Inter, sans-serif; padding: 8px 13px; border-radius: 999px;
+    white-space: nowrap;
+  }
+  .groups button:hover { color: #fff; border-color: rgba(160,200,210,.5); }
+  .groups button.active { background: #2ee66b; color: #06230f; border-color: #2ee66b; }
+  .groups button small { opacity: .65; font-weight: 500; margin-left: 4px; }
   .filters {
     position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 5;
     display: flex; gap: 2px; padding: 3px; border-radius: 8px; max-width: calc(100vw - 24px);
@@ -107,7 +122,7 @@
   #loading.done { opacity: 0; pointer-events: none; }
 
   .search {
-    position: fixed; left: 22px; bottom: 122px; z-index: 6; display: flex; gap: 6px;
+    position: fixed; left: 22px; top: 74px; z-index: 6; display: flex; gap: 6px;
   }
   .search input {
     width: 190px; padding: 9px 14px; border-radius: 999px;
@@ -135,7 +150,9 @@
     .logo small { display: none; }
     .focus-bar { bottom: 78px; }
     .focus-bar button { padding: 10px 14px; }
-    .search { left: 12px; bottom: 76px; }
+    .search { left: 12px; top: 64px; }
+    .groups { bottom: 70px; gap: 5px; }
+    .groups button { padding: 7px 10px; font-size: 12px; }
     .search input { width: 140px; }
     .filters { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
   }
@@ -171,6 +188,7 @@
   <button id="closeBtn">Đóng</button>
 </div>
 
+<nav class="groups" id="groups"></nav>
 <nav class="filters" id="filters"></nav>
 <div id="loading">ĐANG IN THẺ…</div>
 
@@ -192,13 +210,17 @@ import * as THREE from 'three';
    Chỉ nạp shard đầu để mở app ngay, các shard còn lại nạp nền khi rảnh.
    Lên 10000 từ chỉ cần thêm shard, số thẻ 3D giữ nguyên. */
 const BANDS = ['TOP 500', '501–1000', '1001–2000', '2001–3000'];
+const GROUPS = ['Hội thoại', 'Vật dụng hàng ngày', 'Ăn uống', 'Nhà cửa & gia đình',
+  'Đi lại & du lịch', 'Công việc & học tập', 'Sức khỏe & cơ thể',
+  'Thời gian & số đếm', 'Mua sắm & tiền', 'Cảm xúc & tính cách',
+  'Thiên nhiên & thời tiết', 'Hành động thường ngày', 'Khác'];
 const PAPER = ['#e9eff0', '#dfe9ec', '#e4ecec', '#f2e3a1', '#e9eff0', '#f5e9b8'];
 const GREEN = '#2ee66b';
 const FALLBACK = [
-  ['journey','/ˈdʒɜː.ni/','noun','hành trình','The journey took three hours.',0],
-  ['library','/ˈlaɪ.brər.i/','noun','thư viện','The library is quiet.',0],
-  ['weather','/ˈweð.ər/','noun','thời tiết','The weather is sunny today.',0],
-  ['remember','/rɪˈmem.bər/','verb','ghi nhớ','Remember to bring your book.',0],
+  ['journey','/ˈdʒɜː.ni/','noun','hành trình','The journey took three hours.',0,0],
+  ['library','/ˈlaɪ.brər.i/','noun','thư viện','The library is quiet.',0,0],
+  ['weather','/ˈweð.ər/','noun','thời tiết','The weather is sunny today.',0,0],
+  ['remember','/rɪˈmem.bər/','verb','ghi nhớ','Remember to bring your book.',0,0],
 ];
 let entries = [];        // toàn bộ từ đã nạp
 let totalWords = 0;
@@ -206,7 +228,8 @@ let loadAllPromise = null;
 
 function rowToEntry(row, rank) {
   return { w: row[0], ph: row[1], pos: row[2], mean: row[3], ex: row[4],
-           band: row[5], exVi: row[6] || '', cat: BANDS[row[5]], rank };
+           band: row[5], group: row[6] ?? 12, exVi: row[7] || '',
+           cat: GROUPS[row[6] ?? 12], rank };
 }
 async function fetchShard(file, version, offset) {
   const res = await fetch('data/' + file + '?v=' + version);
@@ -221,7 +244,8 @@ function updateCounter() {
   document.getElementById('filterLabel').textContent =
     entries.length < totalWords
       ? 'ĐÃ TẢI ' + entries.length.toLocaleString('vi-VN') + ' / ' + totalWords.toLocaleString('vi-VN')
-      : (activeFilter === 'All' ? 'TẤT CẢ' : BANDS[activeFilter]);
+      : [activeGroup === 'All' ? 'MỌI NHÓM' : GROUPS[activeGroup].toUpperCase(),
+         activeFilter === 'All' ? 'MỌI MỨC' : BANDS[activeFilter]].join(' · ');
 }
 const idle = () => new Promise(r =>
   window.requestIdleCallback ? requestIdleCallback(r, { timeout: 800 }) : setTimeout(r, 60));
@@ -282,7 +306,7 @@ function drawFront(ctx, d, bg) {
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
     ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 58);
     ctx.textAlign = 'right';
-    ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
+    ctx.fillText(BANDS[d.band], W - 40, H - 58);
     ctx.textAlign = 'left';
   }
 }
@@ -313,7 +337,7 @@ function drawBack(ctx, d, bg) {
     ctx.font = '500 19px "IBM Plex Mono", monospace'; ctx.fillStyle = '#3d5a64';
     ctx.fillText('WORD RECEIPT · EN→VI', 40, H - 58);
     ctx.textAlign = 'right';
-    ctx.fillText(d.cat.toUpperCase(), W - 40, H - 58);
+    ctx.fillText(BANDS[d.band], W - 40, H - 58);
     ctx.textAlign = 'left';
   }
 }
@@ -396,7 +420,7 @@ function pickEntry() {
   const visible = new Set(cards.map(c => c.data && c.data.w));
   for (let t = 0; t < 24; t++) {
     const e = entries[Math.floor(Math.random() * entries.length)];
-    if (activeFilter !== 'All' && e.band !== activeFilter) continue;
+    if (!matchesFilter(e)) continue;
     if (!visible.has(e.w)) return e;
   }
   return entries[Math.floor(Math.random() * entries.length)];
@@ -442,6 +466,7 @@ async function loadData() {
   try {
     const man = await (await fetch('data/manifest.json')).json();
     totalWords = man.total;
+    buildGroupFilters(man.groups);
     await fetchShard(man.shards[0].file, man.version, 0);
     await build();
     tick();
@@ -475,11 +500,41 @@ let boost = 0;
 let yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0;
 let focused = null, hovered = null, anim = null, flipAnim = null, hoverAt = null;
 let activeFilter = 'All';
+let activeGroup = 'All';
+const matchesFilter = e =>
+  (activeFilter === 'All' || e.band === activeFilter) &&
+  (activeGroup === 'All' || e.group === activeGroup);
 
 const pauseBtn = document.getElementById('pauseBtn');
 function syncPause() { pauseBtn.textContent = drifting ? '❚❚' : '▶'; }
 pauseBtn.onclick = () => { drifting = !drifting; syncPause(); };
 syncPause();
+
+/* Bộ lọc theo nhóm giao tiếp */
+function buildGroupFilters(groups) {
+  const el = document.getElementById('groups');
+  el.innerHTML = '';
+  const mk = (label, value, count) => {
+    const b = document.createElement('button');
+    b.innerHTML = label + (count ? '<small>' + count + '</small>' : '');
+    if (value === activeGroup) b.classList.add('active');
+    b.onclick = () => {
+      activeGroup = value;
+      el.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+      updateCounter();
+      applyOpacity();
+      cards.forEach(c => {
+        if (c !== focused && !matchesFilter(c.data) && c.group.position.z < -14)
+          queueAssign(c);
+      });
+    };
+    el.appendChild(b);
+  };
+  mk('Mọi nhóm', 'All', 0);
+  (groups || GROUPS.map(name => ({ name, count: 0 })))
+    .forEach((g, i) => mk(g.name, i, g.count));
+}
+buildGroupFilters(null);
 
 /* Bộ lọc theo băng tần suất */
 const filtersEl = document.getElementById('filters');
@@ -494,7 +549,7 @@ const filtersEl = document.getElementById('filters');
     applyOpacity();
     // thẻ ở xa ngoài băng được gán lại ngay để đám mây đổi dần sang băng mới
     cards.forEach(c => {
-      if (c !== focused && cat !== 'All' && c.data.band !== cat && c.group.position.z < -18)
+      if (c !== focused && !matchesFilter(c.data) && c.group.position.z < -18)
         queueAssign(c);
     });
   };
@@ -503,7 +558,7 @@ const filtersEl = document.getElementById('filters');
 
 function applyOpacity() {
   cards.forEach(c => {
-    const inFilter = activeFilter === 'All' || c.data.band === activeFilter;
+    const inFilter = matchesFilter(c.data);
     c.targetOpacity = !inFilter ? 0.10 : (focused && c !== focused ? 0.32 : 1);
   });
 }
