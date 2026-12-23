@@ -1004,6 +1004,17 @@ function applyRain(on) {
 }
 applyRain(localStorage.getItem("chatnhanh:rain") !== "0");
 applySound(soundOn);
+function applyCircuit(on) {
+  document.body.classList.toggle("circuit-off", !on);
+  $("circuitBtn").textContent = on ? "CIRCUIT: ON" : "CIRCUIT: OFF";
+  localStorage.setItem("chatnhanh:circuit", on ? "1" : "0");
+  if (on) drawCircuit();
+}
+applyCircuit(localStorage.getItem("chatnhanh:circuit") !== "0");
+$("circuitBtn").addEventListener("click", () => {
+  applyCircuit(document.body.classList.contains("circuit-off"));
+  refocusComposer();
+});
 $("soundBtn").addEventListener("click", () => {
   applySound(!soundOn);
   if (soundOn) keyClick("key");
@@ -1560,6 +1571,73 @@ $("composerInput").addEventListener("blur", () => setTimeout(refocusComposer, 0)
   }
   requestAnimationFrame(frame);
 })();
+
+
+/* Nền mạch PCB tĩnh sau màn hình CRT: vẽ một lần (và khi đổi kích thước),
+   không vòng lặp nên gần như không tốn CPU. Hạt giống cố định để mạch
+   không đổi hình mỗi lần vẽ lại. */
+function drawCircuit() {
+  const canvas = $("circuitBg");
+  if (!canvas || document.body.classList.contains("circuit-off")) return;
+  const W = canvas.width = innerWidth, H = canvas.height = innerHeight;
+  const ctx = canvas.getContext("2d");
+  let seed = 1984;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const G = 24;  // lưới mạch
+  ctx.lineWidth = 1.6;
+  // Đường mạch: đi gấp khúc vuông góc / 45 độ, kết thúc bằng pad hoặc via.
+  const traces = Math.round(W * H / 26000);
+  for (let i = 0; i < traces; i++) {
+    let x = Math.round(rnd() * W / G) * G, y = Math.round(rnd() * H / G) * G;
+    const bright = rnd() < 0.16;
+    ctx.strokeStyle = bright ? "rgba(51,255,102,.34)" : "rgba(51,255,102,.15)";
+    ctx.beginPath(); ctx.moveTo(x, y);
+    const segs = 2 + (rnd() * 4 | 0);
+    let dir = (rnd() * 4 | 0);
+    for (let j = 0; j < segs; j++) {
+      const len = (2 + (rnd() * 9 | 0)) * G;
+      const diag = rnd() < 0.3;
+      const dx = [1, 0, -1, 0][dir], dy = [0, 1, 0, -1][dir];
+      if (diag) { x += dx * len * 0.7 + (dy ? len * 0.7 : 0); y += dy * len * 0.7 + (dx ? len * 0.7 : 0); }
+      else { x += dx * len; y += dy * len; }
+      ctx.lineTo(x, y);
+      dir = (dir + (rnd() < 0.5 ? 1 : 3)) % 4;
+    }
+    ctx.stroke();
+    // Pad/via ở điểm cuối.
+    ctx.fillStyle = bright ? "rgba(140,255,180,.5)" : "rgba(51,255,102,.30)";
+    ctx.beginPath(); ctx.arc(x, y, bright ? 3.2 : 2.4, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(2,6,4,.9)";
+    ctx.beginPath(); ctx.arc(x, y, 1.1, 0, 7); ctx.fill();
+  }
+  // Vài con IC ở rìa: thân chữ nhật + chân hai bên.
+  const chips = Math.max(3, Math.round(W / 340));
+  for (let i = 0; i < chips; i++) {
+    const edge = rnd();
+    const cw = 64 + rnd() * 70, ch = 26 + rnd() * 22;
+    const x = edge < 0.5 ? 18 + rnd() * 60 : W - cw - 18 - rnd() * 60;
+    const y = rnd() * (H - ch - 40) + 20;
+    ctx.strokeStyle = "rgba(51,255,102,.38)";
+    ctx.fillStyle = "rgba(6,22,11,.65)";
+    ctx.fillRect(x, y, cw, ch); ctx.strokeRect(x, y, cw, ch);
+    ctx.strokeStyle = "rgba(51,255,102,.30)";
+    const pins = Math.floor(cw / 12);
+    ctx.beginPath();
+    for (let p = 0; p < pins; p++) {
+      const px = x + 8 + p * 12;
+      ctx.moveTo(px, y); ctx.lineTo(px, y - 8);
+      ctx.moveTo(px, y + ch); ctx.lineTo(px, y + ch + 8);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "rgba(51,255,102,.35)";
+    ctx.beginPath(); ctx.arc(x + 9, y + 9, 2.2, 0, 7); ctx.fill();
+  }
+}
+let circuitResizeTimer = 0;
+addEventListener("resize", () => {
+  clearTimeout(circuitResizeTimer);
+  circuitResizeTimer = setTimeout(drawCircuit, 200);
+});
 
 /* ---------------- Khởi động ---------------- */
 $("geminiKey").value = localStorage.getItem("chatnhanh:geminiKey") || "";

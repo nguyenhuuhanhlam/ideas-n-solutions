@@ -218,4 +218,6 @@ textarea.input{resize:vertical}
 .ti-comp{text-decoration:underline;text-underline-offset:3px}
 
 #matrixRain{position:fixed;inset:0;z-index:0;pointer-events:none}
+#circuitBg{position:fixed;inset:0;z-index:0;pointer-events:none}
+body.circuit-off #circuitBg{display:none}
 body.rain-off #matrixRain{display:none}
