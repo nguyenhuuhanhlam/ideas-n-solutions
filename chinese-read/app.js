@@ -325,10 +325,45 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && (playerEngine.isPlaying || dialogueEngine.isPlaying)) acquireWakeLock();
 });
 
+/** Ảnh bìa cho Now Playing / màn hình khóa: vẽ bằng canvas 512x512
+ *  (nền tối #131F24, vòng tròn xanh #58CC02, tam giác phát trắng).
+ *  iOS coi phiên media "thật" hơn khi metadata có artwork; sinh một lần
+ *  rồi dùng lại, lỗi thì bỏ qua artwork chứ không chặn metadata. */
+let mediaArtworkUrl = null;
+function getMediaArtworkUrl() {
+  if (mediaArtworkUrl !== null) return mediaArtworkUrl;
+  mediaArtworkUrl = "";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return mediaArtworkUrl;
+    ctx.fillStyle = "#131F24";
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = "#58CC02";
+    ctx.beginPath();
+    ctx.arc(256, 256, 150, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.moveTo(216, 176);
+    ctx.lineTo(216, 336);
+    ctx.lineTo(352, 256);
+    ctx.closePath();
+    ctx.fill();
+    mediaArtworkUrl = canvas.toDataURL("image/png");
+  } catch (e) { mediaArtworkUrl = ""; }
+  return mediaArtworkUrl;
+}
+
 function setMediaSession(title) {
   if (!("mediaSession" in navigator)) return;
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: "ChineseRead", album: "Đọc tiếng Hoa" });
+    const init = { title, artist: "ChineseRead", album: "Đọc tiếng Hoa" };
+    const artwork = getMediaArtworkUrl();
+    if (artwork) init.artwork = [{ src: artwork, sizes: "512x512", type: "image/png" }];
+    navigator.mediaSession.metadata = new MediaMetadata(init);
   } catch (e) { /* trình duyệt cũ: bỏ qua */ }
 }
 function clearMediaSession() {
@@ -367,7 +402,11 @@ function initMediaSessionHandlers() {
   };
   set("play", () => { if (!engine().isPlaying) engine().start(); });
   set("pause", () => { if (engine().isPlaying) engine().pause(); });
+  set("stop", () => engine().stop());
   set("nexttrack", () => engine().next());
+  // Không có mục "trước" thật (từ vựng xáo trộn, hội thoại đi thẳng):
+  // previoustrack = đọc lại mục hiện tại từ đầu.
+  set("previoustrack", () => engine().previous());
 }
 
 /* ---------------- Phát một câu (one-shot, dùng cho bấm nghe thử) ---------------- */
@@ -386,7 +425,7 @@ function speakOnce(text, voice, avRate, onend) {
 /* ---------------- Edge-TTS: sinh MP3 qua relay, phát bằng thẻ <audio> ----------------
  * Một thẻ audio duy nhất dùng lại cho mọi câu: đây là đường iOS cho chạy
  * tiếp khi khóa màn hình, kèm điều khiển Media Session. Trong khoảng nghỉ
- * giữa hai câu, thẻ này phát vòng lặp im lặng (keep-alive) để iOS không
+ * giữa hai câu, thẻ này phát vòng lặp gần im lặng (keep-alive) để iOS không
  * treo trang và bộ hẹn giờ nghỉ vẫn chạy. MP3 đã sinh được cache trong
  * IndexedDB theo giọng + nội dung, đọc lại không cần mạng. */
 
@@ -395,12 +434,21 @@ edgeAudio.preload = "auto";
 edgeAudio.setAttribute("playsinline", "");
 let edgeToken = 0; // tăng mỗi lần dừng/chuyển câu để hủy kết quả tải dở
 let edgeObjectUrl = null;
-let silentLoopUrl = null;
+let nearSilentLoopUrl = null;
 
-function getSilentLoopUrl() {
-  if (silentLoopUrl) return silentLoopUrl;
-  // WAV im lặng 1 giây, 8kHz, 16-bit mono.
+/** Vòng lặp GẦN im lặng 1 giây: sóng sin 440Hz biên độ ~0,0015 toàn thang
+ *  (khoảng -56dB, tai không nghe thấy) thay vì mẫu toàn số 0. Lý do: iOS
+ *  có thể không coi một thẻ <audio> phát im lặng tuyệt đối là "đang phát
+ *  media", nên không hiện Now Playing và không chuyển sự kiện nút tai
+ *  nghe/màn hình khóa cho trang. Tín hiệu thật dù rất nhỏ giúp phiên media
+ *  được công nhận. 440Hz x 1 giây = đúng 440 chu kỳ nên vòng lặp không
+ *  có tiếng "tách" ở điểm nối. Dùng chung cho keep-alive Edge-TTS lúc
+ *  nghỉ (vẫn không nghe thấy) và keep-alive cả phiên đọc. */
+function getNearSilentLoopUrl() {
+  if (nearSilentLoopUrl) return nearSilentLoopUrl;
+  // WAV 1 giây, 8kHz, 16-bit mono, sin 440Hz biên độ 0,0015.
   const sampleRate = 8000;
+  const amplitude = Math.round(0.0015 * 32767);
   const buffer = new ArrayBuffer(44 + sampleRate * 2);
   const dv = new DataView(buffer);
   const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
@@ -409,33 +457,43 @@ function getSilentLoopUrl() {
   dv.setUint16(22, 1, true); dv.setUint32(24, sampleRate, true);
   dv.setUint32(28, sampleRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
   writeStr(36, "data"); dv.setUint32(40, sampleRate * 2, true);
-  silentLoopUrl = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
-  return silentLoopUrl;
+  for (let i = 0; i < sampleRate; i++) {
+    const sample = Math.round(amplitude * Math.sin(2 * Math.PI * 440 * i / sampleRate));
+    dv.setInt16(44 + i * 2, sample, true);
+  }
+  nearSilentLoopUrl = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  return nearSilentLoopUrl;
 }
 
 function startKeepAlive() {
   if (settings.engine !== "edge") return;
   edgeAudio.loop = true;
-  edgeAudio.src = getSilentLoopUrl();
+  edgeAudio.muted = false;
+  edgeAudio.volume = 1;
+  edgeAudio.src = getNearSilentLoopUrl();
   edgeAudio.playbackRate = 1;
   edgeAudio.play().catch(() => { /* bị chặn thì thôi, hẹn giờ vẫn cố chạy */ });
 }
 
 /** Keep-alive cho cả phiên đọc (mọi nguồn giọng): một thẻ <audio> phát vòng
- *  lặp im lặng suốt lúc đang phát, kể cả khi đang đọc và khoảng nghỉ.
- *  Nhờ đó iOS giữ phiên media liên tục — nút âm lượng trên tai nghe/máy
- *  chỉnh đúng tiếng đọc ngay cả với giọng Theo máy, và điều khiển màn
- *  hình khóa không bị mất giữa các câu. Dừng khi tạm dừng/dừng/hết danh
- *  sách để trả phiên âm thanh lại cho ứng dụng khác. */
+ *  lặp gần im lặng (xem getNearSilentLoopUrl) suốt lúc đang phát, kể cả
+ *  khi đang đọc và khoảng nghỉ. Nhờ đó iOS giữ phiên media liên tục —
+ *  nút âm lượng trên tai nghe/máy chỉnh đúng tiếng đọc ngay cả với giọng
+ *  Theo máy, và điều khiển màn hình khóa không bị mất giữa các câu.
+ *  Không tắt tiếng/không hạ volume của thẻ này: iOS cần thấy media đang
+ *  phát thật mới chuyển sự kiện nút tai nghe cho trang. Dừng khi tạm
+ *  dừng/dừng/hết danh sách để trả phiên âm thanh lại cho ứng dụng khác. */
 const sessionKeepAliveAudio = new Audio();
 sessionKeepAliveAudio.preload = "auto";
 sessionKeepAliveAudio.setAttribute("playsinline", "");
 
 function startSessionKeepAlive() {
   ensurePlaybackAudioSession();
-  const url = getSilentLoopUrl();
+  const url = getNearSilentLoopUrl();
   if (sessionKeepAliveAudio.src !== url) sessionKeepAliveAudio.src = url;
   sessionKeepAliveAudio.loop = true;
+  sessionKeepAliveAudio.muted = false;
+  sessionKeepAliveAudio.volume = 1;
   if (sessionKeepAliveAudio.paused) {
     sessionKeepAliveAudio.play().catch(() => { /* bị chặn thì thôi */ });
   }
@@ -572,6 +630,7 @@ const playerEngine = {
     acquireWakeLock();
     startSessionKeepAlive();
     setPlaybackState("playing");
+    if (this.currentWord) setMediaSession(this.currentWord);
     if (!this.remainingIndices.length && !this.currentWord) {
       this.remainingIndices = shuffle(this.words.map((_, i) => i));
       this.currentRepeat = 0;
@@ -625,6 +684,20 @@ const playerEngine = {
     this.currentRepeat = 0;
     this.isUtteranceActive = false;
     this.speakNext();
+    updatePlayerUI();
+  },
+
+  /** Nút "trước" trên tai nghe/màn hình khóa: không có từ trước thật
+   *  (danh sách xáo trộn) nên đọc lại từ hiện tại từ đầu, giữ nguyên
+   *  số lần lặp đang tính dở như khi bấm Phát tiếp. */
+  previous() {
+    if (!this.isPlaying || !this.currentWord) return;
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
+    speechSynthesis.cancel();
+    stopEdgeAudio();
+    if (this.currentRepeat > 0) this.currentRepeat -= 1;
+    this.speakCurrent();
     updatePlayerUI();
   },
 
@@ -722,6 +795,7 @@ const dialogueEngine = {
     acquireWakeLock();
     startSessionKeepAlive();
     setPlaybackState("playing");
+    if (this.currentLine) setMediaSession(this.currentLine);
     if (this.currentIndex === -1 && this.completedRepeats === 0) {
       this.speakNext();
     } else if (this.currentIndex >= 0 && this.currentIndex < this.lines.length && this.isUtteranceActive) {
@@ -769,6 +843,18 @@ const dialogueEngine = {
     stopEdgeAudio();
     this.isUtteranceActive = false;
     this.speakNext();
+    updateDialogueUI();
+  },
+
+  /** Nút "trước" trên tai nghe/màn hình khóa: đọc lại câu hiện tại
+   *  từ đầu, không lùi chỉ số câu hay số vòng đã hoàn thành. */
+  previous() {
+    if (!this.isPlaying || this.currentIndex < 0 || !this.currentLine) return;
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
+    speechSynthesis.cancel();
+    stopEdgeAudio();
+    this.speakCurrent();
     updateDialogueUI();
   },
 
