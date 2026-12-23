@@ -1583,54 +1583,186 @@ function drawCircuit() {
   const ctx = canvas.getContext("2d");
   let seed = 1984;
   const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const G = 24;  // lưới mạch
-  ctx.lineWidth = 1.6;
-  // Đường mạch: đi gấp khúc vuông góc / 45 độ, kết thúc bằng pad hoặc via.
-  const traces = Math.round(W * H / 26000);
+  const G = 24;
+
+  /* Lớp nền bo mạch: xanh sẫm có chiều sâu, sáng nhẹ quanh khung chat */
+  const substrate = ctx.createRadialGradient(W / 2, H * 0.42, 80, W / 2, H * 0.42, Math.max(W, H) * 0.75);
+  substrate.addColorStop(0, "#071a0d");
+  substrate.addColorStop(0.55, "#04120a");
+  substrate.addColorStop(1, "#010503");
+  ctx.fillStyle = substrate;
+  ctx.fillRect(0, 0, W, H);
+  // Vân sợi thủy tinh rất mờ của phíp đồng.
+  ctx.strokeStyle = "rgba(90,200,130,.035)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = -H; x < W; x += 7) { ctx.moveTo(x, 0); ctx.lineTo(x + H, H); }
+  for (let x = 0; x < W + H; x += 7) { ctx.moveTo(x, 0); ctx.lineTo(x - H, H); }
+  ctx.stroke();
+  // Vùng đồng phủ mát (ground plane) gạch chéo thưa ở vài góc.
+  for (let i = 0; i < 5; i++) {
+    const gx = rnd() * W, gy = rnd() * H, gw = 140 + rnd() * 260, gh = 90 + rnd() * 180;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(gx, gy, gw, gh); ctx.clip();
+    ctx.strokeStyle = "rgba(51,255,102,.05)";
+    ctx.beginPath();
+    for (let x = gx - gh; x < gx + gw; x += 9) { ctx.moveTo(x, gy + gh); ctx.lineTo(x + gh, gy); }
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = "rgba(51,255,102,.10)";
+    ctx.strokeRect(gx, gy, gw, gh);
+  }
+
+  /* Đường mạch có chiều sâu: bóng đổ dưới, thân mạch, vệt sáng trên */
+  const traces = Math.round(W * H / 24000);
+  const pads = [];
   for (let i = 0; i < traces; i++) {
     let x = Math.round(rnd() * W / G) * G, y = Math.round(rnd() * H / G) * G;
     const bright = rnd() < 0.16;
-    ctx.strokeStyle = bright ? "rgba(51,255,102,.34)" : "rgba(51,255,102,.15)";
-    ctx.beginPath(); ctx.moveTo(x, y);
+    const pts = [[x, y]];
     const segs = 2 + (rnd() * 4 | 0);
     let dir = (rnd() * 4 | 0);
     for (let j = 0; j < segs; j++) {
       const len = (2 + (rnd() * 9 | 0)) * G;
-      const diag = rnd() < 0.3;
       const dx = [1, 0, -1, 0][dir], dy = [0, 1, 0, -1][dir];
-      if (diag) { x += dx * len * 0.7 + (dy ? len * 0.7 : 0); y += dy * len * 0.7 + (dx ? len * 0.7 : 0); }
+      if (rnd() < 0.3) { x += dx * len * 0.7 + (dy ? len * 0.7 : 0); y += dy * len * 0.7 + (dx ? len * 0.7 : 0); }
       else { x += dx * len; y += dy * len; }
-      ctx.lineTo(x, y);
+      pts.push([x, y]);
       dir = (dir + (rnd() < 0.5 ? 1 : 3)) % 4;
     }
-    ctx.stroke();
-    // Pad/via ở điểm cuối.
-    ctx.fillStyle = bright ? "rgba(140,255,180,.5)" : "rgba(51,255,102,.30)";
-    ctx.beginPath(); ctx.arc(x, y, bright ? 3.2 : 2.4, 0, 7); ctx.fill();
-    ctx.fillStyle = "rgba(2,6,4,.9)";
-    ctx.beginPath(); ctx.arc(x, y, 1.1, 0, 7); ctx.fill();
+    const path = (ox, oy) => {
+      ctx.beginPath();
+      pts.forEach(([px, py], k) => k ? ctx.lineTo(px + ox, py + oy) : ctx.moveTo(px + ox, py + oy));
+      ctx.stroke();
+    };
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 3.4; path(1.5, 2);
+    ctx.strokeStyle = bright ? "rgba(46,160,84,.55)" : "rgba(30,110,60,.42)";
+    ctx.lineWidth = 2.6; path(0, 0);
+    ctx.strokeStyle = bright ? "rgba(150,255,190,.38)" : "rgba(110,230,160,.20)";
+    ctx.lineWidth = 0.9; path(-0.6, -0.8);
+    pads.push([x, y, bright]);
+    if (rnd() < 0.5) pads.push([pts[0][0], pts[0][1], false]);
   }
-  // Vài con IC ở rìa: thân chữ nhật + chân hai bên.
+  // Pad/via kim loại: vòng sáng, lỗ tối có bóng trong.
+  for (const [x, y, bright] of pads) {
+    const r = bright ? 4 : 3.2;
+    const g = ctx.createRadialGradient(x - 1, y - 1, 0.5, x, y, r);
+    g.addColorStop(0, bright ? "rgba(210,255,225,.85)" : "rgba(150,230,180,.55)");
+    g.addColorStop(0.7, "rgba(60,160,95,.45)");
+    g.addColorStop(1, "rgba(20,70,40,.25)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#010503";
+    ctx.beginPath(); ctx.arc(x, y, 1.4, 0, 7); ctx.fill();
+  }
+
+  /* Linh kiện ở rìa: IC, tụ, điện trở — có bóng và nhãn silkscreen */
+  ctx.font = "9px 'JetBrains Mono', monospace";
+  const silk = (t, x, y) => { ctx.fillStyle = "rgba(190,255,215,.34)"; ctx.fillText(t, x, y); };
   const chips = Math.max(3, Math.round(W / 340));
+  const chipNames = ["TW-84", "74HC595", "MAX232", "NE555", "AT28C64", "LM7805"];
   for (let i = 0; i < chips; i++) {
-    const edge = rnd();
-    const cw = 64 + rnd() * 70, ch = 26 + rnd() * 22;
-    const x = edge < 0.5 ? 18 + rnd() * 60 : W - cw - 18 - rnd() * 60;
-    const y = rnd() * (H - ch - 40) + 20;
-    ctx.strokeStyle = "rgba(51,255,102,.38)";
-    ctx.fillStyle = "rgba(6,22,11,.65)";
-    ctx.fillRect(x, y, cw, ch); ctx.strokeRect(x, y, cw, ch);
-    ctx.strokeStyle = "rgba(51,255,102,.30)";
+    const cw = 72 + rnd() * 76, ch = 28 + rnd() * 24;
+    const x = rnd() < 0.5 ? 20 + rnd() * 56 : W - cw - 20 - rnd() * 56;
+    const y = rnd() * (H - ch - 48) + 24;
+    // Chân IC kim loại.
     const pins = Math.floor(cw / 12);
-    ctx.beginPath();
     for (let p = 0; p < pins; p++) {
       const px = x + 8 + p * 12;
-      ctx.moveTo(px, y); ctx.lineTo(px, y - 8);
-      ctx.moveTo(px, y + ch); ctx.lineTo(px, y + ch + 8);
+      const pg = ctx.createLinearGradient(px, y - 9, px, y + ch + 9);
+      pg.addColorStop(0, "rgba(170,220,190,.55)");
+      pg.addColorStop(0.5, "rgba(90,150,115,.35)");
+      pg.addColorStop(1, "rgba(170,220,190,.55)");
+      ctx.fillStyle = pg;
+      ctx.fillRect(px - 1.6, y - 9, 3.2, 9);
+      ctx.fillRect(px - 1.6, y + ch, 3.2, 9);
     }
+    // Thân IC: bóng đổ, mặt trên sáng dần, vát cạnh.
+    ctx.fillStyle = "rgba(0,0,0,.6)";
+    ctx.fillRect(x + 4, y + 6, cw, ch);
+    const body = ctx.createLinearGradient(x, y, x, y + ch);
+    body.addColorStop(0, "#16281b");
+    body.addColorStop(0.45, "#0b1a10");
+    body.addColorStop(1, "#050d07");
+    ctx.fillStyle = body;
+    ctx.fillRect(x, y, cw, ch);
+    ctx.strokeStyle = "rgba(140,255,190,.30)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+    ctx.fillStyle = "rgba(200,255,220,.16)";
+    ctx.fillRect(x + 2, y + 2, cw - 4, 2);
+    ctx.fillStyle = "rgba(190,255,215,.5)";
+    ctx.beginPath(); ctx.arc(x + 9, y + 9, 2.4, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(190,255,215,.42)";
+    ctx.font = "10px 'JetBrains Mono', monospace";
+    ctx.fillText(chipNames[i % chipNames.length], x + 16, y + ch / 2 + 3);
+    ctx.font = "9px 'JetBrains Mono', monospace";
+    silk("U" + (i + 1), x + 2, y - 13);
+  }
+  // Tụ điện tròn: vỏ gradient, rãnh chữ thập trên đầu.
+  const caps = Math.max(4, Math.round(W / 260));
+  for (let i = 0; i < caps; i++) {
+    const r = 9 + rnd() * 8;
+    const x = rnd() < 0.5 ? 26 + rnd() * 90 : W - 26 - rnd() * 90;
+    const y = rnd() * (H - 60) + 30;
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    ctx.beginPath(); ctx.arc(x + 3, y + 4, r, 0, 7); ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.15, x, y, r);
+    g.addColorStop(0, "#2c4a34");
+    g.addColorStop(0.65, "#12271a");
+    g.addColorStop(1, "#060f09");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = "rgba(150,255,195,.35)";
     ctx.stroke();
-    ctx.fillStyle = "rgba(51,255,102,.35)";
-    ctx.beginPath(); ctx.arc(x + 9, y + 9, 2.2, 0, 7); ctx.fill();
+    ctx.strokeStyle = "rgba(190,255,215,.30)";
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.55, y); ctx.lineTo(x + r * 0.55, y);
+    ctx.moveTo(x, y - r * 0.55); ctx.lineTo(x, y + r * 0.55);
+    ctx.stroke();
+    silk("C" + (i + 3), x - r, y - r - 5);
+  }
+  // Điện trở: thân bo tròn, vạch màu mờ, chân dây hai đầu.
+  const res = Math.max(4, Math.round(W / 300));
+  const bands = ["rgba(200,90,70,.55)", "rgba(210,170,80,.55)", "rgba(120,90,200,.5)", "rgba(90,190,120,.55)"];
+  for (let i = 0; i < res; i++) {
+    const x = rnd() < 0.5 ? 30 + rnd() * 80 : W - 84 - rnd() * 80;
+    const y = rnd() * (H - 60) + 30;
+    ctx.strokeStyle = "rgba(170,220,190,.45)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x + 54, y); ctx.stroke();
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    ctx.beginPath(); ctx.roundRect(x + 3, y - 4, 38, 12, 6); ctx.fill();
+    const g = ctx.createLinearGradient(x, y - 7, x, y + 7);
+    g.addColorStop(0, "#3a3226"); g.addColorStop(0.5, "#241e14"); g.addColorStop(1, "#120e08");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(x, y - 7, 38, 14, 7); ctx.fill();
+    bands.forEach((b, k) => { ctx.fillStyle = b; ctx.fillRect(x + 7 + k * 8, y - 6, 3.4, 12); });
+    silk("R" + (i + 7), x + 2, y - 12);
+  }
+  // Chữ silkscreen của bo mạch ở góc dưới.
+  ctx.fillStyle = "rgba(190,255,215,.30)";
+  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.fillText("TERMINAL WHISPER  REV 1.0", 22, H - 20);
+  ctx.fillText("J1  PWR", W - 92, 30);
+
+  /* Gắn kết với khung chat: quầng sáng mờ ôm quanh cột nội dung,
+     mạch chìm dần ra xa để mắt tập trung vào màn hình. */
+  const crt = document.querySelector(".crt");
+  if (crt) {
+    const r = crt.getBoundingClientRect();
+    const glow = ctx.createRadialGradient(
+      W / 2, H / 2, Math.min(r.width, r.height) * 0.32,
+      W / 2, H / 2, Math.max(W, H) * 0.72);
+    glow.addColorStop(0, "rgba(51,255,102,.055)");
+    glow.addColorStop(0.6, "rgba(51,255,102,.015)");
+    glow.addColorStop(1, "rgba(0,0,0,.42)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(51,255,102,.10)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(r.left - 6.5, r.top - 6.5, r.width + 13, r.height + 13);
   }
 }
 let circuitResizeTimer = 0;
