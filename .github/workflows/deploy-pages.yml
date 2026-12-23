@@ -25,10 +25,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             timeline-projects/package-lock.json
-            team-assistant-sim/package-lock.json
-            platformer-game/package-lock.json
             english-learning/package-lock.json
-            surveyjs-demo/package-lock.json
             synaps-draft/web/package-lock.json
             photo-app/package-lock.json
             command-map/package-lock.json
@@ -39,21 +36,9 @@ jobs:
       - run: npm run build -- --base=/ideas-n-solutions/timeline-projects/
         working-directory: timeline-projects
       - run: npm ci
-        working-directory: team-assistant-sim
-      - run: npm run build -- --base=/ideas-n-solutions/team-assistant-sim/
-        working-directory: team-assistant-sim
-      - run: npm ci
-        working-directory: platformer-game
-      - run: npm run build -- --base=/ideas-n-solutions/platformer-game/
-        working-directory: platformer-game
-      - run: npm ci
         working-directory: english-learning
       - run: npm run build -- --base=/ideas-n-solutions/english-learning/
         working-directory: english-learning
-      - run: npm ci
-        working-directory: surveyjs-demo
-      - run: npm run build -- --base=/ideas-n-solutions/surveyjs-demo/
-        working-directory: surveyjs-demo
       - run: npm ci
         working-directory: synaps-draft/web
       - run: npm run build -- --base=/ideas-n-solutions/synaps-draft/
@@ -74,12 +59,9 @@ jobs:
         working-directory: gis-tt16-node-model
       # Ghép các app + trang chủ ở root thành một site duy nhất
       - run: |
-          mkdir -p _site/timeline-projects _site/team-assistant-sim _site/platformer-game _site/english-learning _site/surveyjs-demo _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/moi-truong-xanh-ares _site/chat-quyet-dinh _site/terminal-whisper
+          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/moi-truong-xanh-ares _site/chat-quyet-dinh _site/terminal-whisper
           cp -r timeline-projects/dist/* _site/timeline-projects/
-          cp -r team-assistant-sim/dist/* _site/team-assistant-sim/
-          cp -r platformer-game/dist/* _site/platformer-game/
           cp -r english-learning/dist/* _site/english-learning/
-          cp -r surveyjs-demo/dist/* _site/surveyjs-demo/
           cp -r synaps-draft/web/dist/* _site/synaps-draft/
           cp -r photo-app/dist/* _site/photo-app/
           cp -r command-map/dist/* _site/command-map/
