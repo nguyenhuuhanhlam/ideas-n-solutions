@@ -43,7 +43,7 @@ export function renderApp() {
   const counts = Object.values(state.data).map((rows) => rows.length).join(',');
   const sidebarKey = JSON.stringify([state.collapsed, state.route, state.theme, counts]);
   const mainKey = JSON.stringify([state.route, state.settingsPage, state.recordTab,
-    state.viewType, state.filter, state.sort, state.hiddenCols,
+    state.viewType, state.filter, state.sort, state.hiddenCols, state.boardConfig,
     [...state.selected], dataHash]);
   const sidebar = sidebarKey === cache.sidebarKey ? cache.sidebar : renderSidebar(actions);
   const main = mainKey === cache.mainKey ? cache.main : renderMain();

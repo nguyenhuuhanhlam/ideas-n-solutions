@@ -1,20 +1,62 @@
-/* Kanban board: cột theo stage tag, card trắng viền, kéo-thả đổi stage */
-.board{display:flex;gap:12px;overflow-x:auto;flex:1;min-height:0;padding:14px 16px;align-items:flex-start;background:var(--t-bg-secondary)}
-.board-col{width:272px;flex:none;display:flex;flex-direction:column;max-height:100%}
-.board-col-head{display:flex;align-items:center;gap:8px;padding:2px 4px 10px}
-.board-col-head .count{color:var(--t-font-tertiary)}
-.board-col-head .sum{margin-left:auto;color:var(--t-font-tertiary);font-size:12px}
+/* Kanban board theo screenshot Twenty mới nhất: cột ngăn kẻ dọc mờ suốt
+   chiều cao, thẻ sáng hơn nền board một bậc, thẻ chọn viền xanh + nền ánh xanh */
+.board{display:flex;overflow-x:auto;flex:1;min-height:0;padding:0;align-items:stretch;background:var(--t-bg-primary)}
+.board-col{width:288px;flex:none;display:flex;flex-direction:column;max-height:100%;
+  padding:14px 12px 12px;border-right:1px solid var(--t-border-light)}
+.board-col:last-child{border-right:0}
+.board-col-head{display:flex;align-items:center;gap:8px;padding:2px 4px 12px}
+.board-col-head .sum{color:var(--t-font-secondary);font-size:12.5px}
 .board-cards{display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:2px;min-height:60px;border-radius:var(--t-radius-md)}
 .board-cards.drag-over{background:var(--t-accent-tertiary);outline:1px dashed var(--t-blue)}
-.board-card{background:var(--t-bg-primary);border:1px solid var(--t-border-medium);border-radius:var(--t-radius-md);
+.board-card{background:var(--t-bg-secondary);border:1px solid var(--t-border-medium);border-radius:8px;
   padding:12px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.03)}
 .board-card:hover{border-color:var(--t-border-strong)}
+.board-card.selected{border-color:var(--t-blue);background:var(--t-accent-tertiary)}
 .board-card.dragging{opacity:.45}
 .board-card-title{display:flex;align-items:center;gap:7px;font-weight:500;margin-bottom:10px}
 .board-field{display:flex;align-items:center;gap:8px;color:var(--t-font-secondary);height:24px}
-.board-field .icon{color:var(--t-font-light)}
+.board-field .icon{color:var(--t-font-light);flex:none}
+.board-field-label{color:var(--t-font-tertiary)}
+.board-card-edit{margin-left:auto;display:flex;align-items:center;justify-content:center;
+  width:24px;height:24px;border-radius:6px;color:var(--t-font-secondary)}
+.board-card-edit:hover{background:var(--t-bg-hover)}
 .board-add{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;color:var(--t-font-tertiary);border-radius:6px;margin-top:2px}
 .board-add:hover{background:var(--t-bg-hover);color:var(--t-font-secondary)}
 
-.board-card{transition:transform .16s ease,box-shadow .16s ease}
+.board-card{transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
 .board-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.08)}
+
+/* Compact view: thẻ chỉ còn tên record, một dòng */
+.board.compact .board-card{padding:8px 12px}
+.board.compact .board-card-title{margin-bottom:0}
+.board.compact .board-cards{gap:6px}
+
+/* Options → Fields */
+.board-fields{width:248px}
+.board-fields .bf-group{padding-top:8px}
+.bf-row{display:flex;align-items:center;gap:8px;height:28px;padding:0 6px 0 2px;
+  border-radius:6px;font-size:12.5px;color:var(--t-font-primary)}
+.bf-row:hover{background:var(--t-bg-hover)}
+.bf-row.drag-over{outline:1px dashed var(--t-blue);outline-offset:-1px}
+.bf-row.is-hidden{color:var(--t-font-tertiary)}
+.bf-grip{display:flex;width:16px;color:var(--t-font-light);cursor:grab;flex:none}
+.bf-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bf-eye{display:flex;align-items:center;justify-content:center;width:24px;height:24px;
+  border-radius:6px;color:var(--t-font-secondary);flex:none}
+.bf-eye:hover{background:var(--t-bg-hover);color:var(--t-font-primary)}
+.bf-empty{padding:2px 8px 6px;font-size:12px;color:var(--t-font-tertiary)}
+.bf-compact{display:flex;align-items:center;justify-content:space-between;width:100%;
+  height:32px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--t-font-primary)}
+.bf-compact:hover{background:var(--t-bg-hover)}
+.bf-switch{width:32px;height:18px;border-radius:var(--t-radius-pill);flex:none;
+  background:var(--t-border-strong);display:flex;align-items:center;padding:2px;
+  transition:background .16s ease}
+.bf-switch span{width:14px;height:14px;border-radius:50%;background:#fff;
+  transition:transform .16s ease}
+.bf-switch.on{background:var(--t-blue)}
+.bf-switch.on span{transform:translateX(14px)}
+
+/* Tổng hợp đầu cột: bấm để cấu hình */
+.board-col-head .sum{padding:2px 6px;border-radius:6px;min-width:24px;text-align:left}
+.board-col-head .sum:hover{background:var(--t-bg-hover);color:var(--t-font-primary)}
+.agg-panel{max-height:min(560px,calc(100vh - 120px));overflow-y:auto}

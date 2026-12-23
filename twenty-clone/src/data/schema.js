@@ -41,6 +41,17 @@ export const OBJECTS = {
     ],
     filterField: 'stage', boardField: 'stage',
     stages: ['New', 'Screening', 'Meeting', 'Proposal', 'Customer'],
+    // Trường trên thẻ kanban (Options → Fields): thứ tự + hiện mặc định
+    // khớp view "By Stage" thật (đọc qua API 2026-12-23); stage/owner ẩn sẵn.
+    boardFields: [
+      { key: 'amount', label: 'Amount', icon: 'dollar', visible: true },
+      { key: 'createdBy', label: 'Created by', icon: 'user', visible: true },
+      { key: 'closeDate', label: 'Close date', icon: 'calendar', visible: true },
+      { key: 'company', label: 'Company', icon: 'building', visible: true },
+      { key: 'contact', label: 'Point of contact', icon: 'user', visible: true },
+      { key: 'stage', label: 'Stage', icon: 'layers', visible: false },
+      { key: 'owner', label: 'Owner', icon: 'user', visible: false },
+    ],
   },
   tasks: {
     label: 'Tasks', singular: 'Task', icon: 'checkSquare', color: '#30a46c', shape: 'square',

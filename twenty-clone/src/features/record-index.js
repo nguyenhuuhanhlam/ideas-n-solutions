@@ -1,8 +1,8 @@
 // Màn danh sách record: page header + view bar + filter/sort/columns + table/board.
-import { el, esc, openMenu, toast } from '../core/dom.js';
+import { el, esc, openMenu, closeMenus, toast } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { OBJECTS } from '../data/schema.js';
-import { state, emit, records, visibleRecords } from '../core/store.js';
+import { state, emit, records, visibleRecords, boardConfig, setBoardConfig } from '../core/store.js';
 import { renderRecordTable, exportCsv } from './record-table.js';
 import { renderRecordBoard } from './record-board.js';
 
@@ -66,6 +66,7 @@ export function renderRecordIndex(objId, actions) {
     { sep: true }, { label: 'Clear sort', onClick: () => { state.sort = null; emit(); } },
   ]);
   bar.querySelector('#tool-options').onclick = (e) => {
+    if (viewType === 'board' && schema.boardField) return openBoardFields(e.currentTarget, objId, schema);
     const hidden = state.hiddenCols[objId] || [];
     openMenu(e.currentTarget, [
       { label: 'Columns', header: true },
@@ -96,4 +97,71 @@ export function renderRecordIndex(objId, actions) {
     ? renderRecordBoard(objId, schema, actions)
     : renderRecordTable(objId, schema, actions));
   return frag;
+}
+
+// Options → Fields của kanban (như Twenty): nhóm Visible/Hidden, mắt hiện-ẩn,
+// kéo tay nắm để đổi thứ tự trường trên thẻ, công tắc Compact view ở đáy.
+// Panel tự vẽ lại sau mỗi thay đổi nhưng không đóng, để chỉnh nhiều trường liền.
+function openBoardFields(anchor, objId, schema) {
+  closeMenus();
+  const panel = el('<div class="menu board-fields" role="menu"></div>');
+  document.getElementById('overlay-root').append(panel);
+  const r = anchor.getBoundingClientRect();
+  panel.style.top = `${r.bottom + 4}px`;
+  panel.style.left = `${Math.max(8, r.right - 248)}px`;
+  const outside = (e) => { if (!panel.contains(e.target)) closeMenus(); };
+  setTimeout(() => document.addEventListener('mousedown', outside), 0);
+  panel._outside = outside;
+
+  function draw() {
+    const cfg = boardConfig(objId, schema);
+    const defs = Object.fromEntries(schema.boardFields.map((d) => [d.key, d]));
+    const row = (key, visible) => `<div class="bf-row${visible ? '' : ' is-hidden'}"
+        draggable="${visible}" data-key="${key}">
+      <span class="bf-grip">${visible ? icon('grip', 14) : ''}</span>
+      ${icon(defs[key].icon, 14)}<span class="bf-label">${esc(defs[key].label)}</span>
+      <button class="bf-eye" data-key="${key}" title="${visible ? 'Hide field' : 'Show field'}"
+        aria-label="${visible ? 'Hide' : 'Show'} ${esc(defs[key].label)}">${icon(visible ? 'eye' : 'eyeOff', 14)}</button>
+    </div>`;
+    const visibleKeys = cfg.order.filter((k) => !cfg.hidden.includes(k));
+    const hiddenKeys = cfg.order.filter((k) => cfg.hidden.includes(k));
+    panel.innerHTML = `
+      <div class="menu-label">Fields</div>
+      <div class="menu-label bf-group">Visible</div>
+      ${visibleKeys.map((k) => row(k, true)).join('') || '<div class="bf-empty">No visible fields</div>'}
+      <div class="menu-label bf-group">Hidden</div>
+      ${hiddenKeys.map((k) => row(k, false)).join('') || '<div class="bf-empty">No hidden fields</div>'}
+      <div class="menu-sep"></div>
+      <button class="bf-compact" role="switch" aria-checked="${cfg.compact}">
+        <span>Compact view</span><span class="bf-switch${cfg.compact ? ' on' : ''}"><span></span></span>
+      </button>`;
+    panel.querySelectorAll('.bf-eye').forEach((b) => b.onclick = () => {
+      const c = boardConfig(objId, schema);
+      c.hidden = c.hidden.includes(b.dataset.key)
+        ? c.hidden.filter((k) => k !== b.dataset.key) : [...c.hidden, b.dataset.key];
+      setBoardConfig(objId, c); draw();
+    });
+    panel.querySelector('.bf-compact').onclick = () => {
+      const c = boardConfig(objId, schema);
+      c.compact = !c.compact;
+      setBoardConfig(objId, c); draw();
+    };
+    // Kéo đổi thứ tự trong nhóm Visible
+    let dragKey = null;
+    panel.querySelectorAll('.bf-row[draggable="true"]').forEach((rowEl) => {
+      rowEl.ondragstart = (e) => { dragKey = rowEl.dataset.key; e.dataTransfer.effectAllowed = 'move'; };
+      rowEl.ondragover = (e) => { e.preventDefault(); rowEl.classList.add('drag-over'); };
+      rowEl.ondragleave = () => rowEl.classList.remove('drag-over');
+      rowEl.ondrop = (e) => {
+        e.preventDefault(); rowEl.classList.remove('drag-over');
+        if (!dragKey || dragKey === rowEl.dataset.key) return;
+        const c = boardConfig(objId, schema);
+        const order = c.order.filter((k) => k !== dragKey);
+        order.splice(order.indexOf(rowEl.dataset.key), 0, dragKey);
+        c.order = order;
+        setBoardConfig(objId, c); draw();
+      };
+    });
+  }
+  draw();
 }

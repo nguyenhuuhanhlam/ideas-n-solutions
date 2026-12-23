@@ -2,6 +2,15 @@
 import { esc } from './dom.js';
 export const fmtMoney = (n) => n == null || n === '' ? '' :
   '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+// Rút gọn kiểu Twenty: $50k trên thẻ, 80k ở tổng đầu cột (bare = bỏ $)
+export const fmtMoneyCompact = (n, { bare = false } = {}) => {
+  if (n == null || n === '') return '';
+  const v = Number(n), abs = Math.abs(v);
+  const body = abs >= 1e6 ? (v / 1e6).toFixed(abs >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M'
+    : abs >= 1e3 ? Math.round(v / 1e3) + 'k'
+    : String(Math.round(v));
+  return (bare ? '' : '$') + body;
+};
 export const fmtDate = (d) => {
   if (!d) return '';
   const dt = new Date(d + 'T00:00:00');

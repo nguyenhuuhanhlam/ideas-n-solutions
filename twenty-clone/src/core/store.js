@@ -20,6 +20,7 @@ export const state = {
   filter: null,           // {field, value}
   sort: null,             // {field, dir}
   hiddenCols: {},         // {object: [key...]}
+  boardConfig: saved?.boardConfig || {},  // {object:{order:[key],hidden:[key],compact:bool}}
   settingsPage: params.get('settings') || 'general',
   recordTab: 'overview',
 };
@@ -31,7 +32,8 @@ export const resolvedTheme = () => state.colorScheme === 'System'
 export function setColorScheme(scheme) { state.colorScheme = scheme; emit(); }
 export function emit() {
   state.theme = resolvedTheme();
-  localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme, colorScheme: state.colorScheme }));
+  localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme,
+    colorScheme: state.colorScheme, boardConfig: state.boardConfig }));
   document.documentElement.dataset.theme = state.theme;
   listeners.forEach((fn) => fn());
 }
@@ -62,5 +64,17 @@ export function navigate(route) {
   if (route.kind !== 'record') state.recordTab = 'overview';
   emit();
 }
+// Cấu hình thẻ kanban của một object: thứ tự trường, trường ẩn, compact.
+// Mặc định lấy từ schema.boardFields; lựa chọn của user lưu trong boardConfig.
+export function boardConfig(obj, schema) {
+  const defs = schema.boardFields || [];
+  const savedCfg = state.boardConfig[obj] || {};
+  const order = [...(savedCfg.order || []).filter((k) => defs.some((d) => d.key === k)),
+    ...defs.map((d) => d.key).filter((k) => !(savedCfg.order || []).includes(k))];
+  const hidden = savedCfg.hidden ?? defs.filter((d) => !d.visible).map((d) => d.key);
+  return { order, hidden, compact: !!savedCfg.compact,
+    aggregate: savedCfg.aggregate || { op: 'sum', field: 'amount' } };
+}
+export function setBoardConfig(obj, cfg) { state.boardConfig[obj] = cfg; emit(); }
 export const newId = () => 'r' + Math.random().toString(36).slice(2, 9);
-export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; emit(); }
+export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; state.boardConfig = {}; emit(); }
