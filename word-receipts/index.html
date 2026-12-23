@@ -782,7 +782,7 @@ function tick() {
     canvas.classList.toggle('hovering', !!hovered);
   }
   boost *= Math.pow(0.12, dt); // tắt dần
-  const speed = focused ? 0 : (drifting ? 1.05 : 0) + boost;
+  const speed = focused ? 0 : (drifting ? 1.3125 : 0) + boost; // 1.05 × 1.25
 
   for (const card of cards) {
     const g = card.group;
