@@ -59,7 +59,7 @@ jobs:
         working-directory: gis-tt16-node-model
       # Ghép các app + trang chủ ở root thành một site duy nhất
       - run: |
-          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper
+          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper _site/qr-reader
           cp -r timeline-projects/dist/* _site/timeline-projects/
           cp -r english-learning/dist/* _site/english-learning/
           cp -r synaps-draft/web/dist/* _site/synaps-draft/
@@ -79,6 +79,7 @@ jobs:
           cp -r tracker-ui/* _site/tracker-ui/
           cp -r word-receipts/* _site/word-receipts/
           cp -r terminal-whisper/* _site/terminal-whisper/
+          cp -r qr-reader/* _site/qr-reader/
           cp index.html _site/index.html
       - uses: actions/configure-pages@v5
         with:
