@@ -165,11 +165,11 @@ const lineGroup = new THREE.Group(); scene.add(lineGroup);
 const pointGroup = new THREE.Group(); scene.add(pointGroup);
 let pointMeshes = [];            /* {mesh, points[]} để raycast */
 const marker = new THREE.Mesh(
-  new THREE.SphereGeometry(0.011, 24, 18),
+  new THREE.SphereGeometry(0.0065, 24, 18),
   new THREE.MeshStandardMaterial({color:0xd4553f, emissive:0x7a1f12, roughness:.35}));
 marker.visible = false; scene.add(marker);
 const halo = new THREE.Mesh(
-  new THREE.RingGeometry(0.016, 0.02, 40),
+  new THREE.RingGeometry(0.0095, 0.012, 40),
   new THREE.MeshBasicMaterial({color:0xd9a441, side:THREE.DoubleSide, transparent:true, opacity:.9}));
 halo.visible = false; scene.add(halo);
 
@@ -205,8 +205,8 @@ function buildLines(){
 function buildPoints(){
   pointGroup.clear(); pointMeshes = [];
   const sets = showAllPoints
-    ? MERIDIANS.map(m => ({m, pts:POINTS.filter(p => p.meridian===m.id), r:0.0038}))
-    : [{m:activeMeridian, pts:POINTS.filter(p => p.meridian===activeMeridian.id), r:0.0058}];
+    ? MERIDIANS.map(m => ({m, pts:POINTS.filter(p => p.meridian===m.id), r:0.0024}))
+    : [{m:activeMeridian, pts:POINTS.filter(p => p.meridian===activeMeridian.id), r:0.0034}];
   const dummy = new THREE.Object3D();
   for (const {m, pts, r} of sets){
     const mesh = new THREE.InstancedMesh(
@@ -214,13 +214,22 @@ function buildPoints(){
       new THREE.MeshStandardMaterial({color:0xfff6e6, emissive:m.color,
         emissiveIntensity:.55, roughness:.35}),
       pts.length);
+    /* Vùng bấm ẩn rộng hơn nút trắng để bấm vẫn dễ khi nút đã nhỏ lại. */
+    const hit = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.0065, 8, 6),
+      new THREE.MeshBasicMaterial({visible:false}),
+      pts.length);
+    hit.visible = false;
     pts.forEach((p, i) => {
       dummy.position.copy(v3(p.pos)); dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
+      hit.setMatrixAt(i, dummy.matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    hit.instanceMatrix.needsUpdate = true;
     pointGroup.add(mesh);
-    pointMeshes.push({mesh, pts});
+    pointGroup.add(hit);
+    pointMeshes.push({mesh:hit, pts});
   }
 }
 
@@ -366,14 +375,32 @@ async function load(){
   const [skin, garment] = await Promise.all([
     loader.loadAsync("skin.glb"), loader.loadAsync("garment.glb")]);
   skin.scene.traverse(o => {
-    if (o.isMesh) o.material = new THREE.MeshStandardMaterial({
-      color:0xe6bd93, roughness:.62, metalness:0});
+    if (!o.isMesh) return;
+    o.material = new THREE.MeshStandardMaterial({
+      color:0xe6bd93, roughness:.62, metalness:0, side:THREE.DoubleSide});
+    /* Bỏ tam giác da của bộ phận sinh dục ngoài dưới quần (hộp bao theo
+       đúng quy tắc hiển thị của bộ dữ liệu gốc Acu361, tọa độ mm). */
+    const pos = o.geometry.getAttribute("position");
+    const idx = o.geometry.getIndex();
+    if (pos && idx){
+      const inside = new Uint8Array(pos.count);
+      for (let i = 0; i < pos.count; i++)
+        inside[i] = +(pos.getX(i) > -35 && pos.getX(i) < 35
+          && pos.getY(i) > 720 && pos.getY(i) < 840
+          && pos.getZ(i) > -3 && pos.getZ(i) < 115);
+      const keep = [];
+      for (let t = 0; t < idx.count; t += 3){
+        const a = idx.getX(t), b = idx.getX(t+1), c = idx.getX(t+2);
+        if (!inside[a] && !inside[b] && !inside[c]) keep.push(a, b, c);
+      }
+      o.geometry.setIndex(keep);
+    }
   });
   skin.scene.scale.setScalar(S); skin.scene.position.y = Y0;
   scene.add(skin.scene);
   garment.scene.traverse(o => {
     if (o.isMesh) o.material = new THREE.MeshStandardMaterial({
-      color:0x4a4238, roughness:.9});
+      color:0x4a4238, roughness:.9, side:THREE.DoubleSide});
   });
   garment.scene.scale.setScalar(S); garment.scene.position.y = Y0;
   scene.add(garment.scene);
