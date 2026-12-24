@@ -266,6 +266,10 @@ textarea.input{resize:vertical}
   .head{display:none}
   .tabs{display:none}
   .toast{bottom:18px}
+  /* Nút FILE/SEND thu hẹp thành [F] [S] để ô gõ rộng hơn */
+  #fileBtn,#sendBtn{font-size:0;padding:8px 10px;flex:none}
+  #fileBtn::after{content:"[F]";font-size:14px}
+  #sendBtn::after{content:"[S]";font-size:14px}
   .title{font-size:18px}
   .readout{padding:3px 9px}
   .readout .v{font-size:15px}
