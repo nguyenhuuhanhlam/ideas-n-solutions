@@ -821,8 +821,16 @@ const handlers = {
 };
 
 /* ---------------- Vào / kết thúc phiên ---------------- */
+/* Nút nguồn dưới cằm máy in chữ cái đầu tên người đăng nhập */
+function setPowerInitial(name) {
+  const ch = (name || "").trim().charAt(0).toUpperCase();
+  if (ch) $("pwrBtn").textContent = ch;
+}
+setPowerInitial(localStorage.getItem("chatnhanh:name") || "");
+
 function enterRoom(name) {
   state.me.name = name;
+  setPowerInitial(name);
   if (!state.me.joinedAt) state.me.joinedAt = Date.now();
   localStorage.setItem("chatnhanh:name", name);
   const relayOnly = params.get("transport") === "relay";
