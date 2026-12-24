@@ -546,7 +546,7 @@ function keyClick(kind) {
   bp.frequency.value = (kind === "enter" ? 900 : kind === "back" ? 1200 : 1900)
     * (0.9 + Math.random() * 0.25);
   const g = ctx.createGain();
-  const vol = kind === "enter" ? 0.20 : 0.13;
+  const vol = kind === "enter" ? 0.25 : 0.1625;
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
   src.connect(bp).connect(g).connect(ctx.destination);
@@ -556,7 +556,7 @@ function keyClick(kind) {
   osc.frequency.setValueAtTime(kind === "enter" ? 110 : 150, t);
   osc.frequency.exponentialRampToValueAtTime(70, t + 0.05);
   const og = ctx.createGain();
-  og.gain.setValueAtTime(0.10, t);
+  og.gain.setValueAtTime(0.125, t);
   og.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
   osc.connect(og).connect(ctx.destination);
   osc.start(t); osc.stop(t + 0.07);
@@ -568,10 +568,27 @@ function blip() {
   const osc = ctx.createOscillator(); osc.type = "square";
   osc.frequency.value = 1250 + Math.random() * 750;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.018, t);
+  g.gain.setValueAtTime(0.0225, t);
   g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03);
   osc.connect(g).connect(ctx.destination);
   osc.start(t); osc.stop(t + 0.035);
+}
+/* Bíp sci-fi khi có người tham gia: hai tiếng chirp quét cao dần */
+function joinBeep() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  [[880, 1760, 0], [1320, 2640, 0.13]].forEach(([f0, f1, dt]) => {
+    const osc = ctx.createOscillator(); osc.type = "sine";
+    osc.frequency.setValueAtTime(f0, t + dt);
+    osc.frequency.exponentialRampToValueAtTime(f1, t + dt + 0.11);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t + dt);
+    g.gain.exponentialRampToValueAtTime(0.06, t + dt + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dt + 0.14);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t + dt); osc.stop(t + dt + 0.16);
+  });
 }
 function applySound(on) {
   soundOn = on;
@@ -776,6 +793,7 @@ const handlers = {
     if (isNew && d.name && d.clientId !== clientId) {
       flashTabTitle(`▶ ${d.name} JOINED — Terminal Whisper`);
       toast(`${d.name} joined the room.`);
+      joinBeep();
     }
     renderTitle(); renderParticipants(); renderMessages(); refreshStatus(); saveSession();
     if (via === "relay" && isNew) {
