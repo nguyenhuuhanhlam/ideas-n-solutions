@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinh Mạch 3D — 361 Huyệt Đạo</title>
+<style>
+:root{--bg:#171512;--panel:#221f1a;--panel2:#2a2620;--ink:#f0e7d8;--muted:#a89a83;
+--line:#3a352c;--accent:#d4553f;--jade:#4fae94;--gold:#d9a441}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:14px;overflow:hidden}
+#app{display:grid;grid-template-columns:250px 1fr 300px;height:100%}
+aside{background:var(--panel);padding:16px;overflow-y:auto}
+aside.left{border-right:1px solid var(--line)}
+aside.right{border-left:1px solid var(--line)}
+h1{font-family:Georgia,serif;font-size:21px;margin:0 0 2px;font-weight:600}
+h1 .seal{display:inline-block;background:var(--accent);color:#fff;font-size:12px;
+padding:2px 6px;border-radius:3px;vertical-align:3px;margin-left:8px;letter-spacing:2px}
+.sub{color:var(--muted);margin:0 0 14px;font-size:12.5px;line-height:1.5}
+.search{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;
+background:var(--panel2);color:var(--ink);font-size:14px;margin-bottom:12px}
+.search:focus{outline:2px solid var(--jade);outline-offset:1px}
+.results{display:flex;flex-direction:column;gap:3px;margin-bottom:12px}
+.results:empty{display:none}
+.mbtn{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;
+border:1px solid transparent;border-radius:8px;padding:7px 9px;cursor:pointer;
+font-size:13.5px;color:var(--ink)}
+.mbtn:hover{background:var(--panel2)}
+.mbtn.active{background:var(--panel2);border-color:var(--line)}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.mbtn small{margin-left:auto;color:var(--muted);font-size:11.5px}
+#stage{position:relative;min-width:0}
+#stage canvas{display:block}
+.toolbar{position:absolute;top:14px;left:50%;transform:translateX(-50%);
+display:flex;gap:6px;flex-wrap:wrap;justify-content:center;z-index:5}
+.toolbar button{background:rgba(34,31,26,.88);color:var(--ink);border:1px solid var(--line);
+border-radius:999px;padding:7px 15px;cursor:pointer;font-size:13px}
+.toolbar button:hover{border-color:var(--gold)}
+.toolbar button.active{background:var(--jade);border-color:var(--jade);color:#fff}
+.hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);color:var(--muted);
+font-size:12.5px;background:rgba(23,21,18,.72);padding:5px 14px;border-radius:999px;
+white-space:nowrap;z-index:5}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+color:var(--muted);z-index:6;background:var(--bg)}
+.detail .code{display:inline-block;background:var(--accent);color:#fff;border-radius:4px;
+padding:2px 9px;font-weight:700;letter-spacing:.5px}
+.detail h2{font-family:Georgia,serif;font-size:26px;margin:9px 0 1px}
+.detail .pinyin{color:var(--muted);margin-bottom:12px}
+.detail dt{font-weight:700;margin-top:13px;color:var(--jade)}
+.detail dd{margin:3px 0 0;line-height:1.55;color:#ddd2bd}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{border:1px solid var(--line);background:var(--panel2);border-radius:999px;
+padding:4px 10px;cursor:pointer;font-size:12.5px;color:var(--ink)}
+.chip:hover{border-color:var(--accent)}
+.chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.note{color:var(--muted);font-size:12px;line-height:1.6;margin-top:16px;
+border-top:1px dashed var(--line);padding-top:10px}
+.note a{color:var(--gold)}
+@media(max-width:900px){
+ #app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
+ aside.left{border-right:0;border-bottom:1px solid var(--line);padding:10px 14px}
+ aside.right{border-left:0;border-top:1px solid var(--line);max-height:32vh}
+ #meridianList{display:flex;flex-wrap:wrap;gap:4px}
+ .mbtn{width:auto;border-color:var(--line)}
+ .mbtn small{display:none}
+ .hint{display:none}
+}
+</style>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
+</head>
+<body>
+<div id="app">
+  <aside class="left">
+    <h1>Kinh Mạch 3D<span class="seal">東醫</span></h1>
+    <p class="sub">361 huyệt chuẩn WHO 2008 trên cơ thể giải phẫu 3D — xoay, phóng to, bấm từng huyệt.</p>
+    <input class="search" id="search" type="search" placeholder="Tìm huyệt: Hợp Cốc, LI4, Hegu…">
+    <div class="results" id="results"></div>
+    <div id="meridianList"></div>
+  </aside>
+
+  <main id="stage">
+    <div id="loading">Đang tải mô hình cơ thể 3D…</div>
+    <div class="toolbar">
+      <button data-view="front">Mặt trước</button>
+      <button data-view="back">Mặt sau</button>
+      <button data-view="left">Bên trái</button>
+      <button data-view="right">Bên phải</button>
+      <button id="togglePoints">Hiện mọi huyệt</button>
+      <button id="toggleSpin">Tự xoay</button>
+    </div>
+    <div class="hint">Kéo để xoay · cuộn để phóng to · chuột phải kéo để dời · bấm vào huyệt để xem</div>
+  </main>
+
+  <aside class="right detail" id="detail"></aside>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const MERIDIANS = [
+ {id:"LU",name:"Phế kinh",full:"Thủ Thái Âm Phế Kinh",color:"#9db36a",element:"Kim",pair:"Đại Trường",time:"03h–05h"},
+ {id:"LI",name:"Đại Trường kinh",full:"Thủ Dương Minh Đại Trường Kinh",color:"#e08a3c",element:"Kim",pair:"Phế",time:"05h–07h"},
+ {id:"ST",name:"Vị kinh",full:"Túc Dương Minh Vị Kinh",color:"#d9a441",element:"Thổ",pair:"Tỳ",time:"07h–09h"},
+ {id:"SP",name:"Tỳ kinh",full:"Túc Thái Âm Tỳ Kinh",color:"#c49a6c",element:"Thổ",pair:"Vị",time:"09h–11h"},
+ {id:"HT",name:"Tâm kinh",full:"Thủ Thiếu Âm Tâm Kinh",color:"#e05a4e",element:"Hỏa",pair:"Tiểu Trường",time:"11h–13h"},
+ {id:"SI",name:"Tiểu Trường kinh",full:"Thủ Thái Dương Tiểu Trường Kinh",color:"#e07a5f",element:"Hỏa",pair:"Tâm",time:"13h–15h"},
+ {id:"BL",name:"Bàng Quang kinh",full:"Túc Thái Dương Bàng Quang Kinh",color:"#5b8db8",element:"Thủy",pair:"Thận",time:"15h–17h"},
+ {id:"KI",name:"Thận kinh",full:"Túc Thiếu Âm Thận Kinh",color:"#4a6b8a",element:"Thủy",pair:"Bàng Quang",time:"17h–19h"},
+ {id:"PC",name:"Tâm Bào kinh",full:"Thủ Quyết Âm Tâm Bào Kinh",color:"#b06a9e",element:"Hỏa",pair:"Tam Tiêu",time:"19h–21h"},
+ {id:"TE",name:"Tam Tiêu kinh",full:"Thủ Thiếu Dương Tam Tiêu Kinh",color:"#7da05e",element:"Hỏa",pair:"Tâm Bào",time:"21h–23h"},
+ {id:"GB",name:"Đởm kinh",full:"Túc Thiếu Dương Đởm Kinh",color:"#4fae94",element:"Mộc",pair:"Can",time:"23h–01h"},
+ {id:"LR",name:"Can kinh",full:"Túc Quyết Âm Can Kinh",color:"#6aa84f",element:"Mộc",pair:"Đởm",time:"01h–03h"},
+ {id:"GV",name:"Đốc mạch",full:"Đốc Mạch (mạch dương)",color:"#d4553f",element:"—",pair:"Nhâm mạch",time:"—"},
+ {id:"CV",name:"Nhâm mạch",full:"Nhâm Mạch (mạch âm)",color:"#c25e7e",element:"—",pair:"Đốc mạch",time:"—"}
+];
+const byId = Object.fromEntries(MERIDIANS.map(m => [m.id, m]));
+const S = 0.001;                 /* mm -> m */
+const Y0 = -0.855;               /* đưa tâm cơ thể về gốc */
+const v3 = p => new THREE.Vector3(p[0]*S, p[1]*S + Y0, p[2]*S);
+
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x171512);
+scene.fog = new THREE.Fog(0x171512, 4.5, 9);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 50);
+camera.position.set(0.55, 0.12, 2.6);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 0.25;
+controls.maxDistance = 5;
+controls.target.set(0, 0, 0);
+controls.autoRotateSpeed = 1.6;
+
+scene.add(new THREE.HemisphereLight(0xfff2dd, 0x3a3226, 1.15));
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(1.6, 2.2, 2.4); scene.add(key);
+const rim = new THREE.DirectionalLight(0xbfd9ff, 0.9);
+rim.position.set(-2, 1, -2.2); scene.add(rim);
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(0.85, 48),
+  new THREE.MeshStandardMaterial({color:0x241f18, roughness:1}));
+ground.rotation.x = -Math.PI/2; ground.position.y = Y0 - 0.001;
+scene.add(ground);
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w/h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+let POINTS = [], NAMES = {}, LINES = {};
+let activeMeridian = byId.LI;
+let activePoint = null;
+let showAllPoints = false;
+const lineGroup = new THREE.Group(); scene.add(lineGroup);
+const pointGroup = new THREE.Group(); scene.add(pointGroup);
+let pointMeshes = [];            /* {mesh, points[]} để raycast */
+const marker = new THREE.Mesh(
+  new THREE.SphereGeometry(0.011, 24, 18),
+  new THREE.MeshStandardMaterial({color:0xd4553f, emissive:0x7a1f12, roughness:.35}));
+marker.visible = false; scene.add(marker);
+const halo = new THREE.Mesh(
+  new THREE.RingGeometry(0.016, 0.02, 40),
+  new THREE.MeshBasicMaterial({color:0xd9a441, side:THREE.DoubleSide, transparent:true, opacity:.9}));
+halo.visible = false; scene.add(halo);
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+const nameVi = code => NAMES[code] || code;
+
+function buildLines(){
+  lineGroup.clear();
+  for (const m of MERIDIANS){
+    const data = LINES[m.id]; if (!data) continue;
+    const active = m === activeMeridian;
+    for (const side of Object.values(data.lines))
+      for (const seg of side){
+        const pts = seg.points.map(v3);
+        if (pts.length < 2) continue;
+        if (active){
+          const curve = new THREE.CatmullRomCurve3(pts);
+          const tube = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, Math.min(pts.length*2, 900), 0.0021, 6),
+            new THREE.MeshStandardMaterial({color:m.color, emissive:m.color,
+              emissiveIntensity:.35, roughness:.4}));
+          lineGroup.add(tube);
+        } else {
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          lineGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
+            color:m.color, transparent:true, opacity:.28})));
+        }
+      }
+  }
+}
+
+function buildPoints(){
+  pointGroup.clear(); pointMeshes = [];
+  const sets = showAllPoints
+    ? MERIDIANS.map(m => ({m, pts:POINTS.filter(p => p.meridian===m.id), r:0.0038}))
+    : [{m:activeMeridian, pts:POINTS.filter(p => p.meridian===activeMeridian.id), r:0.0058}];
+  const dummy = new THREE.Object3D();
+  for (const {m, pts, r} of sets){
+    const mesh = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(r, 14, 10),
+      new THREE.MeshStandardMaterial({color:0xfff6e6, emissive:m.color,
+        emissiveIntensity:.55, roughness:.35}),
+      pts.length);
+    pts.forEach((p, i) => {
+      dummy.position.copy(v3(p.pos)); dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    pointGroup.add(mesh);
+    pointMeshes.push({mesh, pts});
+  }
+}
+
+function renderMeridianList(){
+  document.getElementById("meridianList").innerHTML = MERIDIANS.map(m => {
+    const n = new Set(POINTS.filter(p => p.meridian===m.id).map(p => p.code)).size;
+    return `<button class="mbtn ${m===activeMeridian?"active":""}" data-id="${m.id}">
+      <span class="dot" style="background:${m.color}"></span>${esc(m.name)}
+      <small>${m.id} · ${n} huyệt</small></button>`;
+  }).join("");
+  document.querySelectorAll("#meridianList .mbtn").forEach(b =>
+    b.addEventListener("click", () => selectMeridian(b.dataset.id, true)));
+}
+
+function renderDetail(){
+  const m = activeMeridian, p = activePoint;
+  const codes = [...new Map(POINTS.filter(q => q.meridian===m.id)
+    .map(q => [q.code, q])).values()].sort((a,b) => a.index-b.index);
+  document.getElementById("detail").innerHTML = `
+    <span class="code">${p.code}${p.side!=="M" ? " · "+(p.side==="L"?"trái":"phải") : ""}</span>
+    <h2>${esc(nameVi(p.code))} <span style="font-size:19px;color:var(--gold)">${esc(p.name_zh)}</span></h2>
+    <div class="pinyin">${esc(p.name_pinyin)} · ${esc(m.full)}</div>
+    <dl>
+      <dt>Ngũ hành / biểu-lý</dt><dd>${m.element} · biểu-lý với ${esc(m.pair)}${m.time!=="—" ? " · giờ vượng "+m.time : ""}</dd>
+      <dt>Xương gần nhất (mô hình)</dt><dd>${esc(p.nearest_bone || "—")}${p.bone_distance_mm!=null ? " · cách "+p.bone_distance_mm.toFixed(1)+" mm" : ""}</dd>
+      <dt>Tọa độ trên mô hình</dt><dd>x ${p.pos[0].toFixed(1)} · y ${p.pos[1].toFixed(1)} · z ${p.pos[2].toFixed(1)} mm
+        (cơ thể nam 1709,5 mm, chuẩn WHO 2008)</dd>
+    </dl>
+    <dt style="font-weight:700;margin-top:15px;color:var(--jade)">Huyệt của ${esc(m.name)} (${codes.length})</dt>
+    <div class="chips">${codes.map(q =>
+      `<button class="chip ${q.code===p.code?"active":""}" data-code="${q.code}">${esc(nameVi(q.code))} ${q.code}</button>`).join("")}
+    </div>
+    <p class="note">Vị trí huyệt: bộ dữ liệu <b>Acu361</b> — 361 huyệt chuẩn WHO 2008,
+    hội đồng 7 thầy châm cứu xác định từng huyệt trên cơ thể giải phẫu Z-Anatomy/BodyParts3D
+    (CC BY-SA 4.0). Đường kinh vẽ theo bề mặt da qua các huyệt.
+    Thông tin học tập/tham khảo, không phải chỉ định điều trị; châm cứu cần người có chuyên môn.</p>`;
+  document.querySelectorAll(".chip").forEach(c =>
+    c.addEventListener("click", () => selectPoint(c.dataset.code, true)));
+}
+
+let camAnim = null;
+function flyTo(targetPos, camPos){
+  camAnim = {t:0, fromT:controls.target.clone(), toT:targetPos,
+             fromC:camera.position.clone(), toC:camPos};
+}
+function focusPoint(p){
+  const pos = v3(p.pos);
+  const outward = new THREE.Vector3(pos.x, 0, pos.z);
+  if (outward.lengthSq() < 0.0004) outward.set(0, 0, p.pos[2] >= 0 ? 1 : -1);
+  outward.normalize();
+  const camPos = pos.clone().add(outward.multiplyScalar(0.55))
+    .add(new THREE.Vector3(0, 0.08, 0));
+  flyTo(pos, camPos);
+}
+
+function selectPoint(code, focus){
+  const candidates = POINTS.filter(p => p.code===code);
+  if (!candidates.length) return;
+  activePoint = candidates.find(p => p.side==="L") || candidates[0];
+  activeMeridian = byId[activePoint.meridian];
+  marker.position.copy(v3(activePoint.pos));
+  halo.position.copy(marker.position);
+  marker.visible = halo.visible = true;
+  buildLines(); buildPoints(); renderMeridianList(); renderDetail();
+  if (focus) focusPoint(activePoint);
+}
+function selectMeridian(id, focusFirst){
+  activeMeridian = byId[id];
+  const first = POINTS.filter(p => p.meridian===id)
+    .sort((a,b) => a.index-b.index)
+    .find(p => p.side!=="R") || POINTS.find(p => p.meridian===id);
+  if (first) selectPoint(first.code, false);
+  if (focusFirst) flyTo(new THREE.Vector3(0,0,0), new THREE.Vector3(0.55,0.12,2.6));
+}
+
+const raycaster = new THREE.Raycaster();
+let downAt = null;
+renderer.domElement.addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!downAt) return;
+  const moved = Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]);
+  downAt = null;
+  if (moved > 5) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  const mouse = new THREE.Vector2(
+    ((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  raycaster.setFromCamera(mouse, camera);
+  for (const {mesh, pts} of pointMeshes){
+    const hit = raycaster.intersectObject(mesh)[0];
+    if (hit && hit.instanceId != null){ selectPoint(pts[hit.instanceId].code, false); return; }
+  }
+});
+
+document.querySelectorAll("[data-view]").forEach(b =>
+  b.addEventListener("click", () => {
+    const d = 2.6, t = new THREE.Vector3(0,0,0);
+    const pos = {front:[0,0.05,d], back:[0,0.05,-d],
+                 left:[d,0.05,0], right:[-d,0.05,0]}[b.dataset.view];
+    flyTo(t, new THREE.Vector3(...pos));
+  }));
+const btnPoints = document.getElementById("togglePoints");
+btnPoints.addEventListener("click", () => {
+  showAllPoints = !showAllPoints;
+  btnPoints.classList.toggle("active", showAllPoints);
+  btnPoints.textContent = showAllPoints ? "Chỉ huyệt kinh đang chọn" : "Hiện mọi huyệt";
+  buildPoints();
+});
+const btnSpin = document.getElementById("toggleSpin");
+btnSpin.addEventListener("click", () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnSpin.classList.toggle("active", controls.autoRotate);
+});
+
+document.getElementById("search").addEventListener("input", e => {
+  const q = norm(e.target.value.trim());
+  const box = document.getElementById("results");
+  if (!q){ box.innerHTML = ""; return; }
+  const seen = new Set(), hits = [];
+  for (const p of POINTS){
+    if (seen.has(p.code)) continue;
+    if (norm(nameVi(p.code)).includes(q) || p.code.toLowerCase().includes(q)
+        || norm(p.name_pinyin).includes(q) || p.name_zh.includes(e.target.value.trim())){
+      seen.add(p.code); hits.push(p);
+    }
+  }
+  box.innerHTML = hits.slice(0,14).map(p =>
+    `<button class="mbtn" data-code="${p.code}">
+       <span class="dot" style="background:${byId[p.meridian].color}"></span>
+       ${esc(nameVi(p.code))} ${p.code}<small>${esc(byId[p.meridian].name)}</small></button>`).join("")
+    || `<p class="note">Không thấy huyệt khớp.</p>`;
+  box.querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => selectPoint(b.dataset.code, true)));
+});
+
+async function load(){
+  const [points, meridians, names] = await Promise.all([
+    fetch("points.json").then(r => r.json()),
+    fetch("meridians.json").then(r => r.json()),
+    fetch("names-vi.json").then(r => r.json())
+  ]);
+  POINTS = points; LINES = meridians; NAMES = names;
+  const loader = new GLTFLoader();
+  const [skin, garment] = await Promise.all([
+    loader.loadAsync("skin.glb"), loader.loadAsync("garment.glb")]);
+  skin.scene.traverse(o => {
+    if (o.isMesh) o.material = new THREE.MeshStandardMaterial({
+      color:0xe6bd93, roughness:.62, metalness:0});
+  });
+  skin.scene.scale.setScalar(S); skin.scene.position.y = Y0;
+  scene.add(skin.scene);
+  garment.scene.traverse(o => {
+    if (o.isMesh) o.material = new THREE.MeshStandardMaterial({
+      color:0x4a4238, roughness:.9});
+  });
+  garment.scene.scale.setScalar(S); garment.scene.position.y = Y0;
+  scene.add(garment.scene);
+  document.getElementById("loading").remove();
+  selectPoint("LI4", false);
+}
+load().catch(err => {
+  document.getElementById("loading").textContent =
+    "Không tải được mô hình: " + err.message + " (cần mở qua http server, không mở file:// trực tiếp)";
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  if (camAnim){
+    camAnim.t = Math.min(1, camAnim.t + 0.022);
+    const k = 1 - Math.pow(1-camAnim.t, 3);
+    controls.target.lerpVectors(camAnim.fromT, camAnim.toT, k);
+    camera.position.lerpVectors(camAnim.fromC, camAnim.toC, k);
+    if (camAnim.t >= 1) camAnim = null;
+  }
+  if (halo.visible){
+    halo.lookAt(camera.position);
+    const s = 1 + Math.sin(t*3.2)*0.16;
+    halo.scale.setScalar(s);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
