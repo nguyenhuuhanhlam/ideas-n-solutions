@@ -124,7 +124,7 @@ const Y0 = -0.855;               /* đưa tâm cơ thể về gốc */
 const v3 = p => new THREE.Vector3(p[0]*S, p[1]*S + Y0, p[2]*S);
 
 const stage = document.getElementById("stage");
-const renderer = new THREE.WebGLRenderer({antialias:true});
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:"high-performance"});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 stage.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
@@ -177,11 +177,25 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
 const nameVi = code => NAMES[code] || code;
 
+/* Xóa group kèm giải phóng geometry/material, tránh rò bộ nhớ GPU mỗi lần dựng lại. */
+function clearGroup(g){
+  for (const o of [...g.children]){
+    o.geometry?.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material])
+      .forEach(m => m.dispose());
+    g.remove(o);
+  }
+}
+let linesBuiltFor = null, pointsBuiltFor = null;
+
 function buildLines(){
-  lineGroup.clear();
+  if (linesBuiltFor === activeMeridian.id) return;   /* cùng kinh: không dựng lại */
+  linesBuiltFor = activeMeridian.id;
+  clearGroup(lineGroup);
   for (const m of MERIDIANS){
     const data = LINES[m.id]; if (!data) continue;
     const active = m === activeMeridian;
+    const pairs = [];   /* kinh không chọn: gộp mọi đoạn vào 1 LineSegments */
     for (const side of Object.values(data.lines))
       for (const seg of side){
         const pts = seg.points.map(v3);
@@ -189,28 +203,34 @@ function buildLines(){
         if (active){
           const curve = new THREE.CatmullRomCurve3(pts);
           const tube = new THREE.Mesh(
-            new THREE.TubeGeometry(curve, Math.min(pts.length*2, 900), 0.0021, 6),
+            new THREE.TubeGeometry(curve, Math.min(pts.length, 600), 0.0021, 5),
             new THREE.MeshStandardMaterial({color:m.color, emissive:m.color,
               emissiveIntensity:.35, roughness:.4}));
           lineGroup.add(tube);
         } else {
-          const geo = new THREE.BufferGeometry().setFromPoints(pts);
-          lineGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
-            color:m.color, transparent:true, opacity:.28})));
+          for (let i = 0; i + 1 < pts.length; i++) pairs.push(pts[i], pts[i+1]);
         }
       }
+    if (pairs.length){
+      const geo = new THREE.BufferGeometry().setFromPoints(pairs);
+      lineGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+        color:m.color, transparent:true, opacity:.28})));
+    }
   }
 }
 
 function buildPoints(){
-  pointGroup.clear(); pointMeshes = [];
+  const key = showAllPoints ? "all" : activeMeridian.id;
+  if (pointsBuiltFor === key) return;               /* cùng tập huyệt: không dựng lại */
+  pointsBuiltFor = key;
+  clearGroup(pointGroup); pointMeshes = [];
   const sets = showAllPoints
     ? MERIDIANS.map(m => ({m, pts:POINTS.filter(p => p.meridian===m.id), r:0.0024}))
     : [{m:activeMeridian, pts:POINTS.filter(p => p.meridian===activeMeridian.id), r:0.0034}];
   const dummy = new THREE.Object3D();
   for (const {m, pts, r} of sets){
     const mesh = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(r, 14, 10),
+      new THREE.SphereGeometry(r, 10, 7),
       new THREE.MeshStandardMaterial({color:0xfff6e6, emissive:m.color,
         emissiveIntensity:.55, roughness:.35}),
       pts.length);
