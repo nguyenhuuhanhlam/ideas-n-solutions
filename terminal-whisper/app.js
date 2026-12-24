@@ -828,6 +828,20 @@ function setPowerInitial(name) {
 }
 setPowerInitial(localStorage.getItem("chatnhanh:name") || "");
 
+/* Glitch ngẫu nhiên mỗi 6–14 giây, kéo dài 120–260ms; tắt theo nút CRT */
+(() => {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const crt = document.querySelector(".crt");
+  const schedule = () => setTimeout(() => {
+    if (!document.hidden && !document.body.classList.contains("crt-off")) {
+      crt.classList.add("glitching");
+      setTimeout(() => crt.classList.remove("glitching"), 120 + Math.random() * 140);
+    }
+    schedule();
+  }, 6000 + Math.random() * 8000);
+  schedule();
+})();
+
 function enterRoom(name) {
   state.me.name = name;
   setPowerInitial(name);
