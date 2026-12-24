@@ -250,7 +250,7 @@ textarea.input{resize:vertical}
   box-shadow:0 0 26px rgba(51,255,102,.35),inset 0 0 40px rgba(0,0,0,.7);padding:18px 20px}
 .dialog-body{margin:6px 0 14px}
 .dialog-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.toast{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);z-index:70;
+.toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:70;
   background:#07130a;color:var(--fg);border:1px solid var(--fg);
   box-shadow:0 0 18px rgba(51,255,102,.4);padding:9px 16px;max-width:92vw;
   text-align:center;font-size:13px}
@@ -265,7 +265,6 @@ textarea.input{resize:vertical}
   .crt::before,.crt::after{border-radius:0}
   .head{display:none}
   .tabs{display:none}
-  .toast{bottom:18px}
   /* Nút FILE/SEND thu hẹp thành [F] [S] để ô gõ rộng hơn */
   #fileBtn,#sendBtn{font-size:0;padding:8px 10px;flex:none}
   #fileBtn::after{content:"[F]";font-size:14px}
