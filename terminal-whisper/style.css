@@ -28,10 +28,27 @@ button{font:inherit}
 /* Vỏ máy CRT */
 .housing{max-width:1080px;height:100%;margin:0 auto;display:flex;flex-direction:column;
   padding:30px 40px 0;border-radius:52px;position:relative;z-index:1;
-  background:linear-gradient(160deg,#5a5f52 0,#3d4238 34%,#2b2f28 72%,#1d201b 100%);
+  background:
+    radial-gradient(ellipse 46% 30% at 12% 8%,rgba(196,188,150,.13),transparent 70%),
+    radial-gradient(ellipse 38% 26% at 88% 16%,rgba(0,0,0,.28),transparent 72%),
+    radial-gradient(ellipse 52% 34% at 78% 92%,rgba(120,104,66,.12),transparent 70%),
+    radial-gradient(ellipse 30% 22% at 6% 78%,rgba(0,0,0,.32),transparent 70%),
+    linear-gradient(160deg,#5c6053 0,#3e4339 34%,#2b2f28 72%,#1c1f1a 100%);
   box-shadow:inset 0 2px 3px rgba(255,255,255,.28),inset 0 -14px 28px rgba(0,0,0,.65),
     inset 14px 0 28px rgba(0,0,0,.35),inset -14px 0 28px rgba(0,0,0,.35),
     0 30px 70px rgba(0,0,0,.8)}
+/* Lớp bụi, xước và ố vàng trên vỏ máy cũ */
+.housing::before{content:"";position:absolute;inset:0;border-radius:52px;pointer-events:none;z-index:3;
+  opacity:.55;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E")}
+.housing::after{content:"";position:absolute;inset:0;border-radius:52px;pointer-events:none;z-index:3;
+  background:
+    linear-gradient(104deg,transparent 8%,rgba(230,235,220,.055) 8.15%,transparent 8.4%),
+    linear-gradient(76deg,transparent 91%,rgba(230,235,220,.05) 91.2%,transparent 91.5%),
+    linear-gradient(168deg,transparent 3.2%,rgba(0,0,0,.22) 3.45%,transparent 3.8%),
+    radial-gradient(ellipse 18% 9% at 96% 64%,rgba(140,116,70,.16),transparent 70%),
+    radial-gradient(ellipse 14% 8% at 3% 34%,rgba(140,116,70,.13),transparent 70%),
+    radial-gradient(ellipse 26% 12% at 50% 99%,rgba(0,0,0,.38),transparent 72%)}
 .crt{flex:1;min-height:0;width:100%;z-index:1;border-radius:44px/36px;
   padding:32px 34px;overflow:hidden;position:relative;display:flex;
   background:radial-gradient(ellipse 115% 100% at 50% 40%,rgba(16,58,36,.96) 0,rgba(7,30,18,.97) 58%,rgba(3,14,8,.98) 100%);
@@ -39,6 +56,8 @@ button{font:inherit}
     inset 0 0 130px rgba(20,120,64,.22),0 0 0 6px #20241e,0 2px 0 rgba(255,255,255,.12)}
 .crt::before{content:"";position:absolute;inset:0;z-index:40;pointer-events:none;border-radius:44px/36px;
   background:radial-gradient(ellipse 34% 58% at 72% 26%,rgba(220,255,235,.13),transparent 70%),
+    radial-gradient(ellipse 42% 30% at 18% 84%,rgba(0,0,0,.20),transparent 70%),
+    radial-gradient(ellipse 30% 24% at 86% 78%,rgba(120,160,90,.05),transparent 70%),
     radial-gradient(ellipse 105% 100% at 50% 50%,transparent 62%,rgba(0,0,0,.55) 100%)}
 /* Vạch quét mờ chạy dọc màn hình như CRT cũ */
 .scan-band{position:absolute;left:0;right:0;top:0;height:130px;z-index:42;pointer-events:none;
@@ -48,7 +67,7 @@ button{font:inherit}
 @keyframes scanband{from{transform:translateY(-140px)}to{transform:translateY(110vh)}}
 body.crt-off .scan-band{display:none}
 @media (prefers-reduced-motion:reduce){.scan-band{animation:none;opacity:0}}
-.chin{height:66px;flex:none;display:flex;align-items:center;gap:26px;padding:0 26px}
+.chin{height:66px;flex:none;display:flex;align-items:center;gap:26px;padding:0 26px;position:relative;z-index:2}
 .vents{flex:1;height:26px;border-radius:4px;
   background:repeating-linear-gradient(90deg,rgba(0,0,0,.72) 0 7px,rgba(255,255,255,.07) 7px 9px,transparent 9px 22px)}
 .screw{width:24px;height:24px;border-radius:50%;flex:none;position:relative;
