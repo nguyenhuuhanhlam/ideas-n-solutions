@@ -169,6 +169,14 @@ body.editing .edit-bar{display:flex}
 .edit-bar button{flex:1;border:1.5px solid var(--line);border-radius:var(--radius);padding:11px;font-weight:550;letter-spacing:.04em}
 .edit-bar .done{background:var(--ink);color:var(--paper)}
 
+function openFolder(){
+  $("#folderGrid").innerHTML=FOLDER_APPS.map(id=>{const a=byId(id);
+    return `<button type="button" class="tile folder-grid-btn" data-folder-app="${id}">${iconSvg(a.icon)}<span>${a.name}</span></button>`}).join("");
+  $$("#folderGrid [data-folder-app]").forEach(b=>b.addEventListener("click",()=>{
+    closeSheets();openApp({id:b.dataset.folderApp});
+  }));
+  openSheet("#folderSheet");
+}
 /* dock */
 .dock{margin-top:8px}
 .dock .tile{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px}
@@ -308,6 +316,12 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .switch input:checked + .tr::after{left:24px;background:#fff6ea}
 .seg{display:flex;border:1.5px solid var(--line);border-radius:0;overflow:hidden;flex:none}
 .seg button{padding:7px 13px;font-weight:550;font-size:12.5px}
+.seg.small button{padding:6px 9px;font-size:11.5px}
+#appGrid.cols3{grid-template-columns:repeat(3,1fr)}
+#appGrid.cols3 .s4,#appGrid.cols3 .s3{grid-column:span 3}
+.folder-grid-btn{min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.folder-grid-btn svg{width:24px;height:24px}
+.folder-grid-btn span{font-size:.82rem;font-weight:500}
 .seg button.on{background:var(--ink);color:var(--paper)}
 .swatches{display:flex;gap:10px}
 .swatch{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);position:relative;flex:none}
@@ -436,6 +450,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
                   <span class="sub">Đang phát</span>
                   <div class="track-name" id="musicTitle">Giấy &amp; Mực</div>
                   <div class="artist" id="musicArtist">Paper Ensemble</div>
+                  <div id="musicLyric" style="font-family:Georgia,serif;font-style:italic;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ giấy trắng, mực đen, một màu đỏ</div>
                 </div>
                 <div class="prog"><i id="musicProg"></i></div>
                 <div class="music-ctrl">
@@ -492,6 +507,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
           <div class="tile s2 tall">
             <span class="sub" id="calTitle">Lịch tháng</span>
             <div class="cal-grid" id="calGrid" style="margin-top:6px"></div>
+            <div id="agendaLine" style="margin-top:8px;font-size:.85rem;color:var(--muted);font-weight:500"></div>
           </div>
 
           <div class="tile accent s2 w-mini"><span class="sub">Chất lượng không khí</span><span class="val" id="aqiVal">AQI 42</span><span class="sub" id="aqiDesc" style="text-transform:none;letter-spacing:0">Tốt · số mẫu</span></div>
@@ -622,6 +638,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
       <input id="drawerSearch" placeholder="Gõ để lọc, Enter mở kết quả đầu…" autocomplete="off" enterkeyhint="go" aria-label="Tìm trong mục lục">
     </div>
+    <div class="chips" id="drawerCats"></div>
     <div id="drawerList"></div>
     <div class="drawer-foot"><button id="drawerClose" type="button">∨ Đóng</button></div>
   </div>
@@ -655,11 +672,23 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
     <div id="addList"></div>
   </div>
 
+  <!-- ===== FOLDER ===== -->
+  <div class="sheet" id="folderSheet" role="dialog" aria-label="Thư mục ứng dụng">
+    <div class="grab"></div>
+    <h3>Thư mục</h3>
+    <p class="sub-note">Ứng dụng gom trong một ô.</p>
+    <div class="grid4" id="folderGrid"></div>
+  </div>
+
   <!-- ===== SETTINGS ===== -->
   <div class="sheet" id="settingsSheet" role="dialog" aria-label="Cài đặt launcher">
     <div class="grab"></div>
     <h3>Cài đặt</h3>
     <p class="sub-note">Mọi tùy chọn lưu ngay trên máy này, không tài khoản, không theo dõi.</p>
+    <div class="search-box" style="margin-bottom:6px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
+      <input id="settingsSearch" placeholder="Tìm trong cài đặt…" autocomplete="off" aria-label="Tìm trong cài đặt">
+    </div>
 
     <div class="kicker set-group">General</div>
     <div class="set-row">
@@ -667,8 +696,39 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <label class="switch"><input type="checkbox" id="setLockLayout"><span class="tr"></span></label>
     </div>
     <div class="set-row">
-      <span class="lab">Tuyết &amp; đèn lễ hội<small>Không khí Giáng sinh trên nền giấy</small></span>
+      <span class="lab">Đèn lễ hội<small>Dây đèn nhỏ ở mép trên</small></span>
       <label class="switch"><input type="checkbox" id="setXmas"><span class="tr"></span></label>
+    </div>
+
+    <div class="set-row">
+      <span class="lab">Mood thời tiết<small>Mưa, tuyết, sương, sao băng chạy trên màn hình</small></span>
+    </div>
+    <div class="seg small" id="setMood" style="display:flex;margin:2px 0 8px">
+      <button type="button" data-v="off" style="flex:1">Tắt</button><button type="button" data-v="snow" style="flex:1">Tuyết</button><button type="button" data-v="rain" style="flex:1">Mưa</button><button type="button" data-v="fog" style="flex:1">Sương</button><button type="button" data-v="meteor" style="flex:1">Sao băng</button>
+    </div>
+    <div class="set-row">
+      <span class="lab">Chạm đúp chỗ trống</span>
+      <span class="seg small" id="setDblTap">
+        <button type="button" data-v="lock">Khóa</button><button type="button" data-v="search">Tìm kiếm</button><button type="button" data-v="drawer">Mục lục</button>
+      </span>
+    </div>
+    <div class="set-row">
+      <span class="lab">Vuốt lên mép dưới</span>
+      <span class="seg small" id="setSwipeUp">
+        <button type="button" data-v="drawer">Mục lục</button><button type="button" data-v="settings">Cài đặt</button><button type="button" data-v="lock">Khóa</button>
+      </span>
+    </div>
+    <div class="set-row">
+      <span class="lab">Bố cục đã lưu<small>Xuất file để khôi phục trên máy khác</small></span>
+      <span style="display:flex;gap:7px">
+        <button class="icon-btn" id="exportBtn" type="button">Xuất</button>
+        <button class="icon-btn" id="importBtn" type="button">Nhập</button>
+      </span>
+      <input type="file" id="importInput" accept="application/json" class="sr-only" aria-label="Chọn file bố cục">
+    </div>
+    <div class="set-row">
+      <span class="lab">Ứng dụng đã ẩn<small id="hiddenCount">Chưa ẩn ứng dụng nào</small></span>
+      <button class="icon-btn" id="unhideBtn" type="button">Hiện lại</button>
     </div>
 
     <div class="kicker set-group">Home</div>
@@ -680,6 +740,25 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <span class="lab">Cỡ chữ</span>
       <span class="seg" id="setFont">
         <button type="button" data-v="15">Nhỏ</button><button type="button" data-v="16" class="on">Vừa</button><button type="button" data-v="17.5">Lớn</button>
+      </span>
+    </div>
+
+    <div class="set-row">
+      <span class="lab">Đồng hồ</span>
+      <span class="seg small" id="setClockFmt">
+        <button type="button" data-v="24">24 giờ</button><button type="button" data-v="12">12 giờ</button>
+      </span>
+    </div>
+    <div class="set-row">
+      <span class="lab">Đơn vị nhiệt độ</span>
+      <span class="seg small" id="setTempUnit">
+        <button type="button" data-v="C">°C</button><button type="button" data-v="F">°F</button>
+      </span>
+    </div>
+    <div class="set-row">
+      <span class="lab">Lưới ứng dụng</span>
+      <span class="seg small" id="setGridCols">
+        <button type="button" data-v="4">4 cột</button><button type="button" data-v="3">3 cột</button>
       </span>
     </div>
 
@@ -755,7 +834,8 @@ const ICONS={
   bank:'<path d="M3 9l9-6 9 6M4 9v10M9.5 9v10M14.5 9v10M20 9v10M2.5 21h19"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   translate:'<path d="M4 5h9M8.5 3v2c0 4-2.5 7.5-5.5 9.5M5 8c1.5 3 4 5.5 7 7"/><path d="M12.5 21l4.5-10 4.5 10M14.2 17h5.6"/>',
-  star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>'
+  star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
 };
 const iconSvg=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||ICONS.star}</svg>`;
 
@@ -784,14 +864,17 @@ const CATALOG=[
   {id:"translate",name:"Dịch",sub:"Google Translate",url:"https://translate.google.com",icon:"translate"},
   {id:"bank",name:"Ngân hàng",sub:"Vietcombank",url:"https://www.vietcombank.com.vn",icon:"bank"},
   {id:"wikipedia",name:"Wikipedia",sub:"Bách khoa",url:"https://vi.wikipedia.org",icon:"book"},
-  {id:"clockapp",name:"Đồng hồ",sub:"Giờ thế giới",url:"https://www.timeanddate.com/worldclock/",icon:"clock"}
+  {id:"clockapp",name:"Đồng hồ",sub:"Giờ thế giới",url:"https://www.timeanddate.com/worldclock/",icon:"clock"},
+  {id:"folder",name:"Thư mục",sub:"Gom ứng dụng",url:"#folder",icon:"folder"}
 ];
+const CATS={gmail:"Liên lạc",zalo:"Liên lạc",facebook:"Liên lạc",youtube:"Giải trí",spotify:"Giải trí",netflix:"Giải trí",shopee:"Mua sắm",grab:"Di chuyển",maps:"Di chuyển",drive:"Công việc",docs:"Công việc",sheets:"Công việc",calendar:"Công việc",github:"Công việc",photos:"Ảnh & file",tinhte:"Tin tức",vnexpress:"Tin tức",tuoitre:"Tin tức",gemini:"AI",chatgpt:"AI",translate:"Tiện ích",bank:"Tiện ích",wikipedia:"Tiện ích",clockapp:"Tiện ích",folder:"Thư mục"};
+const FOLDER_APPS=["zalo","shopee","grab","netflix","docs","sheets","gemini","translate"];
 const byId=id=>CATALOG.find(a=>a.id===id);
 
 /* ============ state ============ */
 const KEY="paper-home-v1";
 const DEFAULTS={
-  settings:{paper:"bone",accent:"#d23c28",showIcons:false,hideStatus:false,radius:4,font:16,xmas:true,lockLayout:false,brightness:100,volume:70},
+  settings:{paper:"bone",accent:"#d23c28",showIcons:false,font:16,xmas:true,lockLayout:false,brightness:100,volume:70,mood:"snow",clock24:true,tempUnit:"C",dblTap:"lock",swipeUp:"drawer",gridCols:4},
   apps:[
     {id:"gmail",size:2,color:"ink"},{id:"youtube",size:2,color:"accent"},
     {id:"facebook",size:2,color:"paper"},{id:"maps",size:2,color:"soft"},
@@ -800,12 +883,13 @@ const DEFAULTS={
     {id:"photos",size:1,color:"accent"},{id:"spotify",size:1,color:"ink"}
   ],
   todo:[{t:"Giữ lâu một ô để thử sửa bố cục",done:false},{t:"Vuốt sang trang Widget",done:false}],
-  note:"",quote:0,taps:{},photo:null,screen:{}
+  note:"",quote:0,taps:{},photo:null,screen:{},hidden:[],customQuote:null
 };
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||null}catch(e){S=null}
 if(!S||!S.settings)S=JSON.parse(JSON.stringify(DEFAULTS));
 S.settings=Object.assign({},DEFAULTS.settings,S.settings);
+S.hidden=S.hidden||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){/* photo too big: drop it */
   try{const c=JSON.parse(JSON.stringify(S));c.photo=null;localStorage.setItem(KEY,JSON.stringify(c))}catch(_){}}};
 
@@ -841,6 +925,12 @@ function applySettings(){
   $$("#paperSwatches .swatch").forEach(b=>b.classList.toggle("on",b.dataset.paper===st.paper));
   $$("#accentSwatches .swatch").forEach(b=>b.classList.toggle("on",b.dataset.accent===st.accent));
   $("#editBtn").style.visibility=st.lockLayout?"hidden":"visible";
+  appGrid.classList.toggle("cols3",st.gridCols===3);
+  const segSync=(id,v)=>$$(id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===String(v)));
+  segSync("#setMood",st.mood);segSync("#setDblTap",st.dblTap);segSync("#setSwipeUp",st.swipeUp);
+  segSync("#setClockFmt",st.clock24?24:12);segSync("#setTempUnit",st.tempUnit);segSync("#setGridCols",st.gridCols);
+  $("#hiddenCount").textContent=S.hidden.length?`Đang ẩn ${S.hidden.length} ứng dụng trong mục lục`:"Chưa ẩn ứng dụng nào";
+  renderTemp();
   if(st.lockLayout)setEditing(false);
   updateSnow();
 }
@@ -876,6 +966,7 @@ function renderApps(){
 }
 function openApp(a){
   const cat=byId(a.id);if(!cat)return;
+  if(a.id==="folder"){openFolder();return}
   S.taps[a.id]=(S.taps[a.id]||0)+1;save();renderTopApps();
   window.open(cat.url,"_blank","noopener");
 }
@@ -1035,7 +1126,7 @@ function closeSheets(keepBackdrop){
   if(!keepBackdrop)$("#backdrop").classList.remove("on");
 }
 $("#backdrop").addEventListener("click",()=>closeSheets());
-function openDrawer(){$("#drawer").classList.add("open");renderDrawer("");setTimeout(()=>$("#drawerSearch").focus(),350)}
+function openDrawer(){$("#drawer").classList.add("open");renderDrawerCats();renderDrawer("");setTimeout(()=>$("#drawerSearch").focus(),350)}
 function closeDrawer(){$("#drawer").classList.remove("open");$("#drawerSearch").value=""}
 $("#drawerBtn").addEventListener("click",openDrawer);
 $("#drawerClose").addEventListener("click",closeDrawer);
@@ -1054,7 +1145,10 @@ let lastTap=0;
 $(".page[data-page=home]").addEventListener("pointerup",e=>{
   if(e.target.closest("button,input,.tile"))return;
   const now=Date.now();
-  if(now-lastTap<340)lock();
+  if(now-lastTap<340){
+    const act=S.settings.dblTap;
+    if(act==="search")goPage(3);else if(act==="drawer")openDrawer();else lock();
+  }
   lastTap=now;
 });
 
@@ -1065,7 +1159,7 @@ const track=$("#track"),pager=$("#pager");
 $("#dots").innerHTML=PAGES.map((p,i)=>`<button type="button" data-dot="${i}" aria-label="Trang ${p}"></button>`).join("");
 $$("#dots button").forEach(b=>b.addEventListener("click",()=>goPage(+b.dataset.dot)));
 function goPage(i,animate=true){
-  pageIdx=Math.max(0,Math.min(PAGES.length-1,i));
+  pageIdx=((i%PAGES.length)+PAGES.length)%PAGES.length; /* swipe past last page loops to first, like the original */
   track.classList.toggle("dragging",!animate);
   track.style.transform=`translateX(${-pageIdx*100}%)`;
   $$("#dots button").forEach((b,j)=>b.classList.toggle("on",j===pageIdx));
@@ -1085,7 +1179,7 @@ pager.addEventListener("pointermove",e=>{
     track.classList.add("dragging");
     const w=pager.clientWidth;
     let off=-pageIdx*w+dx;
-    off=Math.max(-(PAGES.length-1)*w-40,Math.min(40,off));
+    off=Math.max(-(PAGES.length-1)*w-90,Math.min(90,off));
     track.style.transform=`translateX(${off}px)`;
   }
 });
@@ -1096,7 +1190,8 @@ const endSwipe=e=>{
     suppressClick=true;setTimeout(()=>suppressClick=false,300);
     goPage(pageIdx+(dx<0?1:-1));
   }else if(swipe.axis==="y"&&swipe.fromBottom&&dy<-70){
-    openDrawer();
+    const act=S.settings.swipeUp;
+    if(act==="settings")openSheet("#settingsSheet");else if(act==="lock")lock();else openDrawer();
   }else{
     track.classList.remove("dragging");goPage(pageIdx);
   }
@@ -1117,8 +1212,19 @@ function filteredApps(q){
   const list=[...CATALOG].sort((a,b)=>a.name.localeCompare(b.name,"vi"));
   return q?list.filter(a=>(a.name+" "+a.sub).toLowerCase().includes(q)):list;
 }
+let drawerCat="Tất cả";
+function renderDrawerCats(){
+  const cats=["Tất cả",...new Set(CATALOG.map(a=>CATS[a.id]).filter(Boolean))];
+  $("#drawerCats").innerHTML=cats.map(c=>
+    `<button type="button" data-cat="${c}" class="${c===drawerCat?"on":""}">${c}</button>`).join("");
+  $$("#drawerCats button").forEach(b=>b.addEventListener("click",()=>{
+    drawerCat=b.dataset.cat;renderDrawerCats();renderDrawer($("#drawerSearch").value);
+  }));
+}
 function renderDrawer(q){
-  const list=filteredApps(q);let html="",lastLetter="";
+  let list=filteredApps(q).filter(a=>!S.hidden.includes(a.id));
+  if(drawerCat!=="Tất cả")list=list.filter(a=>CATS[a.id]===drawerCat);
+  let html="",lastLetter="";
   const have=new Set(S.apps.map(a=>a.id));
   list.forEach(a=>{
     const L=a.name[0]==="Đ"||a.name[0]==="đ"?"Đ":a.name[0].normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
@@ -1128,6 +1234,7 @@ function renderDrawer(q){
       <button type="button" style="text-align:left;flex:1" data-open="${a.id}">
         <span class="rname">${a.name}</span><br><span class="rsub">${a.sub}</span></button>
       ${have.has(a.id)?"":`<button type="button" class="pin" data-pin="${a.id}">+ Ghim</button>`}
+      <button type="button" class="pin" data-hide="${a.id}" aria-label="Ẩn khỏi mục lục">Ẩn</button>
     </div>`;
   });
   $("#drawerList").innerHTML=html||`<p class="sub-note">Không tìm thấy ứng dụng nào.</p>`;
@@ -1137,6 +1244,14 @@ function renderDrawer(q){
   $$("#drawerList [data-pin]").forEach(b=>b.addEventListener("click",()=>{
     S.apps.push({id:b.dataset.pin,size:2,color:"paper"});save();renderApps();
     renderDrawer($("#drawerSearch").value);toast(`Đã ghim ${byId(b.dataset.pin).name}`);
+  }));
+  $$("#drawerList [data-hide]").forEach(b=>b.addEventListener("click",()=>{
+    S.hidden.push(b.dataset.hide);save();applySettings();
+    renderDrawer($("#drawerSearch").value);
+    toast(`Đã ẩn ${byId(b.dataset.hide).name} khỏi mục lục`,"Hoàn tác",()=>{
+      S.hidden=S.hidden.filter(x=>x!==b.dataset.hide);save();applySettings();
+      renderDrawer($("#drawerSearch").value);
+    });
   }));
 }
 $("#drawerSearch").addEventListener("input",e=>renderDrawer(e.target.value));
@@ -1227,7 +1342,9 @@ const DAYS=["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Th�
 const pad=n=>String(n).padStart(2,"0");
 function tickClock(){
   const d=new Date();
-  const hm=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const h24=d.getHours();
+  const hm=S.settings.clock24?`${pad(h24)}:${pad(d.getMinutes())}`
+    :`${(h24%12)||12}:${pad(d.getMinutes())} ${h24<12?"SA":"CH"}`;
   $("#clockTime").innerHTML=`${hm}<span class="sec"> ${pad(d.getSeconds())}</span>`;
   $("#lockTime").textContent=hm;
   const dateStr=`${DAYS[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth()+1}`;
@@ -1261,6 +1378,11 @@ function renderCalendar(){
   const tail=(7-(startDay+days)%7)%7;
   for(let day=1;day<=tail;day++)html+=`<span class="day dim">${day}</span>`;
   $("#calGrid").innerHTML=html;
+  renderAgenda();
+}
+function renderAgenda(){
+  const next=S.todo.find(t=>!t.done);
+  $("#agendaLine").textContent=next?`Việc sắp tới: ${next.t}`:"Hôm nay không còn việc nào.";
 }
 
 /* ============ battery / signal / storage / screen time ============ */
@@ -1322,6 +1444,11 @@ setInterval(()=>{
   }
 },10000);
 
+let lastTempC=31;
+function renderTemp(){
+  const el=$("#weatherTemp");if(!el)return;
+  el.textContent=S.settings.tempUnit==="F"?Math.round(lastTempC*9/5+32)+"°":Math.round(lastTempC)+"°";
+}
 /* ============ weather (Open-Meteo, on demand) ============ */
 const WMO={0:"Trời quang",1:"Ít mây",2:"Có mây",3:"Nhiều mây",45:"Sương mù",48:"Sương mù",
   51:"Mưa phùn nhẹ",53:"Mưa phùn",55:"Mưa phùn dày",61:"Mưa nhẹ",63:"Mưa vừa",65:"Mưa to",
@@ -1337,7 +1464,7 @@ $("#weatherRefresh").addEventListener("click",()=>{
         fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,uv_index`).catch(()=>null)
       ]);
       const w=await wRes.json(),c=w.current;
-      $("#weatherTemp").textContent=Math.round(c.temperature_2m)+"°";
+      lastTempC=c.temperature_2m;renderTemp();
       $("#weatherDesc").textContent=WMO[c.weather_code]||"—";
       $("#weatherCity").textContent=`Độ ẩm ${c.relative_humidity_2m}% · gió ${Math.round(c.wind_speed_10m)} km/h`;
       $("#pressVal").textContent=Math.round(c.surface_pressure);
@@ -1381,9 +1508,12 @@ $("#picInput").addEventListener("change",e=>{
 
 /* ============ music (synthesized paper ensemble) ============ */
 const TRACKS=[
-  {name:"Giấy & Mực",artist:"Paper Ensemble",root:220,mode:[0,3,7,10,12],tempo:820},
-  {name:"Cửa Sổ Mưa",artist:"Paper Ensemble",root:196,mode:[0,2,7,9,12],tempo:940},
-  {name:"Metro Buổi Sáng",artist:"Tile Quartet",root:261.6,mode:[0,4,7,11,12],tempo:700}
+  {name:"Giấy & Mực",artist:"Paper Ensemble",root:220,mode:[0,3,7,10,12],tempo:820,
+   lyric:["♪ giấy trắng, mực đen, một màu đỏ","♪ ô vuông xếp thẳng hai mép hàng","♪ màn hình yên như tờ báo sớm"]},
+  {name:"Cửa Sổ Mưa",artist:"Paper Ensemble",root:196,mode:[0,2,7,9,12],tempo:940,
+   lyric:["♪ mưa gõ nhẹ lên khung cửa giấy","♪ phố ướt in bóng đèn vàng","♪ chậm lại một nhịp, rõ hơn một phần"]},
+  {name:"Metro Buổi Sáng",artist:"Tile Quartet",root:261.6,mode:[0,4,7,11,12],tempo:700,
+   lyric:["♪ tàu qua ga, nắng qua ô cửa","♪ chữ chạy dài theo đường ray","♪ ngày mới in trên nền giấy xương"]}
 ];
 let trackIdx=0,playing=false,audioCtx=null,gainNode=null,noteTimer=null,playSec=0,progTimer=null;
 const TRACK_LEN=204;
@@ -1394,6 +1524,8 @@ function renderTrack(){
   $("#musicTime").textContent=`${fmtSec(playSec)} / ${fmtSec(TRACK_LEN)}`;
   $("#musicProg").style.width=(playSec/TRACK_LEN*100)+"%";
   $("#playBtn").textContent=playing?"❚❚":"▶";
+  const ly=TRACKS[trackIdx].lyric;
+  $("#musicLyric").textContent=ly[Math.floor(playSec/12)%ly.length];
 }
 function pluck(freq,when,dur,vol){
   const o=audioCtx.createOscillator(),g=audioCtx.createGain();
@@ -1440,6 +1572,15 @@ function nextTrack(){trackIdx=(trackIdx+1)%TRACKS.length;playSec=0;renderTrack()
   if(playing){clearTimeout(noteTimer);scheduleNotes()}}
 function prevTrack(){trackIdx=(trackIdx+TRACKS.length-1)%TRACKS.length;playSec=0;renderTrack();
   if(playing){clearTimeout(noteTimer);scheduleNotes()}}
+let musicTouchX=null;
+const musicTile=document.querySelector(".music-tile");
+musicTile.addEventListener("touchstart",e=>{musicTouchX=e.touches[0].clientX},{passive:true});
+musicTile.addEventListener("touchend",e=>{
+  if(musicTouchX==null)return;
+  const dx=e.changedTouches[0].clientX-musicTouchX;musicTouchX=null;
+  if(Math.abs(dx)>46){suppressClick=true;setTimeout(()=>suppressClick=false,300);
+    if(dx<0)nextTrack();else prevTrack();}
+},{passive:true});
 $("#playBtn").addEventListener("click",togglePlay);
 $("#nextBtn").addEventListener("click",nextTrack);
 $("#prevBtn").addEventListener("click",prevTrack);
@@ -1459,11 +1600,12 @@ function renderTodo(){
   $$("#todoList [data-todo-del]").forEach(b=>b.addEventListener("click",()=>{
     S.todo.splice(+b.dataset.todoDel,1);save();renderTodo();
   }));
+  if(typeof renderAgenda==="function")renderAgenda();
 }
 $("#todoForm").addEventListener("submit",e=>{
   e.preventDefault();
   const v=$("#todoInput").value.trim();if(!v)return;
-  S.todo.push({t:v,done:false});$("#todoInput").value="";save();renderTodo();
+  S.todo.push({t:v,done:false});$("#todoInput").value="";save();renderTodo();renderAgenda();
 });
 const noteArea=$("#noteArea");
 function renderNoteCount(){
@@ -1487,10 +1629,23 @@ const QUOTES=[
   ["Chậm lại một nhịp, rõ hơn một phần.","Paper Home"]
 ];
 function renderQuote(){
+  if(S.customQuote){
+    $("#quoteText").textContent="“"+S.customQuote+"”";
+    $("#quoteAuthor").textContent="— Câu của bạn · giữ lâu để sửa";
+    return;
+  }
   const [q,a]=QUOTES[S.quote%QUOTES.length];
   $("#quoteText").textContent="“"+q+"”";$("#quoteAuthor").textContent="— "+a;
 }
-$("#quoteTile").addEventListener("click",()=>{S.quote++;save();renderQuote()});
+$("#quoteTile").addEventListener("click",()=>{
+  if(suppressClick)return;
+  if(S.customQuote)S.customQuote=null;else S.quote++;
+  save();renderQuote();
+});
+attachLongPress($("#quoteTile"),()=>{
+  const v=prompt("Câu chữ của bạn:",S.customQuote||"");
+  if(v&&v.trim()){S.customQuote=v.trim();save();renderQuote();toast("Đã đặt câu chữ riêng")}
+});
 
 let pomoSec=25*60,pomoTimer=null;
 function renderPomo(){$("#pomoTime").textContent=`${pad(Math.floor(pomoSec/60))}:${pad(pomoSec%60)}`;
@@ -1546,6 +1701,49 @@ $("#setShowIcons").addEventListener("change",e=>setSetting("showIcons",e.target.
 $$("#setFont button").forEach(b=>b.addEventListener("click",()=>setSetting("font",+b.dataset.v)));
 $$("#paperSwatches .swatch").forEach(b=>b.addEventListener("click",()=>setSetting("paper",b.dataset.paper)));
 $$("#accentSwatches .swatch").forEach(b=>b.addEventListener("click",()=>setSetting("accent",b.dataset.accent)));
+const segBind=(id,fn)=>$$(id+" button").forEach(b=>b.addEventListener("click",()=>fn(b.dataset.v)));
+segBind("#setMood",v=>setSetting("mood",v));
+segBind("#setDblTap",v=>setSetting("dblTap",v));
+segBind("#setSwipeUp",v=>setSetting("swipeUp",v));
+segBind("#setClockFmt",v=>{setSetting("clock24",v==="24");tickClock()});
+segBind("#setTempUnit",v=>setSetting("tempUnit",v));
+segBind("#setGridCols",v=>setSetting("gridCols",+v));
+$("#unhideBtn").addEventListener("click",()=>{
+  if(!S.hidden.length){toast("Chưa ẩn ứng dụng nào");return}
+  S.hidden=[];save();applySettings();toast("Đã hiện lại mọi ứng dụng");
+});
+$("#exportBtn").addEventListener("click",()=>{
+  const data=JSON.stringify({app:"paper-home",version:1,settings:S.settings,apps:S.apps,todo:S.todo,note:S.note,quote:S.quote,hidden:S.hidden},null,2);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));
+  a.download="paper-home-layout.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast("Đã xuất file bố cục");
+});
+$("#importBtn").addEventListener("click",()=>$("#importInput").click());
+$("#importInput").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{
+    try{
+      const d=JSON.parse(t);
+      if(d.app!=="paper-home"||!Array.isArray(d.apps))throw new Error("bad");
+      S.settings=Object.assign({},DEFAULTS.settings,d.settings||{});
+      S.apps=d.apps.filter(a=>byId(a.id));
+      if(Array.isArray(d.todo))S.todo=d.todo;
+      if(typeof d.note==="string"){S.note=d.note;noteArea.value=d.note}
+      if(Array.isArray(d.hidden))S.hidden=d.hidden;
+      save();renderAll();toast("Đã nhập bố cục từ file");
+    }catch(err){toast("File bố cục không hợp lệ")}
+  });
+  e.target.value="";
+});
+$("#settingsSearch").addEventListener("input",e=>{
+  const q=e.target.value.trim().toLowerCase();
+  $$("#settingsSheet .set-row, #settingsSheet .seg").forEach(el=>{
+    el.style.display=!q||el.textContent.toLowerCase().includes(q)?"":"none";
+  });
+  $$("#settingsSheet .kicker.set-group").forEach(el=>{el.style.display=q?"none":""});
+});
 $("#resetBtn").addEventListener("click",()=>{
   const backup=JSON.parse(JSON.stringify(S));
   S=JSON.parse(JSON.stringify(DEFAULTS));save();
@@ -1571,30 +1769,73 @@ $("#resetBtn").addEventListener("click",()=>{
     <path d="${wire}" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>${bulbs}</svg>`;
 })();
 const snowCv=$("#snowCanvas"),snowCtx=snowCv.getContext("2d");
-let flakes=[],snowRaf=null;
+let flakes=[],snowRaf=null,moodMode=null;
 function updateSnow(){
-  const on=S.settings.xmas&&phone.dataset.theme==="dark";
+  const mode=S.settings.mood||"off";
+  const on=mode!=="off";
   snowCv.style.display=on?"block":"none";
-  if(on&&!snowRaf){
-    const resize=()=>{snowCv.width=phone.clientWidth;snowCv.height=phone.clientHeight};
-    resize();
-    flakes=Array.from({length:70},()=>({
-      x:Math.random()*snowCv.width,y:Math.random()*snowCv.height,
-      r:.8+Math.random()*2.1,v:.35+Math.random()*.9,ph:Math.random()*6.28}));
-    const dark=()=>phone.dataset.theme==="dark";
-    const step=t=>{
-      if(!S.settings.xmas||phone.dataset.theme!=="dark"){snowRaf=null;snowCv.style.display="none";return}
-      snowCtx.clearRect(0,0,snowCv.width,snowCv.height);
-      snowCtx.fillStyle=dark()?"rgba(245,240,228,.85)":"rgba(120,130,150,.4)";
+  if(!on)return;
+  snowCv.width=phone.clientWidth;snowCv.height=phone.clientHeight;
+  if(moodMode!==mode){
+    moodMode=mode;
+    const W=snowCv.width,H=snowCv.height;
+    if(mode==="fog")flakes=Array.from({length:9},()=>({
+      x:Math.random()*W,y:Math.random()*H,r:90+Math.random()*150,v:.12+Math.random()*.25}));
+    else if(mode==="meteor")flakes=Array.from({length:7},()=>({
+      x:Math.random()*W,y:Math.random()*H*.5,v:2.2+Math.random()*2.4,wait:Math.random()*240}));
+    else if(mode==="rain")flakes=Array.from({length:110},()=>({
+      x:Math.random()*W,y:Math.random()*H,v:7+Math.random()*6,l:10+Math.random()*14}));
+    else flakes=Array.from({length:70},()=>({
+      x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*2.1,v:.35+Math.random()*.9,ph:Math.random()*6.28}));
+  }
+  if(snowRaf)return;
+  const dark=()=>phone.dataset.theme==="dark";
+  const step=t=>{
+    const mode=S.settings.mood;
+    if(!mode||mode==="off"){snowRaf=null;moodMode=null;snowCv.style.display="none";return}
+    const W=snowCv.width,H=snowCv.height;
+    snowCtx.clearRect(0,0,W,H);
+    if(mode==="rain"){
+      snowCtx.strokeStyle=dark()?"rgba(190,205,230,.5)":"rgba(90,110,140,.45)";
+      snowCtx.lineWidth=1.1;snowCtx.beginPath();
+      flakes.forEach(f=>{
+        f.y+=f.v;f.x-=f.v*.18;
+        if(f.y>H+16){f.y=-16;f.x=Math.random()*(W+80)}
+        snowCtx.moveTo(f.x,f.y);snowCtx.lineTo(f.x-f.l*.18,f.y+f.l);
+      });
+      snowCtx.stroke();
+    }else if(mode==="fog"){
+      flakes.forEach(f=>{
+        f.x+=f.v;if(f.x-f.r>W)f.x=-f.r;
+        const g=snowCtx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r);
+        const c=dark()?"235,230,218":"255,255,255";
+        g.addColorStop(0,`rgba(${c},.16)`);g.addColorStop(1,`rgba(${c},0)`);
+        snowCtx.fillStyle=g;snowCtx.beginPath();snowCtx.arc(f.x,f.y,f.r,0,6.29);snowCtx.fill();
+      });
+    }else if(mode==="meteor"){
+      flakes.forEach(f=>{
+        if(f.wait>0){f.wait--;return}
+        f.x-=f.v*1.7;f.y+=f.v;
+        if(f.y>H*.75||f.x<-80){f.x=W*.35+Math.random()*W*.75;f.y=-20;f.wait=60+Math.random()*300;return}
+        const g=snowCtx.createLinearGradient(f.x,f.y,f.x+64,f.y-38);
+        g.addColorStop(0,dark()?"rgba(255,246,225,.95)":"rgba(210,60,40,.8)");
+        g.addColorStop(1,"rgba(255,246,225,0)");
+        snowCtx.strokeStyle=g;snowCtx.lineWidth=2;snowCtx.beginPath();
+        snowCtx.moveTo(f.x,f.y);snowCtx.lineTo(f.x+64,f.y-38);snowCtx.stroke();
+        snowCtx.fillStyle=dark()?"#fff6e1":"#d23c28";
+        snowCtx.beginPath();snowCtx.arc(f.x,f.y,2,0,6.29);snowCtx.fill();
+      });
+    }else{ /* snow */
+      snowCtx.fillStyle=dark()?"rgba(245,240,228,.85)":"rgba(120,130,150,.38)";
       flakes.forEach(f=>{
         f.y+=f.v;f.x+=Math.sin(t/900+f.ph)*.35;
-        if(f.y>snowCv.height+4){f.y=-4;f.x=Math.random()*snowCv.width}
+        if(f.y>H+4){f.y=-4;f.x=Math.random()*W}
         snowCtx.beginPath();snowCtx.arc(f.x,f.y,f.r,0,6.29);snowCtx.fill();
       });
-      snowRaf=requestAnimationFrame(step);
-    };
+    }
     snowRaf=requestAnimationFrame(step);
-  }
+  };
+  snowRaf=requestAnimationFrame(step);
 }
 addEventListener("resize",()=>{snowCv.width=phone.clientWidth;snowCv.height=phone.clientHeight;goPage(pageIdx,false)});
 
