@@ -86,8 +86,10 @@
   .pip{position:absolute; width:30%; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none}
   .pip svg{width:100%; height:100%; display:block}
   .pip.flip{transform:translate(-50%,-50%) rotate(180deg)}
-  .card[data-rank="10"] .pip{width:26.5%}
-  .card[data-rank="10"] .corner b{font-size:calc(var(--cw)*.185)}
+  .card[data-rank="7"] .pip{width:28%}
+  .card[data-rank="9"] .pip{width:27%}
+  .card[data-rank="10"] .pip{width:24%}
+  .card[data-rank="10"] .corner b{font-size:calc(var(--cw)*.17)}
   .badge{
     position:absolute; right:-6px; bottom:-6px; z-index:5; min-width:24px; height:24px; padding:0 6px;
     border-radius:999px; background:var(--gold); color:#3a2a08; font-size:13px; font-weight:800;
@@ -193,10 +195,10 @@ const PIPS = {
   4:[[34,17],[66,17],[34,83],[66,83]],
   5:[[34,17],[66,17],[50,50],[34,83],[66,83]],
   6:[[34,17],[66,17],[34,50],[66,50],[34,83],[66,83]],
-  7:[[34,17],[66,17],[50,33.5],[34,50],[66,50],[34,83],[66,83]],
+  7:[[35,15],[65,15],[50,38.3],[35,61.7],[65,61.7],[35,85],[65,85]],
   8:[[34,17],[66,17],[50,33.5],[34,50],[66,50],[50,66.5],[34,83],[66,83]],
-  9:[[34,15],[66,15],[34,38],[66,38],[50,50],[34,62],[66,62],[34,85],[66,85]],
-  10:[[34,15],[66,15],[50,26.5],[34,38],[66,38],[34,62],[66,62],[50,73.5],[34,85],[66,85]]
+  9:[[35,14],[65,14],[35,32],[65,32],[50,50],[35,68],[65,68],[35,86],[65,86]],
+  10:[[36,13],[64,13],[50,27.8],[36,42.6],[64,42.6],[36,57.4],[64,57.4],[50,72.2],[36,87],[64,87]]
 };
 
 let state, history = [], selected = null, hintIds = new Set(), hintSlot = null;
