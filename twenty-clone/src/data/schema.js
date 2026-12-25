@@ -11,9 +11,9 @@ export const OBJECTS = {
       { key: 'arr', label: 'ARR', icon: 'dollar', type: 'money', width: 130 },
       { key: 'address', label: 'Address', icon: 'mapPin', type: 'text', width: 190 },
       { key: 'owner', label: 'Account owner', icon: 'user', type: 'person', width: 180 },
-      { key: 'created', label: 'Created', icon: 'calendar', type: 'date', width: 150 },
+      { key: 'created', label: 'Creation date', icon: 'calendar', type: 'date', width: 150 },
     ],
-    filterField: 'industry',
+    filterField: 'industry', calendarField: 'created',
   },
   people: {
     label: 'People', singular: 'Person', icon: 'users', color: '#d6409f', shape: 'round',
@@ -24,9 +24,9 @@ export const OBJECTS = {
       { key: 'company', label: 'Company', icon: 'building', type: 'relation', width: 200 },
       { key: 'jobTitle', label: 'Job title', icon: 'briefcase', type: 'text', width: 180 },
       { key: 'city', label: 'City', icon: 'mapPin', type: 'text', width: 150 },
-      { key: 'created', label: 'Created', icon: 'calendar', type: 'date', width: 150 },
+      { key: 'created', label: 'Creation date', icon: 'calendar', type: 'date', width: 150 },
     ],
-    filterField: 'company',
+    filterField: 'company', calendarField: 'created',
   },
   opportunities: {
     label: 'Opportunities', singular: 'Opportunity', icon: 'target', color: '#e5484d', shape: 'square',
@@ -39,7 +39,7 @@ export const OBJECTS = {
       { key: 'closeDate', label: 'Close date', icon: 'calendar', type: 'date', width: 150 },
       { key: 'owner', label: 'Owner', icon: 'user', type: 'person', width: 170 },
     ],
-    filterField: 'stage', boardField: 'stage',
+    filterField: 'stage', boardField: 'stage', calendarField: 'closeDate',
     stages: ['New', 'Screening', 'Meeting', 'Proposal', 'Customer'],
     // Trường trên thẻ kanban (Options → Fields): thứ tự + hiện mặc định
     // khớp view "By Stage" thật (đọc qua API 2026-12-23); stage/owner ẩn sẵn.
@@ -62,7 +62,7 @@ export const OBJECTS = {
       { key: 'assignee', label: 'Assignee', icon: 'user', type: 'person', width: 180 },
       { key: 'related', label: 'Related to', icon: 'building', type: 'relation', width: 200 },
     ],
-    filterField: 'status',
+    filterField: 'status', calendarField: 'due',
   },
   notes: {
     label: 'Notes', singular: 'Note', icon: 'note', color: '#f76b15', shape: 'square',
@@ -70,9 +70,9 @@ export const OBJECTS = {
       { key: 'name', label: 'Notes', icon: 'note', type: 'name', width: 340 },
       { key: 'body', label: 'Body', icon: 'file', type: 'text', width: 360 },
       { key: 'author', label: 'Author', icon: 'user', type: 'person', width: 180 },
-      { key: 'created', label: 'Created', icon: 'calendar', type: 'date', width: 150 },
+      { key: 'created', label: 'Creation date', icon: 'calendar', type: 'date', width: 150 },
     ],
-    filterField: 'author',
+    filterField: 'author', calendarField: 'created',
   },
 };
 export const NAV = [

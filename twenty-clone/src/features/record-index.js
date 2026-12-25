@@ -5,10 +5,11 @@ import { OBJECTS } from '../data/schema.js';
 import { state, emit, records, visibleRecords, boardConfig, setBoardConfig } from '../core/store.js';
 import { renderRecordTable, exportCsv } from './record-table.js';
 import { renderRecordBoard } from './record-board.js';
+import { renderRecordCalendar } from './record-calendar.js';
 
 export function pageHeader({ title, iconName, color, actionsHtml = '', onMount }) {
   const h = el(`<header class="page-header">
-    <div class="page-title"><span class="title-tile" style="background:${color}1f;color:${color}">${icon(iconName, 16)}</span>
+    <div class="page-title"><span style="color:${color};display:flex">${icon(iconName, 16)}</span>
     <span class="ellipsis">${esc(title)}</span></div>
     <div class="header-actions">${actionsHtml}</div></header>`);
   onMount?.(h);
@@ -22,24 +23,32 @@ export function renderRecordIndex(objId, actions) {
   const frag = document.createDocumentFragment();
   frag.append(pageHeader({
     title: schema.label, iconName: schema.icon, color: schema.color,
-    actionsHtml: `<button class="btn" id="hdr-import">${icon('upload', 14)} Import</button>
-      <button class="btn btn-accent" id="hdr-new">${icon('plus', 14)} New ${esc(schema.singular.toLowerCase())}</button>
-      <button class="icon-btn lg" id="hdr-dots" title="Command menu (Ctrl+K)">${icon('dots', 16)}</button>`,
+    actionsHtml: `<button class="btn btn-accent" id="hdr-new">${icon('plus', 14)} Create</button>
+      <button class="icon-btn lg" id="hdr-bell" title="Notifications">${icon('bell', 16)}</button>
+      <button class="icon-btn lg" id="hdr-dots" title="More">${icon('dots', 16)}</button>`,
     onMount: (h) => {
       h.querySelector('#hdr-new').onclick = () => actions.createRecord(objId);
-      h.querySelector('#hdr-dots').onclick = () => actions.openCommand();
-      h.querySelector('#hdr-import').onclick = () => toast('Import CSV: dùng Export để xem định dạng mẫu');
+      h.querySelector('#hdr-bell').onclick = () => toast('No new notifications');
+      h.querySelector('#hdr-dots').onclick = (e) => openMenu(e.currentTarget, [
+        { label: 'Import', iconHtml: icon('upload', 14),
+          onClick: () => toast('Import CSV: dùng Export để xem định dạng mẫu') },
+        { label: 'Command menu', iconHtml: icon('command', 14), onClick: () => actions.openCommand() },
+      ]);
     },
   }));
   const bar = el(`<div class="view-bar">
-    <button class="view-picker" id="view-picker">${icon(viewType === 'board' ? 'board' : 'list', 15)}
-      All ${esc(schema.label)} <span class="count">· ${rows.length}</span> ${icon('chevronDown', 14)}</button>
+    <button class="view-picker" id="view-picker">${icon(viewType === 'board' ? 'board' : viewType === 'calendar' ? 'calendar' : 'list', 15)}
+      ${viewType === 'board' ? `By ${esc(schema.columns.find((c) => c.key === schema.boardField)?.label || 'Stage')}`
+        : viewType === 'calendar' ? `By ${esc(schema.columns.find((c) => c.key === schema.calendarField)?.label || 'Date')}`
+        : `All ${esc(schema.label)}`}
+      <span class="count">· ${rows.length}</span> ${icon('chevronDown', 14)}</button>
     <div class="view-tools">
-      <button class="view-tool ${state.filter ? 'on' : ''}" id="tool-filter">${icon('filter', 14)} Filter</button>
-      <button class="view-tool ${state.sort ? 'on' : ''}" id="tool-sort">${icon('sort', 14)} Sort</button>
-      <button class="view-tool" id="tool-options">${icon('eye', 14)} Options</button>
-      ${schema.boardField ? `<button class="view-tool ${viewType === 'table' ? 'on' : ''}" id="tool-table" title="Table view">${icon('table', 15)}</button>
-      <button class="view-tool ${viewType === 'board' ? 'on' : ''}" id="tool-board" title="Kanban view">${icon('board', 15)}</button>` : ''}
+      <button class="view-tool ${state.filter ? 'on' : ''}" id="tool-filter">Filter</button>
+      <button class="view-tool ${state.sort ? 'on' : ''}" id="tool-sort">Sort</button>
+      <button class="view-tool" id="tool-options">Options</button>
+      <button class="view-tool ${viewType === 'table' ? 'on' : ''}" id="tool-table" title="Table view">${icon('table', 15)}</button>
+      ${schema.boardField ? `<button class="view-tool ${viewType === 'board' ? 'on' : ''}" id="tool-board" title="Kanban view">${icon('board', 15)}</button>` : ''}
+      ${schema.calendarField ? `<button class="view-tool ${viewType === 'calendar' ? 'on' : ''}" id="tool-calendar" title="Calendar view">${icon('calendar', 15)}</button>` : ''}
     </div></div>`);
   bar.querySelector('#view-picker').onclick = (e) => openMenu(e.currentTarget, [
     { label: `All ${schema.label}`, iconHtml: icon('list', 14), checked: !state.filter,
@@ -67,6 +76,16 @@ export function renderRecordIndex(objId, actions) {
   ]);
   bar.querySelector('#tool-options').onclick = (e) => {
     if (viewType === 'board' && schema.boardField) return openBoardFields(e.currentTarget, objId, schema);
+    if (viewType === 'calendar') {
+      const current = state.calField[objId] || schema.calendarField;
+      return openMenu(e.currentTarget, [
+        { label: 'Date field', header: true },
+        ...schema.columns.filter((c) => c.type === 'date').map((c) => ({
+          label: c.label, iconHtml: icon('calendar', 14), checked: c.key === current,
+          onClick: () => { state.calField[objId] = c.key; state.calMonth[objId] = null; emit(); },
+        })),
+      ]);
+    }
     const hidden = state.hiddenCols[objId] || [];
     openMenu(e.currentTarget, [
       { label: 'Columns', header: true },
@@ -80,9 +99,11 @@ export function renderRecordIndex(objId, actions) {
       { label: 'Export view as CSV', iconHtml: icon('download', 14), onClick: () => exportCsv(objId, schema, rows) },
     ]);
   };
-  const tt = bar.querySelector('#tool-table'), tb = bar.querySelector('#tool-board');
+  const tt = bar.querySelector('#tool-table'), tb = bar.querySelector('#tool-board'),
+    tc = bar.querySelector('#tool-calendar');
   if (tt) tt.onclick = () => { state.viewType[objId] = 'table'; emit(); };
   if (tb) tb.onclick = () => { state.viewType[objId] = 'board'; emit(); };
+  if (tc) tc.onclick = () => { state.viewType[objId] = 'calendar'; emit(); };
   frag.append(bar);
   if (state.filter?.object === objId) {
     const chipRow = el(`<div class="filter-row">
@@ -95,7 +116,9 @@ export function renderRecordIndex(objId, actions) {
   }
   frag.append(viewType === 'board' && schema.boardField
     ? renderRecordBoard(objId, schema, actions)
-    : renderRecordTable(objId, schema, actions));
+    : viewType === 'calendar' && schema.calendarField
+      ? renderRecordCalendar(objId, schema, actions)
+      : renderRecordTable(objId, schema, actions));
   return frag;
 }
 

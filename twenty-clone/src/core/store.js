@@ -8,8 +8,10 @@ export const state = {
   route: params.get('page') ? { kind: params.get('page') }
     : params.get('record') ? { kind: 'record', object: params.get('record').split(':')[0], id: params.get('record').split(':')[1] }
     : { kind: 'object', object: params.get('object') || 'companies' },
-  viewType: { opportunities: 'board' },              // mặc định table, Opportunities là kanban như Twenty
+  viewType: { opportunities: 'board',
+    ...(params.get('view') ? { [params.get('object') || 'companies']: params.get('view') } : {}) },
   collapsed: params.get('collapsed') === '1',
+  sbTree: { automations: true, campaigns: true },  // cây sidebar đang mở
   // Twenty: colorScheme theo workspace member, mặc định System
   colorScheme: params.get('theme') ? (params.get('theme') === 'dark' ? 'Dark' : 'Light')
     : saved?.colorScheme || (saved?.theme ? (saved.theme === 'dark' ? 'Dark' : 'Light') : 'System'),
@@ -21,8 +23,13 @@ export const state = {
   sort: null,             // {field, dir}
   hiddenCols: {},         // {object: [key...]}
   boardConfig: saved?.boardConfig || {},  // {object:{order:[key],hidden:[key],compact:bool}}
+  tableAgg: saved?.tableAgg || {},        // {object:{columnKey:op}} hàng Calculate
   settingsPage: params.get('settings') || 'general',
   recordTab: 'overview',
+  calMonth: {}, calField: {},  // trường ngày Calendar đang chọn {object:key}           // tháng đang xem của Calendar view {object:'YYYY-MM'}
+  panelTab: 'home',       // tab side panel: home/timeline/tasks/notes/files
+  panelSections: {},      // section side panel đang gập {key:true}
+  favorites: new Set(),   // record yêu thích (trái tim ở đáy panel)
 };
 const listeners = new Set();
 export const subscribe = (fn) => listeners.add(fn);
@@ -33,7 +40,7 @@ export function setColorScheme(scheme) { state.colorScheme = scheme; emit(); }
 export function emit() {
   state.theme = resolvedTheme();
   localStorage.setItem(KEY, JSON.stringify({ data: state.data, theme: state.theme,
-    colorScheme: state.colorScheme, boardConfig: state.boardConfig }));
+    colorScheme: state.colorScheme, boardConfig: state.boardConfig, tableAgg: state.tableAgg }));
   document.documentElement.dataset.theme = state.theme;
   listeners.forEach((fn) => fn());
 }
@@ -77,4 +84,4 @@ export function boardConfig(obj, schema) {
 }
 export function setBoardConfig(obj, cfg) { state.boardConfig[obj] = cfg; emit(); }
 export const newId = () => 'r' + Math.random().toString(36).slice(2, 9);
-export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; state.boardConfig = {}; emit(); }
+export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; state.boardConfig = {}; state.tableAgg = {}; emit(); }

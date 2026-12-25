@@ -53,10 +53,20 @@ Phân tích repo gốc: `docs/ANALYSIS.md`. Chạy local: `python3 -m http.serve
 
 ## Layout
 
-- Pane nội dung trắng, bo 12px, `margin: 8px` cả bốn phía — phía trái cũng 8px,
-  nếu để 0 lưới sẽ dính sát sidebar (đã bị user bắt).
-- Side panel rộng 400px (bản gốc co giãn 320–600), margin 8px phải/trên/dưới,
-  đóng bằng nút collapse/Esc/⌘K — không có nút X.
+- Khung tràn viền (Twenty mới nhất, bước 2 ngày 2026-12-25): không pane nổi,
+  sidebar/nội dung/side panel nền liền mạch ngăn bằng kẻ dọc mảnh
+  (`border-left` 1px). Thế hệ cũ pane bo 12px margin 8px đã bỏ.
+- Sidebar: workspace + nút thu; ô "Search or ask… ⌘K"; Workspace
+  (Companies/People/Opportunities/Tasks/Notes/Dashboards, không đếm số);
+  cây gập Automations (Workflows/Workflow Runs/Agents), Campaigns
+  (Campaigns/Lists) có đường nối dọc mờ; đáy hàng icon Home/Chat/Settings.
+- Header object: icon màu + tên; phải nút "+ Create" xanh, chuông, ⋮
+  (Import nằm trong ⋮). Thanh view: "By Stage · N" ở board, "All X · N" ở
+  bảng; Filter/Sort/Options chữ trần không icon.
+- Side panel rộng 400px (bản gốc co giãn 320–600), tràn viền phải; header
+  avatar + tên + mở rộng + X; tab Home/Timeline/Tasks/+2 More; section gập
+  Deal/Relations/System; widget quan hệ có bút chì; thanh đáy ⋮ / trái tim /
+  Send Email; sửa trường tự lưu khi rời ô (bước 3, 2026-12-25).
 - Trang settings: chồng section gồm tiêu đề + mô tả một dòng + card/bảng;
   nút thêm/sửa nằm dưới thân section.
 
@@ -78,13 +88,13 @@ Phân tích repo gốc: `docs/ANALYSIS.md`. Chạy local: `python3 -m http.serve
   `table.records td.check-cell{border-right:0!important}` — viết yếu hơn thì
   CSS trông đúng mà line vẫn hiện (đã dính một lần, user chụp hình bắt được).
 
-## Sidebar thu nhỏ — căn giữa vùng xám nhìn thấy
+## Sidebar thu nhỏ — căn giữa
 
-- Rộng 48px, nhưng vùng xám mắt thấy là 56px (48 + khoảng hở 8px trước pane).
-  Trục icon phải ở tâm vùng 56px (x≈27.5), không phải tâm 48px (x=24) —
-  căn theo 48 sẽ trông lệch trái (đã dính, user chụp hình bắt được).
-- Cách làm hiện tại: `.sidebar.collapsed{padding:0 0 8px 8px}`, header/footer
-  xếp cột `align-items:center`, mỗi mục rộng 32px.
+- Rộng 48px, khung tràn viền nên trục icon ở tâm 48px (x=24). Thế hệ pane
+  nổi cũ vùng xám nhìn thấy là 56px nên trục từng phải ở x≈27.5 — không còn
+  áp dụng từ bước 2 (2026-12-25).
+- Cách làm hiện tại: header/footer xếp cột `align-items:center`, mỗi mục
+  rộng 32px, cây con bỏ đường nối khi thu nhỏ, icon đáy xếp dọc.
 - Kiểm chứng bằng đo pixel tâm icon trên ảnh chụp, đừng ước lượng bằng mắt
   trên ảnh toàn trang.
 

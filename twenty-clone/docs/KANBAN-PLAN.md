@@ -111,3 +111,42 @@ desktop → kiểm chứng live. Không push khi user chưa nói.
   (`~/workspace/hl-test/twenty-agg-test.js`), Fields vẫn 19/19, chụp
   panel dark mode. Asset `?v=20261223b`. **Bước 1 kanban xong ở local,
   chưa push** — chờ user xác nhận push hoặc sang bước 2 khung + sidebar.
+- User xác nhận push 23-12 22:46. Đã push qua Mac mini commit `70ff5d3`
+  (10 file, chỉ thư mục twenty-clone; file dở khác trên clone để nguyên),
+  Actions deploy success, live kiểm chứng `?v=20261223b`.
+- 2026-12-25 tối user bật lại localhost:3000, tiếp tục bước 2 khung +
+  sidebar ở local: bỏ pane nổi (khung tràn viền, kẻ dọc ngăn vùng, side
+  panel tràn phải), sidebar Search-or-ask + Workspace không đếm số + cây
+  gập Automations/Campaigns có đường nối + hàng icon Home/Chat/Settings
+  ở đáy, header "+ Create" + chuông + ⋮ (Import trong ⋮), thanh view
+  "By Stage · N" và Filter/Sort/Options chữ trần. Thu nhỏ icon căn tâm
+  48px. jsdom Fields/tổng hợp vẫn 19+19, chụp dark mode mở/thu/panel.
+  Asset `?v=20261225a`. Chưa push — chờ user xác nhận.
+- User chọn sang bước 3 side panel ở local (25-12 20:58). Đã làm: header
+  avatar + tên + mở rộng + X; tab Home/Timeline/Tasks/+2 More (Notes/Files);
+  section gập Deal/Relations/System (nhãn trái giá trị phải, tiền $145,000,
+  ngày Aug 8, 2026); widget quan hệ Company/Point of contact/Owner có bút
+  chì; thanh đáy ⋮ / trái tim yêu thích / Send Email; sửa trường tự lưu khi
+  rời ô; tạo mới giữ Cancel/Create, không tab. jsdom panel 14/14
+  (`~/workspace/hl-test/twenty-panel-test.js`), Fields/tổng hợp vẫn 19+19,
+  chụp dark mode + cắt phóng panel. Asset `?v=20261225b`. Bước 2+3 chưa
+  push — chờ user xác nhận.
+- User chọn sang bước 4 bảng ở local (25-12 21:04). Đã làm: hàng Calculate
+  dưới bảng cấu hình theo cột (Count all/empty/not empty/unique, Percent
+  empty/not empty, Sum/Average/Min/Max cho số/tiền, Earliest/Latest cho
+  ngày, None; nhãn kiểu "Count all 12", "Empty of Url 0%"; mặc định cột đầu
+  Count all, cột tiền Sum; lưu `tableAgg`); cột "+" cuối header hiện lại
+  cột đang ẩn + Add field; Creation date hiện thời gian tương đối
+  ("11 months ago", tooltip ngày đầy đủ); hàng chọn ánh xanh giữ khi hover;
+  "+ Add New". jsdom bảng 18/18 (`~/workspace/hl-test/twenty-table-test.js`),
+  panel 14/14, Fields/tổng hợp 19+19, chụp Companies dark mode. Asset
+  `?v=20261225c`. **Cả 4 bước xong ở local, chưa push** — chờ user xác nhận.
+- User chọn làm Calendar view ở local (25-12 21:16). Đã làm
+  `record-calendar.js/css`: lịch tháng Mon–Sun theo trường ngày
+  (Opportunities Close date, Tasks Due date, còn lại Creation date),
+  nút chuyển Table/Kanban/Calendar ở thanh view, "By Close date · N",
+  Today/trước/sau, ngày hôm nay chấm xanh, kéo thẻ sang ngày khác sửa
+  trường ngày, bấm ngày trống tạo record đặt sẵn ngày, Options chọn
+  trường ngày, mở lịch ở tháng có record gần hôm nay nhất. jsdom lịch
+  11/11 (`~/workspace/hl-test/twenty-calendar-test.js`), chụp dark mode.
+  Asset `?v=20261225d`. Chưa push.

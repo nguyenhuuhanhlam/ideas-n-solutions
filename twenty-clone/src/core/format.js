@@ -17,6 +17,22 @@ export const fmtDate = (d) => {
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 export const fmtNum = (n) => n == null || n === '' ? '' : Number(n).toLocaleString('en-US');
+// Thời gian tương đối kiểu Twenty: "2 minutes ago", "3 days ago", "in 2 months"
+export const fmtRelative = (d) => {
+  if (!d) return '';
+  const then = new Date(d.length <= 10 ? d + 'T00:00:00' : d).getTime();
+  const diff = Date.now() - then, abs = Math.abs(diff);
+  const units = [[31557600000, 'year'], [2629800000, 'month'], [604800000, 'week'],
+    [86400000, 'day'], [3600000, 'hour'], [60000, 'minute']];
+  for (const [ms, name] of units) {
+    if (abs >= ms) {
+      const n = Math.round(abs / ms);
+      const label = `${n} ${name}${n > 1 ? 's' : ''}`;
+      return diff >= 0 ? `${label} ago` : `in ${label}`;
+    }
+  }
+  return 'just now';
+};
 const PALETTE = ['#4762d5','#30a46c','#e5484d','#f76b15','#8e4ec6','#0091ff','#d6409f','#12a594','#ad5700','#5b5bd6'];
 export const colorFor = (name = '') => PALETTE[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
 export const initials = (name = '?') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();

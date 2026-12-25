@@ -10,7 +10,7 @@ import { renderSettings } from '../features/settings.js';
 import { renderDashboard, renderWorkflows } from '../features/extras.js';
 
 export const actions = {
-  openRecord: (object, id) => { state.sidePanel = { object, id }; emit(); },
+  openRecord: (object, id) => { state.sidePanel = { object, id }; state.panelTab = 'home'; emit(); },
   createRecord: (object, preset) => { state.sidePanel = { object, create: true, preset }; emit(); },
   openCommand: () => { state.commandOpen = true; emit(); },
 };
@@ -41,9 +41,9 @@ export function renderApp() {
   const oldPanel = root.querySelector('.side-panel:not(.closing)');
   const dataHash = hash(JSON.stringify(state.data));
   const counts = Object.values(state.data).map((rows) => rows.length).join(',');
-  const sidebarKey = JSON.stringify([state.collapsed, state.route, state.theme, counts]);
+  const sidebarKey = JSON.stringify([state.collapsed, state.route, state.theme, counts, state.sbTree]);
   const mainKey = JSON.stringify([state.route, state.settingsPage, state.recordTab,
-    state.viewType, state.filter, state.sort, state.hiddenCols, state.boardConfig,
+    state.viewType, state.filter, state.sort, state.hiddenCols, state.boardConfig, state.tableAgg, state.calMonth, state.calField,
     [...state.selected], dataHash]);
   const sidebar = sidebarKey === cache.sidebarKey ? cache.sidebar : renderSidebar(actions);
   const main = mainKey === cache.mainKey ? cache.main : renderMain();
@@ -60,7 +60,8 @@ export function renderApp() {
   }
   prevSidebarW = state.collapsed ? 48 : 240;
   cache = { ...cache, sidebarKey, sidebar, mainKey, main };
-  const panelKey = state.sidePanel ? JSON.stringify(state.sidePanel) + ':' + dataHash : null;
+  const panelKey = state.sidePanel ? JSON.stringify([state.sidePanel, state.panelTab,
+    state.panelSections, [...state.favorites]]) + ':' + dataHash : null;
   if (state.sidePanel && panelKey === cache.panelKey && cache.panel) {
     root.append(cache.panel);   // panel không đổi: giữ nguyên, không chớp
   } else {
