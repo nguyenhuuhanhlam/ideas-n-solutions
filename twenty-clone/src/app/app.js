@@ -8,6 +8,7 @@ import { renderSidePanel } from '../features/side-panel.js';
 import { renderCommandMenu } from '../features/command-menu.js';
 import { renderSettings } from '../features/settings.js';
 import { renderDashboard, renderWorkflows } from '../features/extras.js';
+import { openImportCsv } from '../features/import-csv.js';
 
 export const actions = {
   openRecord: (object, id) => { state.sidePanel = { object, id }; state.panelTab = 'home'; emit(); },
@@ -43,7 +44,7 @@ export function renderApp() {
   const counts = Object.values(state.data).map((rows) => rows.length).join(',');
   const sidebarKey = JSON.stringify([state.collapsed, state.route, state.theme, counts, state.sbTree]);
   const mainKey = JSON.stringify([state.route, state.settingsPage, state.recordTab,
-    state.viewType, state.filter, state.sort, state.hiddenCols, state.boardConfig, state.tableAgg, state.calMonth, state.calField,
+    state.viewType, state.filter, state.sort, state.hiddenCols, state.boardConfig, state.tableAgg, state.calMonth, state.calField, state.listGroup, state.listCollapsed,
     [...state.selected], dataHash]);
   const sidebar = sidebarKey === cache.sidebarKey ? cache.sidebar : renderSidebar(actions);
   const main = mainKey === cache.mainKey ? cache.main : renderMain();
@@ -98,6 +99,8 @@ export function startApp() {
   });
   subscribe(renderApp);
   renderApp();
+  if (new URLSearchParams(location.search).get('import') === '1'
+      && state.route.kind === 'object') openImportCsv(state.route.object);
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {

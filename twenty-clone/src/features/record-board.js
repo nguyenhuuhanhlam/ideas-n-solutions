@@ -3,10 +3,10 @@
 // record, tiền rút gọn, Created by, chip Company/Point of Contact, đầu cột
 // tổng rút gọn cạnh tag (không đếm thẻ), cột No Value cho record thiếu stage.
 // Trường trên thẻ theo Options → Fields (thứ tự/hiện-ẩn) + Compact view.
-import { el, esc, toast, closeMenus } from '../core/dom.js';
+import { el, esc, toast, closeMenus, openMenu } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { avatar, tag, fmtMoneyCompact, fmtDate } from '../core/format.js';
-import { state, visibleRecords, upsertRecord, findRecord, boardConfig, setBoardConfig } from '../core/store.js';
+import { state, visibleRecords, findRecord, boardConfig, setBoardConfig, moveRecord, navigate } from '../core/store.js';
 
 const NO_VALUE = '__no_value__';
 
@@ -124,8 +124,12 @@ export function renderRecordBoard(objId, schema, actions) {
   const field = schema.boardField;
   const cfg = boardConfig(objId, schema);
   const visibleKeys = cfg.order.filter((k) => !cfg.hidden.includes(k));
-  const columns = [...schema.stages];
+  let columns = [...schema.stages];
   if (rows.some((r) => !schema.stages.includes(r[field]))) columns.push(NO_VALUE);
+  if (cfg.hideEmpty) {
+    columns = columns.filter((stage) => rows.some((r) => stage === NO_VALUE
+      ? !schema.stages.includes(r[field]) : r[field] === stage));
+  }
   const board = el(`<div class="board${cfg.compact ? ' compact' : ''}">${columns.map((stage) => {
     const isNoValue = stage === NO_VALUE;
     const cards = rows.filter((r) => isNoValue
@@ -134,8 +138,9 @@ export function renderRecordBoard(objId, schema, actions) {
     const aggOp = AGG_OPS.find((o) => o.op === cfg.aggregate.op);
     const aggField = schema.boardFields.find((f) => f.key === cfg.aggregate.field);
     return `<section class="board-col" data-stage="${esc(stage)}">
-      <div class="board-col-head">${isNoValue
-        ? '<span class="tag tag-gray">No Value</span>' : tag(stage)}
+      <div class="board-col-head"><button class="board-stage-btn" data-stage="${esc(stage)}"
+          title="Stage options">${isNoValue
+        ? '<span class="tag tag-gray">No Value</span>' : tag(stage)}</button>
         <button class="sum" title="${esc(aggOp?.label || '')} of ${esc(aggField?.label || '')} — click to configure">${esc(aggText)}</button></div>
       <div class="board-cards" data-stage="${esc(stage)}">
       ${cards.map((r) => {
@@ -153,23 +158,48 @@ export function renderRecordBoard(objId, schema, actions) {
       <button class="board-add" data-stage="${esc(stage)}">${icon('plus', 14)} New</button>
     </section>`;
   }).join('')}</div>`);
+  // Kéo thẻ: bóng vị trí thả theo chuột, thả = đổi stage + thứ tự trong cột
+  let dragId = null;
+  const placeholder = el('<div class="board-placeholder"></div>');
   board.querySelectorAll('.board-card').forEach((card) => {
     card.onclick = () => actions.openRecord(objId, card.dataset.id);
-    card.ondragstart = (e) => { e.dataTransfer.setData('text/plain', card.dataset.id); card.classList.add('dragging'); };
-    card.ondragend = () => card.classList.remove('dragging');
+    card.ondragstart = (e) => {
+      dragId = card.dataset.id;
+      e.dataTransfer.setData('text/plain', dragId);
+      e.dataTransfer.effectAllowed = 'move';
+      placeholder.style.height = `${card.offsetHeight}px`;
+      requestAnimationFrame(() => card.classList.add('dragging'));
+    };
+    card.ondragend = () => { card.classList.remove('dragging'); placeholder.remove(); dragId = null; };
   });
   board.querySelectorAll('.board-cards').forEach((zone) => {
-    zone.ondragover = (e) => { e.preventDefault(); zone.classList.add('drag-over'); };
-    zone.ondragleave = () => zone.classList.remove('drag-over');
-    zone.ondrop = (e) => {
-      e.preventDefault(); zone.classList.remove('drag-over');
-      const rec = findRecord(objId, e.dataTransfer.getData('text/plain'));
-      const target = zone.dataset.stage === NO_VALUE ? '' : zone.dataset.stage;
-      if (rec && rec[field] !== target) {
-        upsertRecord(objId, { ...rec, [field]: target });
-        toast(`${rec.name} → ${target || 'No Value'}`);
-      }
+    zone.ondragover = (e) => {
+      e.preventDefault();
+      const after = [...zone.querySelectorAll('.board-card:not(.dragging)')]
+        .find((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+      if (after) zone.insertBefore(placeholder, after);
+      else zone.append(placeholder);
     };
+    zone.ondrop = (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData('text/plain') || dragId;
+      const rec = findRecord(objId, id);
+      const target = zone.dataset.stage === NO_VALUE ? '' : zone.dataset.stage;
+      const beforeId = placeholder.nextElementSibling?.dataset?.id || null;
+      placeholder.remove();
+      if (!rec) return;
+      const changed = rec[field] !== target;
+      moveRecord(objId, id, field, target, beforeId === id ? null : beforeId);
+      if (changed) toast(`${rec.name} → ${target || 'No Value'}`);
+    };
+  });
+  board.querySelectorAll('.board-stage-btn').forEach((b) => b.onclick = (e) => {
+    openMenu(e.currentTarget, [
+      { label: 'Edit stages', iconHtml: icon('edit', 14),
+        onClick: () => { state.settingsPage = 'data-model'; navigate({ kind: 'settings' }); } },
+      { label: cfg.hideEmpty ? 'Show empty groups' : 'Hide empty groups', iconHtml: icon('eye', 14),
+        onClick: () => { const c = boardConfig(objId, schema); c.hideEmpty = !c.hideEmpty; setBoardConfig(objId, c); } },
+    ], { align: 'left' });
   });
   board.querySelectorAll('.board-col-head .sum').forEach((b) =>
     b.onclick = () => openAggregatePanel(b, objId, schema));

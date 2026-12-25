@@ -6,6 +6,8 @@ import { state, emit, records, visibleRecords, boardConfig, setBoardConfig } fro
 import { renderRecordTable, exportCsv } from './record-table.js';
 import { renderRecordBoard } from './record-board.js';
 import { renderRecordCalendar } from './record-calendar.js';
+import { openImportCsv } from './import-csv.js';
+import { renderRecordList, listGroupField } from './record-list.js';
 
 export function pageHeader({ title, iconName, color, actionsHtml = '', onMount }) {
   const h = el(`<header class="page-header">
@@ -31,7 +33,7 @@ export function renderRecordIndex(objId, actions) {
       h.querySelector('#hdr-bell').onclick = () => toast('No new notifications');
       h.querySelector('#hdr-dots').onclick = (e) => openMenu(e.currentTarget, [
         { label: 'Import', iconHtml: icon('upload', 14),
-          onClick: () => toast('Import CSV: dùng Export để xem định dạng mẫu') },
+          onClick: () => openImportCsv(objId) },
         { label: 'Command menu', iconHtml: icon('command', 14), onClick: () => actions.openCommand() },
       ]);
     },
@@ -40,6 +42,7 @@ export function renderRecordIndex(objId, actions) {
     <button class="view-picker" id="view-picker">${icon(viewType === 'board' ? 'board' : viewType === 'calendar' ? 'calendar' : 'list', 15)}
       ${viewType === 'board' ? `By ${esc(schema.columns.find((c) => c.key === schema.boardField)?.label || 'Stage')}`
         : viewType === 'calendar' ? `By ${esc(schema.columns.find((c) => c.key === schema.calendarField)?.label || 'Date')}`
+        : viewType === 'list' ? `By ${esc(schema.columns.find((c) => c.key === listGroupField(objId, schema))?.label || 'Group')}`
         : `All ${esc(schema.label)}`}
       <span class="count">· ${rows.length}</span> ${icon('chevronDown', 14)}</button>
     <div class="view-tools">
@@ -49,6 +52,7 @@ export function renderRecordIndex(objId, actions) {
       <button class="view-tool ${viewType === 'table' ? 'on' : ''}" id="tool-table" title="Table view">${icon('table', 15)}</button>
       ${schema.boardField ? `<button class="view-tool ${viewType === 'board' ? 'on' : ''}" id="tool-board" title="Kanban view">${icon('board', 15)}</button>` : ''}
       ${schema.calendarField ? `<button class="view-tool ${viewType === 'calendar' ? 'on' : ''}" id="tool-calendar" title="Calendar view">${icon('calendar', 15)}</button>` : ''}
+      <button class="view-tool ${viewType === 'list' ? 'on' : ''}" id="tool-list" title="List view">${icon('list', 15)}</button>
     </div></div>`);
   bar.querySelector('#view-picker').onclick = (e) => openMenu(e.currentTarget, [
     { label: `All ${schema.label}`, iconHtml: icon('list', 14), checked: !state.filter,
@@ -76,6 +80,17 @@ export function renderRecordIndex(objId, actions) {
   ]);
   bar.querySelector('#tool-options').onclick = (e) => {
     if (viewType === 'board' && schema.boardField) return openBoardFields(e.currentTarget, objId, schema);
+    if (viewType === 'list') {
+      const current = listGroupField(objId, schema);
+      return openMenu(e.currentTarget, [
+        { label: 'Group by', header: true },
+        ...schema.columns.filter((c) => ['tag', 'relation', 'person', 'text'].includes(c.type))
+          .map((c) => ({
+            label: c.label, iconHtml: icon(c.icon, 14), checked: c.key === current,
+            onClick: () => { state.listGroup[objId] = c.key; emit(); },
+          })),
+      ]);
+    }
     if (viewType === 'calendar') {
       const current = state.calField[objId] || schema.calendarField;
       return openMenu(e.currentTarget, [
@@ -100,10 +115,11 @@ export function renderRecordIndex(objId, actions) {
     ]);
   };
   const tt = bar.querySelector('#tool-table'), tb = bar.querySelector('#tool-board'),
-    tc = bar.querySelector('#tool-calendar');
+    tc = bar.querySelector('#tool-calendar'), tl = bar.querySelector('#tool-list');
   if (tt) tt.onclick = () => { state.viewType[objId] = 'table'; emit(); };
   if (tb) tb.onclick = () => { state.viewType[objId] = 'board'; emit(); };
   if (tc) tc.onclick = () => { state.viewType[objId] = 'calendar'; emit(); };
+  if (tl) tl.onclick = () => { state.viewType[objId] = 'list'; emit(); };
   frag.append(bar);
   if (state.filter?.object === objId) {
     const chipRow = el(`<div class="filter-row">
@@ -118,7 +134,9 @@ export function renderRecordIndex(objId, actions) {
     ? renderRecordBoard(objId, schema, actions)
     : viewType === 'calendar' && schema.calendarField
       ? renderRecordCalendar(objId, schema, actions)
-      : renderRecordTable(objId, schema, actions));
+      : viewType === 'list'
+        ? renderRecordList(objId, schema, actions)
+        : renderRecordTable(objId, schema, actions));
   return frag;
 }
 
@@ -157,6 +175,9 @@ function openBoardFields(anchor, objId, schema) {
       <div class="menu-sep"></div>
       <button class="bf-compact" role="switch" aria-checked="${cfg.compact}">
         <span>Compact view</span><span class="bf-switch${cfg.compact ? ' on' : ''}"><span></span></span>
+      </button>
+      <button class="bf-compact bf-hide-empty" role="switch" aria-checked="${cfg.hideEmpty}">
+        <span>Hide empty groups</span><span class="bf-switch${cfg.hideEmpty ? ' on' : ''}"><span></span></span>
       </button>`;
     panel.querySelectorAll('.bf-eye').forEach((b) => b.onclick = () => {
       const c = boardConfig(objId, schema);
@@ -167,6 +188,11 @@ function openBoardFields(anchor, objId, schema) {
     panel.querySelector('.bf-compact').onclick = () => {
       const c = boardConfig(objId, schema);
       c.compact = !c.compact;
+      setBoardConfig(objId, c); draw();
+    };
+    panel.querySelector('.bf-hide-empty').onclick = () => {
+      const c = boardConfig(objId, schema);
+      c.hideEmpty = !c.hideEmpty;
       setBoardConfig(objId, c); draw();
     };
     // Kéo đổi thứ tự trong nhóm Visible

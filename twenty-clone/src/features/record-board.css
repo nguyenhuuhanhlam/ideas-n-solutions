@@ -60,3 +60,10 @@
 .board-col-head .sum{padding:2px 6px;border-radius:6px;min-width:24px;text-align:left}
 .board-col-head .sum:hover{background:var(--t-bg-hover);color:var(--t-font-primary)}
 .agg-panel{max-height:min(560px,calc(100vh - 120px));overflow-y:auto}
+
+/* Hoàn thiện kanban: bóng vị trí thả + nút stage */
+.board-placeholder{border:1.5px dashed var(--t-blue);border-radius:8px;
+  background:var(--t-accent-tertiary);margin-bottom:8px;flex:none}
+.board-card.dragging{opacity:.35}
+.board-stage-btn{display:flex;padding:0;border-radius:6px}
+.board-stage-btn:hover{opacity:.85}

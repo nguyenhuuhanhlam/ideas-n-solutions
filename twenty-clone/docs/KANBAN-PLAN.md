@@ -150,3 +150,30 @@ desktop → kiểm chứng live. Không push khi user chưa nói.
   trường ngày, mở lịch ở tháng có record gần hôm nay nhất. jsdom lịch
   11/11 (`~/workspace/hl-test/twenty-calendar-test.js`), chụp dark mode.
   Asset `?v=20261225d`. Chưa push.
+- User xác nhận push tất cả 25-12 22:08. Đã pull clone Mac mini (behind 25,
+  file dở tiktoklive/file-watcher giữ nguyên), đồng bộ twenty-clone, commit
+  `b70230f` (bước 2+3+4 + Calendar), push main, Actions deploy success,
+  live kiểm chứng `?v=20261225d`.
+- User đánh giá live "khá ok", chọn làm import CSV thật (25-12 22:34). Đã làm
+  `import-csv.js/css`: hộp thoại kéo-thả/chọn file, tải template, parser
+  phẩy/chấm phẩy + ngoặc kép + BOM, khớp cột tự động theo key/label, đổi
+  khớp thủ công/bỏ cột, xem trước 5 dòng, kiểm tra tên bắt buộc + số/tiền +
+  ngày + stage/status, cảnh báo trùng tên, nhập dòng hợp lệ, báo dòng lỗi
+  bị bỏ qua theo số dòng. Mở từ ⋮ header → Import, deep link `?import=1`.
+  jsdom import 14/14 (`~/workspace/hl-test/twenty-import-test.js`), các suite
+  cũ vẫn đạt, chụp hộp thoại dark mode. Asset `?v=20261225e`. Chưa push.
+- User chọn hoàn thiện kanban ở local (25-12 22:41). Đã làm: Hide empty
+  groups (công tắc trong Options → Fields + menu bấm tag stage, lưu
+  `boardConfig.hideEmpty`); bấm tag stage mở menu Edit stages (sang
+  Settings → Data Model) / ẩn-hiện cột trống; kéo thẻ có bóng vị trí thả
+  đứt nét theo chuột, thả đổi stage + thứ tự trong cột (`moveRecord`).
+  jsdom kanban2 9/9 (`~/workspace/hl-test/twenty-kanban2-test.js`), Fields/
+  tổng hợp/import vẫn đạt, chụp dark mode. Asset `?v=20261225f`. Chưa push
+  (cùng import CSV).
+- User chọn làm List view ở local (25-12 22:45). Đã làm `record-list.js/css`:
+  danh sách dọc theo nhóm (Opportunities Stage, Companies Industry, Tasks
+  Status...), gập từng nhóm, dòng avatar + tên + công ty/tiền phụ + tag +
+  ngày tương đối, hàng chọn ánh xanh, Options → Group by đổi trường nhóm,
+  nút chuyển Table/Kanban/Calendar/List. jsdom list 9/9
+  (`~/workspace/hl-test/twenty-list-test.js`), chụp dark mode. Asset
+  `?v=20261225g`. Chưa push (cùng import CSV + hoàn thiện kanban).

@@ -26,7 +26,7 @@ export const state = {
   tableAgg: saved?.tableAgg || {},        // {object:{columnKey:op}} hàng Calculate
   settingsPage: params.get('settings') || 'general',
   recordTab: 'overview',
-  calMonth: {}, calField: {},  // trường ngày Calendar đang chọn {object:key}           // tháng đang xem của Calendar view {object:'YYYY-MM'}
+  calMonth: {}, calField: {}, listGroup: {}, listCollapsed: {},  // trường ngày Calendar đang chọn {object:key}           // tháng đang xem của Calendar view {object:'YYYY-MM'}
   panelTab: 'home',       // tab side panel: home/timeline/tasks/notes/files
   panelSections: {},      // section side panel đang gập {key:true}
   favorites: new Set(),   // record yêu thích (trái tim ở đáy panel)
@@ -79,9 +79,20 @@ export function boardConfig(obj, schema) {
   const order = [...(savedCfg.order || []).filter((k) => defs.some((d) => d.key === k)),
     ...defs.map((d) => d.key).filter((k) => !(savedCfg.order || []).includes(k))];
   const hidden = savedCfg.hidden ?? defs.filter((d) => !d.visible).map((d) => d.key);
-  return { order, hidden, compact: !!savedCfg.compact,
+  return { order, hidden, compact: !!savedCfg.compact, hideEmpty: !!savedCfg.hideEmpty,
     aggregate: savedCfg.aggregate || { op: 'sum', field: 'amount' } };
 }
 export function setBoardConfig(obj, cfg) { state.boardConfig[obj] = cfg; emit(); }
+// Kéo thẻ kanban: đổi stage + chèn trước thẻ beforeId (null = cuối cột).
+export function moveRecord(obj, id, field, value, beforeId) {
+  const list = state.data[obj];
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx < 0) return;
+  const [rec] = list.splice(idx, 1);
+  rec[field] = value;
+  const at = beforeId ? list.findIndex((r) => r.id === beforeId) : -1;
+  if (at >= 0) list.splice(at, 0, rec); else list.push(rec);
+  emit();
+}
 export const newId = () => 'r' + Math.random().toString(36).slice(2, 9);
 export function resetData() { state.data = structuredClone(SEED); state.sidePanel = null; state.boardConfig = {}; state.tableAgg = {}; emit(); }
