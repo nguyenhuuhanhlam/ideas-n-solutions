@@ -90,6 +90,36 @@
   .card[data-rank="9"] .pip{width:27%}
   .card[data-rank="10"] .pip{width:24%}
   .card[data-rank="10"] .corner b{font-size:calc(var(--cw)*.17)}
+  .card.terminal{
+    background:radial-gradient(120% 90% at 50% 38%, #12351e 0%, #0a1f11 55%, #06140a 100%);
+    color:#33ff66; font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+    box-shadow:0 2px 6px rgba(0,0,0,.55), inset 0 0 0 1px rgba(51,255,102,.55), inset 0 0 18px rgba(51,255,102,.14);
+    text-shadow:0 0 6px rgba(51,255,102,.75);
+  }
+  .card.terminal.red{color:#ffb000; text-shadow:0 0 6px rgba(255,176,0,.75);
+    box-shadow:0 2px 6px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,176,0,.55), inset 0 0 18px rgba(255,176,0,.12)}
+  .card.terminal::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);
+  }
+  .card.terminal .corner b{font-family:inherit; font-weight:700}
+  .card.terminal .pip{filter:drop-shadow(0 0 5px currentColor)}
+  .tface{position:absolute; inset:11% 9%; border:1px dashed currentColor; border-radius:6px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2%; pointer-events:none}
+  .tface .tcrown{font-size:calc(var(--cw)*.17); line-height:1; letter-spacing:.1em}
+  .tface>*{flex:none}
+  .tface .tbig{font-size:calc(var(--cw)*.46); font-weight:800; line-height:1}
+  .tface .tsuit{width:30%; aspect-ratio:1; filter:drop-shadow(0 0 5px currentColor)}
+  .tface .tsuit svg{width:100%; height:100%; display:block}
+  .tface .tname{font-size:calc(var(--cw)*.115); letter-spacing:.32em; margin-right:-.32em}
+  .tface.ace .tsuit{width:52%}
+  .tback{position:absolute; inset:7%; border:1px dashed rgba(51,255,102,.7); border-radius:6px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7%;
+    color:#33ff66; font-size:calc(var(--cw)*.128); letter-spacing:.07em; pointer-events:none; text-align:center}
+  .tback .tblock{width:34%; height:calc(var(--cw)*.3); background:#33ff66; box-shadow:0 0 12px rgba(51,255,102,.9);
+    animation:tblink 1.06s steps(1) infinite}
+  @keyframes tblink{0%,55%{opacity:1}56%,100%{opacity:.12}}
+  @media (prefers-reduced-motion: reduce){ .tback .tblock{animation:none} }
   .badge{
     position:absolute; right:-6px; bottom:-6px; z-index:5; min-width:24px; height:24px; padding:0 6px;
     border-radius:999px; background:var(--gold); color:#3a2a08; font-size:13px; font-weight:800;
@@ -208,9 +238,10 @@ let drawCount = 1, soundOn = true, timerId = null;
 let theme = "jungle";
 try{
   const q = new URLSearchParams(location.search).get("theme");
-  theme = (q==="classic"||q==="jungle") ? q : (localStorage.getItem("solitaire-theme") || "jungle");
+  theme = ["classic","jungle","terminal"].includes(q) ? q : (localStorage.getItem("solitaire-theme") || "jungle");
+  if(!["classic","jungle","terminal"].includes(theme)) theme = "jungle";
 }catch(e){}
-function deckImages(){ return theme==="classic" ? CLASSIC : IMAGES; }
+function deckImages(){ return theme==="classic" ? CLASSIC : IMAGES; } /* terminal: ve bang DOM */
 
 function newGame(){
   const deck = [];
@@ -394,14 +425,34 @@ function checkWin(){
 /* ---------- hiển thị ---------- */
 function cardEl(card, src){
   const el = document.createElement("div");
-  el.className = "card" + (RED[card.suit] ? " red" : "");
+  el.className = "card" + (RED[card.suit] ? " red" : "") + (theme==="terminal" ? " terminal" : "");
   el.dataset.cardId = card.id;
   el.dataset.rank = card.rank;
   if(src){ el.dataset.src = JSON.stringify(src); }
   if(selected && src && sameSrc(selected, src)) el.classList.add("selected");
   if(hintIds.has(card.id)) el.classList.add("hint");
   if(!card.faceUp){
-    el.innerHTML = '<img alt="" draggable="false" src="'+deckImages().back+'">';
+    el.innerHTML = theme==="terminal"
+      ? '<div class="tback"><div>&gt;_ TW-84</div><div class="tblock"></div><div>SOLITAIRE</div><div>· · · ·</div></div>'
+      : '<img alt="" draggable="false" src="'+deckImages().back+'">';
+    return el;
+  }
+  if(theme==="terminal"){
+    const lab = RANK_LABEL[card.rank] || card.rank;
+    const corner = '<div class="corner"><b>'+lab+'</b>'+suitSVG(card.suit)+'</div>';
+    let center;
+    if(card.rank===1){
+      center = '<div class="tface ace"><div class="tsuit">'+suitSVG(card.suit)+'</div><div class="tname">ACE</div></div>';
+    }else if(card.rank>=11){
+      const name = {11:"JACK",12:"QUEEN",13:"KING"}[card.rank];
+      center = '<div class="tface"><div class="tcrown">\\/\\/\\/</div><div class="tbig">'+lab+'</div>'+
+               '<div class="tsuit">'+suitSVG(card.suit)+'</div><div class="tname">'+name+'</div></div>';
+    }else{
+      center = "";
+      for(const [x,y] of PIPS[card.rank])
+        center += '<div class="pip'+(y>50?" flip":"")+'" style="left:'+x+'%;top:'+y+'%">'+suitSVG(card.suit)+'</div>';
+    }
+    el.innerHTML = corner + center + corner.replace('class="corner"','class="corner br"');
     return el;
   }
   const key = (RANK_LABEL[card.rank]||card.rank) + card.suit;
@@ -631,23 +682,40 @@ document.getElementById("btn-sound").onclick = e=>{
   soundOn = !soundOn;
   e.target.textContent = "Âm thanh: "+(soundOn ? "bật" : "tắt");
 };
+function termBadge(line1, line2){
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="230" height="322">'+
+    '<rect width="230" height="322" rx="18" fill="#0a1f11"/>'+
+    '<rect x="14" y="14" width="202" height="294" rx="10" fill="none" stroke="#33ff66" stroke-dasharray="6 5"/>'+
+    '<text x="115" y="140" font-family="monospace" font-size="44" font-weight="bold" fill="#33ff66" text-anchor="middle">'+line1+'</text>'+
+    '<rect x="88" y="168" width="54" height="34" fill="#33ff66"/>'+
+    '<text x="115" y="252" font-family="monospace" font-size="25" letter-spacing="4" fill="#33ff66" text-anchor="middle">'+line2+'</text></svg>';
+  return "data:image/svg+xml;utf8,"+encodeURIComponent(svg);
+}
 function applyTheme(){
-  const classic = theme==="classic";
-  document.getElementById("btn-deck").textContent = "Bộ bài: "+(classic ? "Cổ điển" : "Jungle");
-  document.getElementById("gametitle").innerHTML = classic ? 'CLASSIC <span>SOLITAIRE</span>' : 'JUNGLE <span>SOLITAIRE</span>';
-  document.getElementById("gamesub").textContent = classic ? "BỘ BÀI CỔ ĐIỂN TỪ FILE EPS" : "ART OF PLAY × STUDIO MUTI";
-  document.getElementById("brandimg").src = classic ? CLASSIC.AS : IMAGES.extra;
-  document.getElementById("winimg").src = classic ? CLASSIC.joker : IMAGES.joker;
-  document.getElementById("credit").innerHTML = classic
-    ? 'Hình lá bài cắt từ file EPS bộ bài cổ điển (đủ 52 lá + 2 Joker); mặt lưng vẽ theo phong cách cổ điển vì file gốc không có mặt lưng. Kéo thả hoặc chạm để chọn lá, chạm đúp để đưa lên chồng đích.'
-    : 'Hình lá bài lấy từ bộ <b>JUNGLE</b> của Art of Play, minh họa bởi <a href="https://studiomuti.co.za/art-of-play" target="_blank" rel="noopener">Studio Muti</a>. Trang nguồn trưng bày A, J, Q, K của 4 chất, mặt lưng và 10♠ — các lá số còn lại được dựng theo cùng phong cách để đủ bộ 52 lá. Kéo thả hoặc chạm để chọn lá, chạm đúp để đưa lên chồng đích.';
-  document.title = classic ? "Classic Solitaire" : "Jungle Solitaire — Art of Play × Studio Muti";
+  const classic = theme==="classic", terminal = theme==="terminal";
+  document.getElementById("btn-deck").textContent =
+    "Bộ bài: "+(classic ? "Cổ điển" : terminal ? "Terminal" : "Jungle");
+  document.getElementById("gametitle").innerHTML =
+    classic ? 'CLASSIC <span>SOLITAIRE</span>' :
+    terminal ? 'TERMINAL <span>SOLITAIRE</span>' : 'JUNGLE <span>SOLITAIRE</span>';
+  document.getElementById("gamesub").textContent =
+    classic ? "BỘ BÀI CỔ ĐIỂN TỪ FILE EPS" :
+    terminal ? "CRT TERMINAL 84 · TERMINAL WHISPER" : "ART OF PLAY × STUDIO MUTI";
+  document.getElementById("brandimg").src =
+    classic ? CLASSIC.AS : terminal ? termBadge("&gt;_","TW-84") : IMAGES.extra;
+  document.getElementById("winimg").src =
+    classic ? CLASSIC.joker : terminal ? termBadge("JOKER","TW-84") : IMAGES.joker;
+  document.getElementById("credit").innerHTML =
+    classic ? 'Hình lá bài cắt từ file EPS bộ bài cổ điển (đủ 52 lá + 2 Joker); mặt lưng vẽ theo phong cách cổ điển vì file gốc không có mặt lưng. Kéo thả hoặc chạm để chọn lá, chạm đúp để đưa lên chồng đích.' :
+    terminal ? 'Bộ bài vẽ theo phong cách <b>Terminal Whisper</b> — CRT Terminal 84: phosphor xanh #33ff66 cho chất đen, hổ phách cho chất đỏ, scanline và con trỏ khối nhấp ở mặt lưng. Kéo thả hoặc chạm để chọn lá, chạm đúp để đưa lên chồng đích.' :
+    'Hình lá bài lấy từ bộ <b>JUNGLE</b> của Art of Play, minh họa bởi <a href="https://studiomuti.co.za/art-of-play" target="_blank" rel="noopener">Studio Muti</a>. Trang nguồn trưng bày A, J, Q, K của 4 chất, mặt lưng và 10♠ — các lá số còn lại được dựng theo cùng phong cách để đủ bộ 52 lá. Kéo thả hoặc chạm để chọn lá, chạm đúp để đưa lên chồng đích.';
+  document.title = classic ? "Classic Solitaire" : terminal ? "Terminal Solitaire — CRT Terminal 84" : "Jungle Solitaire — Art of Play × Studio Muti";
 }
 document.getElementById("btn-deck").onclick = ()=>{
-  theme = theme==="classic" ? "jungle" : "classic";
+  theme = theme==="jungle" ? "classic" : theme==="classic" ? "terminal" : "jungle";
   try{ localStorage.setItem("solitaire-theme", theme); }catch(e){}
   applyTheme(); render();
-  toast(theme==="classic" ? "Đã chuyển sang bộ bài Cổ điển" : "Đã chuyển sang bộ bài Jungle");
+  toast("Đã chuyển sang bộ bài "+(theme==="classic" ? "Cổ điển" : theme==="terminal" ? "Terminal" : "Jungle"));
 };
 applyTheme();
 newGame();
