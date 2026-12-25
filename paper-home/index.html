@@ -58,7 +58,7 @@ body.xmas #lights{display:block}
 #statusbar.hide{display:none}
 #statusbar .right{display:flex;align-items:center;gap:7px;font-weight:600}
 .bars{display:inline-flex;align-items:flex-end;gap:1.5px}
-.bars i{width:3px;background:var(--ink);display:block}
+.bars i{width:4px;background:transparent;border:1.4px solid currentColor;display:block}
 .bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6px}.bars i:nth-child(3){height:8px}.bars i:nth-child(4){height:10px}
 .bars i.off{opacity:.25}
 .batt{display:inline-flex;align-items:center;gap:3px}
@@ -81,7 +81,7 @@ body.xmas #lights{display:block}
 .masthead .issue{font-size:11px;letter-spacing:.14em;color:var(--muted);font-weight:500;text-transform:uppercase;white-space:nowrap}
 .rule{border-top:3px solid var(--line);border-bottom:1px solid var(--line);height:5px;margin-bottom:8px}
 .page-title{font-size:2rem;font-weight:500;letter-spacing:-.02em;line-height:1;margin:8px 0 2px;text-transform:uppercase}
-.page-sub{font-family:Georgia,"Times New Roman",serif;font-style:italic;color:var(--muted);margin:0 0 12px;font-size:.95rem}
+.page-sub{font-style:normal;color:var(--muted);margin:0 0 12px;font-size:.95rem}
 .kicker{font-size:10.5px;font-weight:550;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
 .kicker .dot{color:var(--accent)}
 
@@ -108,12 +108,12 @@ body.xmas #lights{display:block}
 .clock-main{flex:1;padding:2px 2px 0}
 #clockTime{font-size:clamp(3.9rem,17.5vw,5.6rem);font-weight:300;letter-spacing:-.03em;line-height:.92;font-variant-numeric:tabular-nums}
 #clockTime .sec{font-size:.32em;color:var(--accent);letter-spacing:0;font-weight:550}
-#clockDate{font-family:Georgia,serif;font-style:italic;font-size:1.02rem;color:var(--muted);margin-top:4px}
+#clockDate{font-style:normal;font-size:1.02rem;color:var(--muted);margin-top:4px}
 .weekday-vert{
   writing-mode:vertical-rl;font-weight:600;letter-spacing:.34em;font-size:15px;
   border-left:1.5px solid var(--line);padding:6px 2px 6px 9px;display:flex;align-items:center;gap:10px;
 }
-.weekday-vert::after{content:"";width:11px;height:11px;background:var(--accent);flex:none}
+.weekday-vert::after{content:"";width:10px;height:10px;background:transparent;border:2px solid var(--accent);flex:none}
 
 /* widget tiles on home */
 .w-weather .temp{font-size:1.75rem;font-weight:600;letter-spacing:-.03em;line-height:1}
@@ -122,7 +122,7 @@ body.xmas #lights{display:block}
 .refresh{position:absolute;top:6px;right:8px;font-size:16px;line-height:1;padding:4px;opacity:.7}
 .w-mini{display:flex;flex-direction:column;justify-content:space-between;gap:4px}
 .w-mini .val{font-size:1.35rem;font-weight:600;letter-spacing:-.02em;line-height:1}
-.w-mini .bars i{background:currentColor}
+.w-mini .bars i{background:transparent}
 .pic-tile{padding:0;min-height:100px}
 .pic-tile svg,.pic-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pic-tile img{filter:grayscale(1) contrast(1.12) sepia(.28)}
@@ -135,7 +135,7 @@ body.xmas #lights{display:block}
 .music-tile .track-name{font-weight:550;font-size:1.02rem;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .music-tile .artist{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .music-ctrl{display:flex;align-items:center;gap:10px}
-.music-ctrl button{font-size:17px;line-height:1;padding:4px 2px}
+.music-ctrl button{line-height:0;padding:4px 2px}
 .music-ctrl .play{flex:none;width:34px;height:34px;border:1.5px solid currentColor;border-radius:50%;display:grid;place-items:center;font-size:13px}
 .prog{height:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);position:relative;border-radius:0}
 .prog i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0;width:0}
@@ -197,7 +197,7 @@ function openFolder(){
 }
 #dots{display:flex;gap:7px;align-items:center;min-width:74px}
 #dots button{width:7px;height:7px;border-radius:0;border:1.5px solid var(--ink);padding:0;transition:all .25s}
-#dots button.on{background:var(--accent);border-color:var(--accent);width:20px;border-radius:0}
+#dots button.on{background:transparent;border-color:var(--accent);box-shadow:inset 0 0 0 1.6px var(--accent);width:20px;border-radius:0}
 #drawerBtn{font-weight:550;letter-spacing:.14em;font-size:11.5px;text-transform:uppercase;padding:8px 14px;border:1.5px solid var(--line);border-radius:0}
 #drawerBtn:active{background:var(--ink);color:var(--paper)}
 #lockBtn{font-weight:550;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;min-width:74px;text-align:right;padding:8px 2px}
@@ -208,7 +208,7 @@ function openFolder(){
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:.82rem;font-variant-numeric:tabular-nums}
 .cal-grid .dow{font-size:9.5px;font-weight:550;letter-spacing:.08em;color:var(--muted);padding:2px 0}
 .cal-grid .day{width:min(26px,100%);aspect-ratio:1;margin:0 auto;display:grid;place-items:center;border-radius:50%;font-weight:600}
-.cal-grid .day.today{background:var(--accent);color:#fff;font-weight:600}
+.cal-grid .day.today{background:transparent;color:var(--accent);border:2px solid var(--accent);font-weight:600}
 .cal-grid .day.dim{opacity:.3}
 .slider-tile{display:flex;flex-direction:column;gap:8px;justify-content:center}
 .slider-tile .row{display:flex;justify-content:space-between;align-items:baseline}
@@ -233,8 +233,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 }
 .inline-form input::placeholder{color:var(--muted)}
 .inline-form button{background:var(--ink);color:var(--paper);border-radius:var(--radius);padding:0 16px;font-weight:550}
-.quote-tile{font-family:Georgia,serif}
-.quote-tile .q{font-size:1.28rem;font-style:italic;line-height:1.3}
+.quote-tile{}
+.quote-tile .q{font-size:1.28rem;font-style:normal;line-height:1.3}
 .quote-tile .a{margin-top:6px;font-size:.85rem;color:var(--muted);font-style:normal}
 .meter{height:5px;background:color-mix(in srgb,var(--ink) 18%,transparent);border-radius:0;overflow:hidden;margin-top:8px}
 .meter i{display:block;height:100%;background:var(--accent);width:0;transition:width .5s}
@@ -247,7 +247,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 /* ---------- note / search / news ---------- */
 #noteArea{
   width:100%;min-height:52dvh;background:transparent;border:none;resize:none;outline:none;
-  font-family:Georgia,serif;font-size:1.12rem;line-height:32px;padding:2px 2px;
+  font-size:1.12rem;line-height:32px;padding:2px 2px;
   background-image:repeating-linear-gradient(transparent,transparent 31px,color-mix(in srgb,var(--ink) 16%,transparent) 31px,color-mix(in srgb,var(--ink) 16%,transparent) 32px);
 }
 .note-tools{display:flex;gap:8px;margin-top:12px}
@@ -271,7 +271,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .news-item{display:block;width:100%;text-align:left;padding:14px 2px;border-bottom:1.5px solid var(--line)}
 .news-item .src{font-size:10.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
 .news-item .ttl{font-size:1.22rem;font-weight:550;letter-spacing:-.015em;line-height:1.22;margin-top:3px}
-.news-item .meta{color:var(--muted);font-size:.82rem;margin-top:4px;font-family:Georgia,serif;font-style:italic}
+.news-item .meta{color:var(--muted);font-size:.82rem;margin-top:4px;font-style:normal}
 .calc-card{border:1.5px dashed var(--accent);border-radius:var(--radius);padding:14px;margin-top:12px;display:none}
 .calc-card .expr{color:var(--muted);font-weight:500}
 .calc-card .res{font-size:2rem;font-weight:600;letter-spacing:-.02em}
@@ -301,9 +301,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 }
 .sheet::-webkit-scrollbar{display:none}
 .sheet.open{transform:none}
-.sheet .grab{width:44px;height:5px;border-radius:0;background:color-mix(in srgb,var(--ink) 35%,transparent);margin:2px auto 12px}
+.sheet .grab{width:44px;height:5px;border-radius:0;background:transparent;border:1.6px solid color-mix(in srgb,var(--ink) 45%,transparent);margin:2px auto 12px}
 .sheet h3{margin:0 0 2px;font-size:1.35rem;font-weight:500;letter-spacing:-.01em}
-.sheet .sub-note{color:var(--muted);font-family:Georgia,serif;font-style:italic;margin:0 0 14px}
+.sheet .sub-note{color:var(--muted);font-style:normal;margin:0 0 14px}
 .set-group{margin:18px 0 6px}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 15%,transparent)}
 .set-row .lab{font-weight:500}
@@ -311,9 +311,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .switch{position:relative;width:50px;height:29px;flex:none}
 .switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:2}
 .switch .tr{position:absolute;inset:0;border:1.8px solid var(--line);border-radius:999px;transition:background .25s}
-.switch .tr::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:var(--ink);transition:all .25s}
-.switch input:checked + .tr{background:var(--accent);border-color:var(--accent)}
-.switch input:checked + .tr::after{left:24px;background:#fff6ea}
+.switch .tr::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:var(--paper);border:2px solid var(--ink);transition:all .25s}
+.switch input:checked + .tr{background:transparent;border-color:var(--accent)}
+.switch input:checked + .tr::after{left:24px;background:var(--paper);border-color:var(--accent)}
 .seg{display:flex;border:1.5px solid var(--line);border-radius:0;overflow:hidden;flex:none}
 .seg button{padding:7px 13px;font-weight:550;font-size:12.5px}
 .seg.small button{padding:6px 9px;font-size:11.5px}
@@ -343,11 +343,11 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #lockScreen.on{display:flex}
 #lockScreen .geo{display:flex;gap:8px;margin-bottom:18px}
 #lockScreen .geo i{display:block;width:34px;height:34px}
-#lockScreen .geo .g1{background:#f0e9da;border-radius:50%}
-#lockScreen .geo .g2{background:var(--accent)}
+#lockScreen .geo .g1{border:3px solid #f0e9da;border-radius:50%}
+#lockScreen .geo .g2{border:3px solid var(--accent)}
 #lockScreen .geo .g3{border:3px solid #f0e9da;border-radius:50%}
 #lockTime{font-size:5.2rem;font-weight:300;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
-#lockDate{font-family:Georgia,serif;font-style:italic;color:#b7ab93;font-size:1.05rem}
+#lockDate{font-style:normal;color:#b7ab93;font-size:1.05rem}
 #unlockBtn{margin-top:44px;border:1.5px solid #f0e9da;border-radius:0;padding:12px 30px;font-weight:550;letter-spacing:.16em;text-transform:uppercase;font-size:12px;color:#f0e9da;animation:pulse 2.2s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
 
@@ -409,10 +409,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
             <div class="grid4">
               <div class="tile soft s2 w-weather">
                 <span class="sub">Thời tiết</span>
-                <button class="refresh" id="weatherRefresh" type="button" aria-label="Lấy thời tiết thật theo vị trí">⟳</button>
+                <button class="refresh" id="weatherRefresh" type="button" aria-label="Lấy thời tiết thật theo vị trí"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg></button>
                 <div style="display:flex;align-items:baseline;gap:9px;margin-top:2px">
                   <span class="temp" id="weatherTemp">31°</span>
-                  <span><span class="desc" id="weatherDesc">Nắng nhẹ</span><br><span class="city" id="weatherCity">Chạm ⟳ lấy vị trí thật</span></span>
+                  <span><span class="desc" id="weatherDesc">Nắng nhẹ</span><br><span class="city" id="weatherCity">Chạm nút làm mới lấy vị trí thật</span></span>
                 </div>
               </div>
               <div class="tile ink s1 w-mini">
@@ -432,16 +432,16 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
                   <g stroke="#8a7c62" stroke-width="1">
                     <path d="M0 18H300M0 30H300M0 42H300M0 54H300M0 66H300"/>
                   </g>
-                  <circle cx="228" cy="46" r="21" fill="#d23c28"/>
-                  <path d="M-10 160 L70 62 L128 118 L178 52 L250 122 L312 74 L312 160 Z" fill="#2a251c"/>
-                  <path d="M70 62 L96 92 L82 96 L104 122 M178 52 L202 84 L188 88 L210 116" stroke="#efe7d3" stroke-width="2.4" fill="none"/>
-                  <g stroke="#efe7d3" stroke-width="1.1" opacity=".65">
-                    <path d="M18 138h52M8 148h74M196 140h66M210 150h58M96 152h60"/>
+                  <circle cx="228" cy="46" r="21" fill="none" stroke="#d23c28" stroke-width="3"/>
+                  <path d="M-10 160 L70 62 L128 118 L178 52 L250 122 L312 74 L312 160" fill="none" stroke="#2a251c" stroke-width="3" stroke-linejoin="miter"/>
+                  <path d="M70 62 L96 92 L82 96 L104 122 M178 52 L202 84 L188 88 L210 116" stroke="#2a251c" stroke-width="2" fill="none"/>
+                  <g stroke="#2a251c" stroke-width="1.2" opacity=".6">
+                    <path d="M18 138h52M8 148h74M196 140h66M210 150h58M96 152h60M40 120l18 14M52 112l20 16M222 108l18 14M234 100l20 16"/>
                   </g>
                   <path d="M36 44 q7-8 14 0 M58 36 q6-7 12 0" stroke="#2a251c" stroke-width="2" fill="none" stroke-linecap="round"/>
                 </svg>
                 <img id="picImg" alt="" hidden>
-                <span class="pic-cap">Phong cảnh · đổi ảnh</span>
+                <span class="pic-cap" style="background:linear-gradient(transparent,rgba(239,231,211,.92));color:#2a251c">Phong cảnh · đổi ảnh</span>
               </button>
               <input type="file" id="picInput" accept="image/*" class="sr-only" aria-label="Chọn ảnh cho ô hình">
 
@@ -450,13 +450,13 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
                   <span class="sub">Đang phát</span>
                   <div class="track-name" id="musicTitle">Giấy &amp; Mực</div>
                   <div class="artist" id="musicArtist">Paper Ensemble</div>
-                  <div id="musicLyric" style="font-family:Georgia,serif;font-style:italic;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ giấy trắng, mực đen, một màu đỏ</div>
+                  <div id="musicLyric" style="font-style:normal;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ giấy trắng, mực đen, một màu đỏ</div>
                 </div>
                 <div class="prog"><i id="musicProg"></i></div>
                 <div class="music-ctrl">
-                  <button id="prevBtn" type="button" aria-label="Bài trước">⏮</button>
-                  <button class="play" id="playBtn" type="button" aria-label="Phát hoặc tạm dừng">▶</button>
-                  <button id="nextBtn" type="button" aria-label="Bài tiếp">⏭</button>
+                  <button id="prevBtn" type="button" aria-label="Bài trước"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M6 5v14"/><path d="M19 5L9 12l10 7z"/></svg></button>
+                  <button class="play" id="playBtn" type="button" aria-label="Phát hoặc tạm dừng"></button>
+                  <button id="nextBtn" type="button" aria-label="Bài tiếp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/></svg></button>
                   <span id="musicTime" style="margin-left:auto;font-size:.72rem;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap">0:00 / 3:24</span>
                 </div>
               </div>
@@ -498,7 +498,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
                 <line id="hourHand" x1="50" y1="50" x2="50" y2="27" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
                 <line id="minHand" x1="50" y1="50" x2="50" y2="16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
                 <line id="secHand" x1="50" y1="56" x2="50" y2="13" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
-                <circle cx="50" cy="50" r="3.4" fill="var(--accent)"/>
+                <circle cx="50" cy="50" r="3.4" fill="none" stroke="var(--accent)" stroke-width="2"/>
               </svg>
               <div><div class="big" id="analogDigital" style="font-size:1.55rem">--:--</div>
               <div class="sub" id="analogDate" style="text-transform:none;letter-spacing:0">—</div></div>
@@ -522,10 +522,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
               <text x="88" y="54" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">Đ</text>
               <text x="12" y="54" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">T</text>
               <g class="compass-needle" id="compassNeedle">
-                <path d="M50 18 L57 50 L50 44 L43 50 Z" fill="var(--accent)"/>
-                <path d="M50 82 L57 50 L50 56 L43 50 Z" fill="currentColor" opacity=".55"/>
+                <path d="M50 18 L57 50 L50 44 L43 50 Z" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="miter"/>
+                <path d="M50 82 L57 50 L50 56 L43 50 Z" fill="none" stroke="currentColor" stroke-width="2" opacity=".6" stroke-linejoin="miter"/>
               </g>
-              <circle cx="50" cy="50" r="3" fill="currentColor"/>
+              <circle cx="50" cy="50" r="3" fill="none" stroke="currentColor" stroke-width="2"/>
             </svg>
             <span><span class="sub">La bàn</span><br><span class="mid" id="compassDeg">Chạm để bật</span></span>
           </button>
@@ -808,26 +808,26 @@ const phone=$("#phone");
 
 /* ============ icons (stroke, geometric, paper style) ============ */
 const ICONS={
-  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-  play:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none"/>',
+  mail:'<rect x="3" y="5" width="18" height="14"/><path d="M3 7l9 6 9-6"/>',
+  play:'<rect x="3" y="5" width="18" height="14"/><path d="M10 9l5 3-5 3z"/>',
   social:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
-  news:'<rect x="3" y="4" width="15" height="16" rx="1"/><path d="M18 8h2a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2"/><path d="M6 8h9M6 12h9M6 16h6"/>',
+  news:'<rect x="3" y="4" width="15" height="16"/><path d="M18 8h2a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2"/><path d="M6 8h9M6 12h9M6 16h6"/>',
   code:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',
   drive:'<path d="M8.5 4h7L21 18H3z"/><path d="M8.5 4L3 18M15.5 4L21 18M6 12h12"/>',
-  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-6 4 4 3-3 5 5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  image:'<rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-6 4 4 3-3 5 5"/>',
   music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   phone:'<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
   message:'<path d="M4 5h16v11H9l-5 4z"/>',
-  camera:'<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>',
+  camera:'<rect x="3" y="7" width="18" height="13"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l1.5-3h5L16 7"/>',
   gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
   chat:'<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/><path d="M8.5 11h7M8.5 14.5h4"/>',
   cart:'<path d="M3 4h2l2.5 12h11L21 8H6"/><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/>',
-  car:'<path d="M4 16l1.5-6A2 2 0 0 1 7.4 8.5h9.2A2 2 0 0 1 18.5 10L20 16"/><rect x="3" y="16" width="18" height="4" rx="1"/><circle cx="7" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
-  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  car:'<path d="M4 16l1.5-6A2 2 0 0 1 7.4 8.5h9.2A2 2 0 0 1 18.5 10L20 16"/><rect x="3" y="16" width="18" height="4"/><circle cx="7" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
+  film:'<rect x="3" y="4" width="18" height="16"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
-  sheet:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+  sheet:'<rect x="3" y="4" width="18" height="16"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.6 4 5.6 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.6-4-9s1.2-6.4 4-9z"/>',
   book:'<path d="M5 3h13a1 1 0 0 1 1 1v17H6a2 2 0 0 1-2-2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
   spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
@@ -1523,7 +1523,9 @@ function renderTrack(){
   $("#musicArtist").textContent=TRACKS[trackIdx].artist;
   $("#musicTime").textContent=`${fmtSec(playSec)} / ${fmtSec(TRACK_LEN)}`;
   $("#musicProg").style.width=(playSec/TRACK_LEN*100)+"%";
-  $("#playBtn").textContent=playing?"❚❚":"▶";
+  $("#playBtn").innerHTML=playing
+    ?'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 4v16M17 4v16"/></svg>'
+    :'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>';
   const ly=TRACKS[trackIdx].lyric;
   $("#musicLyric").textContent=ly[Math.floor(playSec/12)%ly.length];
 }
@@ -1761,7 +1763,7 @@ $("#resetBtn").addEventListener("click",()=>{
     wire+=`L${x} ${y} `;
     if(i<n){
       const bx=x+W/n/2,by=y+5;
-      bulbs+=`<circle cx="${bx}" cy="${by}" r="3.4" fill="${colors[i%colors.length]}">
+      bulbs+=`<circle cx="${bx}" cy="${by}" r="3.4" fill="none" stroke="${colors[i%colors.length]}" stroke-width="1.8">
         <animate attributeName="opacity" values="1;.35;1" dur="${1.6+(i%5)*.35}s" repeatCount="indefinite"/></circle>`;
     }
   }
