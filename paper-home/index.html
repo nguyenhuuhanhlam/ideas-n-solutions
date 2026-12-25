@@ -366,6 +366,161 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   body.editing .app-tile{animation:none}
   #unlockBtn{animation:none}
 }
+
+/* ===== reference structure (Tinhte screenshots) ===== */
+:root{--cond:"sans-serif-condensed","Roboto Condensed","Arial Narrow","Liberation Sans Narrow",ui-sans-serif,system-ui,sans-serif}
+.page{padding:calc(14px + env(safe-area-inset-top)) 18px 10px}
+.framed{border:1.5px solid var(--line);min-height:100%;padding:16px 16px 12px;display:flex;flex-direction:column}
+.cond{font-family:var(--cond)}
+.page-title{font-family:var(--cond);font-size:2.7rem;font-weight:500;letter-spacing:.01em}
+.sec-label{font-family:var(--cond);color:var(--accent);font-size:1.05rem;font-weight:500;letter-spacing:.06em;text-transform:uppercase;margin:18px 0 8px}
+.sec-label .clear{float:right;color:var(--accent);font-size:.72rem;letter-spacing:.14em}
+.home-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+.signal-wrap{display:flex;gap:8px;align-items:flex-start}
+.signal-dots{display:grid;grid-template-columns:repeat(9,5px);gap:2.5px}
+.signal-dots i{width:5px;height:5px;border:1.2px solid var(--ink);display:block}
+.signal-dots i.off{opacity:.22}
+.signal-meta{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;line-height:1.5;color:var(--muted);font-weight:500}
+.batt-wrap{display:flex;align-items:center;gap:8px}
+.batt-bar{width:74px;height:13px;border:1.6px solid var(--ink);position:relative;padding:2px}
+.batt-bar::after{content:"";position:absolute;right:-6px;top:2.5px;width:3px;height:6px;border:1.6px solid var(--ink);border-left:none}
+.batt-bar i{display:block;height:100%;background:var(--ink);width:75%}
+.batt-pct{font-family:var(--cond);font-size:1rem;font-weight:500}
+.batt-state{font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.home-hero{display:grid;grid-template-columns:37% 63%;gap:6px;align-items:start}
+.weather-block{position:relative;padding-top:2px}
+.weather-block .w-icon{width:30px;height:30px;color:var(--ink);vertical-align:-4px;margin-right:2px}
+.weather-block .temp{font-family:var(--cond);font-size:2.35rem;font-weight:500;line-height:.95;letter-spacing:-.01em}
+.weather-block .desc{display:block;font-family:var(--cond);font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;margin-top:1px}
+.weather-block .city{display:block;color:var(--muted);font-size:.68rem;margin-top:3px;line-height:1.35}
+.weather-block .refresh{position:absolute;top:0;right:-4px;opacity:.55}
+.clock-stack{margin-top:16px;font-family:var(--cond);line-height:.86}
+.clock-stack .hh{font-size:6.4rem;font-weight:500;letter-spacing:-.02em}
+.clock-stack .mm{font-size:6.4rem;font-weight:500;letter-spacing:-.02em;color:var(--accent)}
+.clock-stack .ampm{font-size:1rem;letter-spacing:.2em;color:var(--muted)}
+#clockDate{font-family:var(--cond);font-size:.92rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+.app-rows{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:20px;row-gap:13px}
+.app-text{font-family:var(--cond);text-transform:uppercase;font-weight:500;line-height:1;letter-spacing:.015em;position:relative;text-align:left;padding:2px 0}
+.app-text .app-ic{display:none;width:20px;height:20px;vertical-align:-3px;margin-right:6px}
+.app-text .app-ic svg{width:100%;height:100%}
+.app-text .bdot{color:var(--accent);font-size:.55em;vertical-align:super;margin-left:2px}
+.app-text.sz1{font-size:1.02rem}.app-text.sz2{font-size:1.32rem}
+.app-text.sz3{font-size:1.72rem}.app-text.sz4{font-size:2.15rem}
+.app-text.c-accent{color:var(--accent)}
+.app-text.c-soft{color:var(--muted)}
+.app-text .rm{display:none;position:absolute;top:-9px;right:-13px;width:19px;height:19px;background:var(--accent);color:#fff;border-radius:50%;font-size:12px;line-height:1;place-items:center;z-index:3}
+body.editing .app-text{outline:1.5px dashed var(--accent);outline-offset:3px}
+body.editing .app-text .rm{display:grid}
+.app-text.drag-src{opacity:.35}
+body:not(.no-icons) .app-rows{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+body:not(.no-icons) #appGrid{grid-template-columns:repeat(4,1fr)}
+body:not(.no-icons) .app-text{border:1.5px solid var(--line);min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:.95rem!important;text-align:center;padding:8px 4px}
+body:not(.no-icons) .app-text .app-ic{display:block;margin:0}
+body:not(.no-icons) .app-text .bdot{display:none}
+.gsearch{display:flex;align-items:center;gap:8px;margin:20px 0 16px;padding:7px 2px;border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-bottom:1px solid color-mix(in srgb,var(--ink) 25%,transparent);width:100%;text-align:left}
+.gsearch .g{font-family:var(--cond);color:var(--accent);font-size:1.05rem;font-weight:600}
+.gsearch .lbl{font-family:var(--cond);letter-spacing:.24em;font-size:.8rem;text-transform:uppercase}
+.gsearch .mic{margin-left:auto;width:17px;height:17px}
+.notif-row{display:flex;align-items:baseline;gap:14px;margin:18px 0 2px;width:100%;text-align:left}
+.notif-row .n1{font-family:var(--cond);font-size:1.3rem;font-weight:500;text-transform:uppercase}
+.notif-row .n2{font-family:var(--cond);color:var(--accent);letter-spacing:.14em;font-size:.95rem;text-transform:uppercase}
+.home-bottom{display:flex;align-items:baseline;justify-content:space-between;margin-top:22px}
+.home-bottom .ls{font-family:var(--cond);letter-spacing:.1em;font-size:.95rem;text-transform:uppercase;font-weight:500}
+.home-bottom .st{font-family:var(--cond);font-size:2rem;font-weight:500;text-transform:uppercase}
+.home-tools{display:flex;justify-content:flex-end;margin-top:6px}
+.home-tools button{font-family:var(--cond);letter-spacing:.18em;font-size:.75rem;text-transform:uppercase;color:var(--muted)}
+.wpage .tile{border:none;background:transparent;padding:4px 2px;min-height:0;overflow:visible}
+.wpage .tile:active{transform:none}
+.w-top{display:grid;grid-template-columns:1fr 1.15fr .85fr;gap:12px;align-items:start}
+.w-lab{font-family:var(--cond);font-size:.72rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);text-align:center}
+.w-big{font-family:var(--cond);font-size:3.1rem;font-weight:500;line-height:1;text-align:center}
+.w-sub{font-family:var(--cond);font-size:.86rem;letter-spacing:.05em;text-transform:uppercase;text-align:center}
+.mini-track{height:3px;background:color-mix(in srgb,var(--ink) 25%,transparent);position:relative;margin:9px 6px 5px}
+.mini-track i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.mini-track b{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%)}
+.w-pic{position:relative;margin:14px -18px 0;height:148px;overflow:hidden}
+.w-pic svg,.w-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.w-pic img{filter:grayscale(1) contrast(1.12) sepia(.28)}
+.w-pic .pic-day{position:absolute;left:14px;top:2px;z-index:2;font-family:var(--cond);font-size:4.4rem;font-weight:500;color:var(--accent);line-height:1}
+.w-pic .pic-cap{background:rgba(239,231,211,.85);color:#2a251c;left:auto;right:0;padding:4px 10px}
+.w-cal{display:grid;grid-template-columns:1fr 64px;gap:14px;margin-top:12px;align-items:start}
+.w-cal .cal-month{font-family:var(--cond);font-size:2rem;font-weight:500;text-transform:uppercase;line-height:1}
+.w-cal .cal-year{float:right;font-family:var(--cond);color:var(--muted);font-size:.85rem}
+.cal-grid .dow{font-family:var(--cond)}
+.bright-box{text-align:center}
+.bright-box .bp{font-family:var(--cond);font-size:.95rem}
+.bright-box .bsq{background:var(--accent);color:#fff6ea;height:52px;display:grid;place-items:center;margin-top:4px}
+.bright-box .bsq svg{width:24px;height:24px}
+.bright-box input{width:100%;margin-top:8px}
+.w-mid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;margin-top:16px;align-items:start}
+.w-mid>*{min-width:0}
+.inline-form input{min-width:0}
+.w-sec{font-family:var(--cond);font-size:1.05rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+.w-sec::after{content:"";display:block;width:22px;border-top:2.5px solid var(--accent);margin-top:3px}
+.bar-row{margin-top:10px}
+.bar-row .br-lab{display:flex;justify-content:space-between;gap:10px;font-family:var(--cond);font-size:.85rem;letter-spacing:.06em;text-transform:uppercase}
+.bar-row .meter{height:9px;border:1.5px solid var(--line);margin-top:3px;position:relative}
+.bar-row .meter i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.screen-wrap{display:grid;grid-template-columns:1.25fr .75fr;gap:16px;margin-top:18px;align-items:end}
+.screen-wrap .today{float:right;color:var(--accent);font-family:var(--cond);letter-spacing:.06em}
+.week-chart{display:flex;align-items:flex-end;gap:5px;height:64px;border-bottom:1.5px solid var(--line);padding:0 2px}
+.week-chart i{flex:1;border:1.5px solid var(--line);border-bottom:none;display:block;min-height:4px}
+.week-chart i.today{background:var(--accent);border-color:var(--accent)}
+.week-days{display:flex;gap:5px;margin-top:3px}
+.week-days span{flex:1;text-align:center;font-family:var(--cond);font-size:.7rem;color:var(--muted)}
+.music-row{display:flex;gap:12px;align-items:center;margin-top:20px}
+.music-thumb{width:62px;height:62px;flex:none;border:1.5px solid var(--line);position:relative;overflow:hidden}
+.music-thumb svg{position:absolute;inset:0;width:100%;height:100%}
+.music-row .music-tile{flex:1}
+.music-row .track-name{font-family:var(--cond);text-transform:uppercase;font-size:1.15rem}
+.music-ctrl .play{border-color:var(--accent);color:var(--accent)}
+.suggest-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.suggest-row button{display:flex;flex-direction:column;align-items:center;gap:6px;font-family:var(--cond);letter-spacing:.1em;font-size:.78rem;text-transform:uppercase}
+.suggest-row .sic{width:44px;height:44px;border:1.5px solid var(--line);display:grid;place-items:center}
+.suggest-row .sic svg{width:22px;height:22px}
+.file-row{display:flex;align-items:center;gap:12px;padding:8px 0;font-family:var(--cond);font-size:1.15rem;text-transform:uppercase;font-weight:500;width:100%;text-align:left}
+.file-row svg{width:19px;height:19px}
+.no-results{font-family:var(--cond);letter-spacing:.16em;font-size:.8rem;color:var(--muted);text-transform:uppercase}
+.bottom-search{margin-top:auto;padding-top:18px}
+.bottom-search .bs-row{display:flex;align-items:center;gap:10px;border-bottom:1.5px solid color-mix(in srgb,var(--ink) 35%,transparent);padding-bottom:6px}
+.bottom-search input{flex:1;background:none;border:none;outline:none;font-family:var(--cond);font-size:1.6rem;text-transform:uppercase;letter-spacing:.04em;min-width:0}
+.bottom-search input::placeholder{color:var(--muted)}
+.bottom-search .mic-btn{width:22px;height:22px;flex:none}
+.bottom-search .mic-btn svg{width:100%;height:100%}
+.corner-box{width:38px;height:38px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:18px}
+.chips button{font-family:var(--cond);text-transform:uppercase;letter-spacing:.1em;border-radius:0}
+.news-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.news-head .nd{font-family:var(--cond);letter-spacing:.1em;font-size:.68rem;color:var(--muted);text-transform:uppercase;white-space:nowrap}
+.news-item .src{color:var(--accent);font-family:var(--cond);letter-spacing:.14em;font-size:.78rem;text-transform:uppercase}
+.news-item .ttl{font-family:var(--cond);text-transform:uppercase;font-size:1.32rem;font-weight:500;line-height:1.12;margin-top:2px}
+.news-item .meta{font-size:.78rem;color:var(--muted)}
+.news-foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.news-foot .feeds{font-family:var(--cond);letter-spacing:.16em;font-size:.78rem;color:var(--muted)}
+.news-foot .fbtns{display:flex;gap:7px}
+.news-foot .fbtns button{border:1.5px solid var(--line);height:38px;min-width:38px;padding:0 10px;font-family:var(--cond);letter-spacing:.12em;display:grid;place-items:center}
+.news-foot .fbtns svg{width:17px;height:17px}
+#drawer{padding:14px}
+#drawer .framed{height:100%}
+.sheet h3{font-family:var(--cond);text-transform:uppercase;font-size:1.9rem;font-weight:500}
+.menu-actions button{font-family:var(--cond);text-transform:uppercase;font-size:1.12rem;letter-spacing:.04em}
+.menu-actions button small{text-transform:none}
+#settingsSheet .kicker.set-group{color:var(--accent);font-family:var(--cond);font-size:.95rem;letter-spacing:.1em;display:flex;align-items:center;gap:10px}
+#settingsSheet .kicker.set-group::after{content:"";flex:1;border-top:1px solid color-mix(in srgb,var(--ink) 35%,transparent)}
+.set-row .lab{font-family:var(--cond);text-transform:uppercase;font-size:1.05rem;letter-spacing:.03em}
+.set-row .lab small{text-transform:none;letter-spacing:0}
+#bottomNav{padding-top:2px}
+#bottomNav button{font-family:var(--cond);letter-spacing:.16em;text-transform:uppercase;font-size:.85rem}
+#lockScreen{align-items:center;justify-content:flex-start;padding-top:calc(46px + env(safe-area-inset-top))}
+#lockDate{order:-1;font-family:var(--cond);letter-spacing:.06em}
+#lockTime{display:none}
+.lock-analog{width:196px;height:196px;margin-top:18px}
+.lock-cubes{width:min(300px,80vw);margin-top:8px}
+#unlockBtn{margin-top:auto;margin-bottom:calc(26px + env(safe-area-inset-bottom));font-family:var(--cond);letter-spacing:.2em;text-transform:uppercase;border:1.5px solid #f0e9da;padding:11px 22px}
+@media(min-width:820px){
+  .home-hero{grid-template-columns:30% 70%}
+  .clock-stack .hh,.clock-stack .mm{font-size:8.5rem}
+  .w-pic{margin-left:-26px;margin-right:-26px;height:190px}
+}
 </style>
 </head>
 <body>
@@ -380,245 +535,304 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 
       <!-- ===== NOTE ===== -->
       <section class="page" data-page="note" aria-label="Ghi chú">
-        <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue">Trang ghi chú</span></div>
-        <div class="rule"></div>
-        <h2 class="page-title">Ghi chú</h2>
-        <p class="page-sub">Viết thẳng lên giấy — tự lưu trên máy này.</p>
+        <div class="framed">
+        <h2 class="page-title" style="margin:0">Note</h2>
+        <div class="sec-label">Viết thẳng lên giấy — tự lưu trên máy này</div>
         <textarea id="noteArea" placeholder="Viết điều cần nhớ ở đây…" aria-label="Nội dung ghi chú"></textarea>
         <div class="kicker" id="noteCount">0 từ</div>
         <div class="note-tools">
           <button id="noteCopy" type="button">Sao chép</button>
           <button id="noteClear" type="button">Xóa hết</button>
         </div>
+        </div>
       </section>
 
       <!-- ===== HOME ===== -->
       <section class="page" data-page="home" aria-label="Trang chủ">
-        <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue" id="issueLine">Số 01</span></div>
-        <div class="rule"></div>
-        <div class="home-cols">
-          <div class="col-a">
-            <div class="clock-row">
-              <div class="clock-main">
-                <div id="clockTime">--:--</div>
-                <div id="clockDate">—</div>
-              </div>
-              <div class="weekday-vert" id="weekdayVert">THỨ</div>
-            </div>
-
-            <div class="grid4">
-              <div class="tile soft s2 w-weather">
-                <span class="sub">Thời tiết</span>
-                <button class="refresh" id="weatherRefresh" type="button" aria-label="Lấy thời tiết thật theo vị trí"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg></button>
-                <div style="display:flex;align-items:baseline;gap:9px;margin-top:2px">
-                  <span class="temp" id="weatherTemp">31°</span>
-                  <span><span class="desc" id="weatherDesc">Nắng nhẹ</span><br><span class="city" id="weatherCity">Chạm nút làm mới lấy vị trí thật</span></span>
-                </div>
-              </div>
-              <div class="tile ink s1 w-mini">
-                <span class="sub">Pin</span>
-                <span class="val" id="battPct">--%</span>
-                <span class="sub" id="battState" style="text-transform:none;letter-spacing:0">Đang đọc…</span>
-              </div>
-              <div class="tile s1 w-mini">
-                <span class="sub">Sóng</span>
-                <span class="bars" id="signalBars" style="transform:scale(1.7);transform-origin:left bottom;margin:4px 0"><i></i><i></i><i></i><i class="off"></i></span>
-                <span class="sub" id="signalType">Wi-Fi</span>
-              </div>
-
-              <button class="tile pic-tile s2" id="picTile" type="button" aria-label="Ảnh phong cảnh, chạm để đổi ảnh của bạn">
-                <svg viewBox="0 0 300 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                  <rect width="300" height="160" fill="#efe7d3"/>
-                  <g stroke="#8a7c62" stroke-width="1">
-                    <path d="M0 18H300M0 30H300M0 42H300M0 54H300M0 66H300"/>
-                  </g>
-                  <circle cx="228" cy="46" r="21" fill="none" stroke="#d23c28" stroke-width="3"/>
-                  <path d="M-10 160 L70 62 L128 118 L178 52 L250 122 L312 74 L312 160" fill="none" stroke="#2a251c" stroke-width="3" stroke-linejoin="miter"/>
-                  <path d="M70 62 L96 92 L82 96 L104 122 M178 52 L202 84 L188 88 L210 116" stroke="#2a251c" stroke-width="2" fill="none"/>
-                  <g stroke="#2a251c" stroke-width="1.2" opacity=".6">
-                    <path d="M18 138h52M8 148h74M196 140h66M210 150h58M96 152h60M40 120l18 14M52 112l20 16M222 108l18 14M234 100l20 16"/>
-                  </g>
-                  <path d="M36 44 q7-8 14 0 M58 36 q6-7 12 0" stroke="#2a251c" stroke-width="2" fill="none" stroke-linecap="round"/>
-                </svg>
-                <img id="picImg" alt="" hidden>
-                <span class="pic-cap" style="background:linear-gradient(transparent,rgba(239,231,211,.92));color:#2a251c">Phong cảnh · đổi ảnh</span>
-              </button>
-              <input type="file" id="picInput" accept="image/*" class="sr-only" aria-label="Chọn ảnh cho ô hình">
-
-              <div class="tile soft s2 music-tile">
-                <div>
-                  <span class="sub">Đang phát</span>
-                  <div class="track-name" id="musicTitle">Giấy &amp; Mực</div>
-                  <div class="artist" id="musicArtist">Paper Ensemble</div>
-                  <div id="musicLyric" style="font-style:normal;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ giấy trắng, mực đen, một màu đỏ</div>
-                </div>
-                <div class="prog"><i id="musicProg"></i></div>
-                <div class="music-ctrl">
-                  <button id="prevBtn" type="button" aria-label="Bài trước"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M6 5v14"/><path d="M19 5L9 12l10 7z"/></svg></button>
-                  <button class="play" id="playBtn" type="button" aria-label="Phát hoặc tạm dừng"></button>
-                  <button id="nextBtn" type="button" aria-label="Bài tiếp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/></svg></button>
-                  <span id="musicTime" style="margin-left:auto;font-size:.72rem;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap">0:00 / 3:24</span>
-                </div>
-              </div>
-            </div>
+        <div class="home-top">
+          <div class="signal-wrap" aria-label="Sóng">
+            <span class="signal-dots" id="signalDots"></span>
+            <span class="signal-meta"><span id="signalType">Wi-Fi</span><br><span id="signalSub">Paper Home</span></span>
           </div>
-
-          <div class="col-b">
-            <div class="section-row">
-              <span class="kicker">Ứng dụng <span class="dot">●</span></span>
-              <span style="display:flex;gap:8px;align-items:center">
-                <span class="hint">Giữ lâu một ô để sửa</span>
-                <button class="icon-btn" id="editBtn" type="button">Sửa</button>
-              </span>
-            </div>
-            <div class="grid4" id="appGrid"></div>
-            <div class="edit-bar">
-              <button id="addTileBtn" type="button">+ Thêm ô</button>
-              <button class="done" id="doneEditBtn" type="button">Xong</button>
-            </div>
-
-            <div class="grid4 dock" id="dock"></div>
+          <div class="batt-wrap" aria-label="Pin">
+            <span class="batt-bar"><i id="battFill"></i></span>
+            <span><span class="batt-pct" id="battPct">--%</span><br><span class="batt-state" id="battState">Đang đọc</span></span>
           </div>
+        </div>
+        <div class="home-hero">
+          <div>
+            <div class="weather-block">
+              <svg class="w-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <circle cx="9" cy="9" r="3.4" stroke="var(--accent)"/>
+                <path d="M9 2.5v2M2.5 9h2M4.4 4.4l1.4 1.4M13.6 4.4l-1.4 1.4" stroke="var(--accent)"/>
+                <path d="M7 20h10.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 8.6 14 3.2 3.2 0 0 0 7 20z"/>
+              </svg>
+              <span class="temp" id="weatherTemp">31°</span>
+              <span class="desc" id="weatherDesc">Nắng nhẹ</span>
+              <span class="city" id="weatherCity">Chạm nút làm mới lấy vị trí thật</span>
+              <button class="refresh" id="weatherRefresh" type="button" aria-label="Lấy thời tiết thật theo vị trí"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg></button>
+            </div>
+            <div class="clock-stack" aria-label="Đồng hồ">
+              <div class="hh" id="clockTime">--</div>
+              <div class="mm" id="clockMin">--</div>
+              <div class="ampm" id="clockAmpm"></div>
+            </div>
+            <div id="clockDate">—</div>
+          </div>
+          <div class="app-rows" id="heroApps" style="padding-top:8px"></div>
+        </div>
+        <button class="gsearch" id="gSearchBtn" type="button">
+          <span class="g">G</span><span class="lbl">Search</span>
+          <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="3" width="6" height="11"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <div class="app-rows" id="appGrid"></div>
+        <button class="notif-row" id="notifRow" type="button">
+          <span class="n1">To do…</span><span class="n2" id="notifCount">—</span>
+        </button>
+        <div class="edit-bar">
+          <button id="addTileBtn" type="button">+ Thêm ứng dụng</button>
+          <button class="done" id="doneEditBtn" type="button">Xong</button>
+        </div>
+        <div class="home-bottom">
+          <button class="ls" id="launcherSettingsBtn" type="button">Launcher Settings</button>
+          <button class="st" id="settingsBtn" type="button">Settings</button>
+        </div>
+        <div class="home-tools">
+          <button id="editBtn" type="button">Sửa bố cục · giữ lâu một tên để sửa</button>
         </div>
       </section>
 
       <!-- ===== WIDGETS ===== -->
-      <section class="page" data-page="widgets" aria-label="Widget">
-        <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue">Trang widget</span></div>
-        <div class="rule"></div>
-        <h2 class="page-title">Widget</h2>
-        <p class="page-sub">Sức khỏe, môi trường và hệ thống — gói trong một trang.</p>
-        <div class="grid4">
-          <div class="tile soft s2 tall">
-            <span class="sub">Đồng hồ</span>
-            <div class="analog-wrap" style="margin-top:6px">
-              <svg class="analog" viewBox="0 0 100 100" aria-hidden="true">
-                <circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="2.5"/>
-                <g id="analogTicks"></g>
-                <line id="hourHand" x1="50" y1="50" x2="50" y2="27" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
-                <line id="minHand" x1="50" y1="50" x2="50" y2="16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-                <line id="secHand" x1="50" y1="56" x2="50" y2="13" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
-                <circle cx="50" cy="50" r="3.4" fill="none" stroke="var(--accent)" stroke-width="2"/>
-              </svg>
-              <div><div class="big" id="analogDigital" style="font-size:1.55rem">--:--</div>
-              <div class="sub" id="analogDate" style="text-transform:none;letter-spacing:0">—</div></div>
-            </div>
+      <section class="page wpage" data-page="widgets" aria-label="Widget">
+        <div class="w-top">
+          <div>
+            <div class="w-lab">AQI</div>
+            <div class="w-big" id="aqiNum">42</div>
+            <div class="w-sub" id="aqiDesc">Tốt · số mẫu</div>
+            <div class="mini-track"><i id="aqiBar" style="width:28%"></i><b id="aqiDot" style="left:28%"></b></div>
+            <div class="w-lab" style="text-transform:none;letter-spacing:.08em">Mostly PM2.5</div>
           </div>
-          <div class="tile s2 tall">
-            <span class="sub" id="calTitle">Lịch tháng</span>
-            <div class="cal-grid" id="calGrid" style="margin-top:6px"></div>
-            <div id="agendaLine" style="margin-top:8px;font-size:.85rem;color:var(--muted);font-weight:500"></div>
+          <div>
+            <div class="w-lab">UV Index</div>
+            <div class="w-big" id="uvVal" style="font-size:2.3rem">5</div>
+            <div class="w-sub" id="uvDesc">Trung bình</div>
+            <div class="mini-track"><i id="uvBar" style="width:45%"></i><b id="uvDot" style="left:45%"></b></div>
+            <div class="w-lab" style="margin-top:12px">Pressure</div>
+            <div class="w-big" style="font-size:2.3rem"><span id="pressVal">1012</span><small style="font-size:.9rem"> hPa</small></div>
+            <div class="mini-track"><i style="width:55%"></i><b style="left:55%"></b></div>
           </div>
-
-          <div class="tile accent s2 w-mini"><span class="sub">Chất lượng không khí</span><span class="val" id="aqiVal">AQI 42</span><span class="sub" id="aqiDesc" style="text-transform:none;letter-spacing:0">Tốt · số mẫu</span></div>
-          <div class="tile s1 w-mini"><span class="sub">UV</span><span class="val" id="uvVal">5</span><span class="sub" style="text-transform:none;letter-spacing:0">Trung bình</span></div>
-          <div class="tile soft s1 w-mini"><span class="sub">Áp suất</span><span class="val" id="pressVal">1012</span><span class="sub" style="text-transform:none;letter-spacing:0">hPa</span></div>
-
-          <button class="tile s2" id="compassTile" type="button" style="display:flex;align-items:center;gap:12px">
-            <svg width="62" height="62" viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2.5"/>
-              <text x="50" y="17" text-anchor="middle" font-size="13" font-weight="900" fill="var(--accent)">B</text>
-              <text x="50" y="93" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">N</text>
-              <text x="88" y="54" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">Đ</text>
-              <text x="12" y="54" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">T</text>
+          <button id="compassTile" type="button" aria-label="La bàn, chạm để bật" style="text-align:center">
+            <svg width="86" height="86" viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" stroke-width="2"/>
+              <g id="compassTicks"></g>
+              <text x="50" y="16" text-anchor="middle" font-size="11" fill="var(--accent)">N</text>
+              <text x="87" y="54" text-anchor="middle" font-size="11" fill="currentColor">E</text>
+              <text x="50" y="94" text-anchor="middle" font-size="11" fill="currentColor">S</text>
+              <text x="13" y="54" text-anchor="middle" font-size="11" fill="currentColor">W</text>
               <g class="compass-needle" id="compassNeedle">
-                <path d="M50 18 L57 50 L50 44 L43 50 Z" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="miter"/>
-                <path d="M50 82 L57 50 L50 56 L43 50 Z" fill="none" stroke="currentColor" stroke-width="2" opacity=".6" stroke-linejoin="miter"/>
+                <path d="M50 20 L56 50 L50 45 L44 50 Z" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="miter"/>
+                <path d="M50 80 L56 50 L50 55 L44 50 Z" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".6" stroke-linejoin="miter"/>
               </g>
-              <circle cx="50" cy="50" r="3" fill="none" stroke="currentColor" stroke-width="2"/>
+              <circle cx="50" cy="50" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
             </svg>
-            <span><span class="sub">La bàn</span><br><span class="mid" id="compassDeg">Chạm để bật</span></span>
+            <div class="w-sub" id="compassDeg">Chạm để bật</div>
           </button>
-          <div class="tile ink s2 w-mini">
-            <span class="sub">Thời gian màn hình hôm nay</span>
-            <span class="val" id="screenTimeVal">0 phút</span>
-            <span class="top-apps" id="topApps" style="color:inherit;opacity:.75">Chưa mở ứng dụng nào</span>
+        </div>
+        <button class="w-pic" id="picTile" type="button" aria-label="Ảnh phong cảnh, chạm để đổi ảnh của bạn" style="display:block;width:calc(100% + 36px);text-align:left">
+          <svg viewBox="0 0 360 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="360" height="160" fill="#efe7d3"/>
+                    <g stroke="#8a7c62" stroke-width="1"><path d="M0 22H360M0 36H360M0 50H360M0 64H360"/></g>
+                    <circle cx="272" cy="52" r="24" fill="none" stroke="#d23c28" stroke-width="3.5"/>
+                    <path d="M-10 128 L52 58 L104 104 L152 44 L214 108 L268 62 L330 112 L372 78" fill="none" stroke="#2a251c" stroke-width="3" stroke-linejoin="miter"/>
+                    <path d="M52 58 L78 88 L64 92 L88 116 M152 44 L180 78 L164 82 L190 110 M268 62 L292 90 L278 94 L300 116" stroke="#2a251c" stroke-width="2" fill="none"/>
+                    <g stroke="#2a251c" stroke-width="1.6" fill="none">
+                      <path d="M8 140l7-16 7 16M28 142l7-18 7 18M52 140l7-15 7 15M84 142l7-17 7 17M116 140l7-15 7 15M148 142l7-18 7 18M182 140l7-15 7 15M214 142l7-17 7 17M246 140l7-15 7 15M280 142l7-18 7 18M312 140l7-15 7 15M338 142l7-17 7 17"/>
+                    </g>
+                    <g stroke="#2a251c" stroke-width="1.1" opacity=".55"><path d="M0 148h360M24 154h90M150 154h110M286 154h64"/></g>
+                    <path d="M44 40 q7-8 14 0 M70 30 q6-7 12 0" stroke="#2a251c" stroke-width="2" fill="none"/>
+                  </svg>
+          <img id="picImg" alt="" hidden>
+          <span class="pic-day" id="picDay">25</span>
+          <span class="pic-cap">Phong cảnh · đổi ảnh</span>
+        </button>
+        <input type="file" id="picInput" accept="image/*" class="sr-only" aria-label="Chọn ảnh cho ô hình">
+        <div class="w-cal">
+          <div>
+            <span class="cal-month" id="calTitle">December</span><span class="cal-year" id="calYear">2026</span>
+            <div class="cal-grid" id="calGrid" style="margin-top:8px"></div>
+            <div id="agendaLine" style="margin-top:8px;font-size:.85rem;color:var(--muted)"></div>
           </div>
-
-          <div class="tile soft s2 slider-tile">
-            <div class="row"><span class="sub">Độ sáng</span><b id="brightVal">100%</b></div>
+          <div class="bright-box">
+            <div class="bp"><span id="brightVal">100%</span></div>
+            <div class="bsq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></div>
             <input type="range" id="brightRange" min="30" max="100" value="100" aria-label="Độ sáng màn hình">
+            <div class="w-lab">Sáng</div>
           </div>
-          <div class="tile soft s2 slider-tile">
-            <div class="row"><span class="sub">Âm lượng</span><b id="volVal">70%</b></div>
-            <input type="range" id="volRange" min="0" max="100" value="70" aria-label="Âm lượng nhạc">
-          </div>
-
-          <div class="tile s4">
-            <span class="sub">Việc cần làm</span>
+        </div>
+        <div class="w-mid">
+          <div>
+            <div class="w-sec">To Do</div>
             <div id="todoList"></div>
             <form class="inline-form" id="todoForm">
-              <input id="todoInput" placeholder="Thêm việc mới…" autocomplete="off" aria-label="Việc mới">
+              <input id="todoInput" placeholder="+ Add task" autocomplete="off" aria-label="Việc mới">
               <button type="submit">Thêm</button>
             </form>
           </div>
-
+          <div>
+            <div class="bar-row">
+              <div class="br-lab"><span>Storage</span><span id="storageVal">—</span></div>
+              <div class="meter"><i id="storageBar"></i></div>
+            </div>
+            <div class="bar-row">
+              <div class="br-lab"><span>Volume</span><span id="volVal">70%</span></div>
+              <input type="range" id="volRange" min="0" max="100" value="70" aria-label="Âm lượng nhạc" style="width:100%">
+            </div>
+            <div class="bar-row">
+              <div class="br-lab"><span>New Year</span><span id="countdownVal">— ngày</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="screen-wrap">
+          <div>
+            <div class="w-sec" style="display:inline-block">Screen Time</div>
+            <span class="today" id="screenTimeVal">0 phút</span>
+            <div class="top-apps" id="topApps" style="margin-top:6px">Chưa mở ứng dụng nào</div>
+          </div>
+          <div>
+            <div class="w-lab" style="text-align:left">7 Days</div>
+            <div class="week-chart" id="weekChart"></div>
+            <div class="week-days" id="weekDays"></div>
+          </div>
+        </div>
+        <div class="music-row">
+          <div class="music-thumb" aria-hidden="true"><svg viewBox="0 0 360 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="360" height="160" fill="#efe7d3"/>
+                    <g stroke="#8a7c62" stroke-width="1"><path d="M0 22H360M0 36H360M0 50H360M0 64H360"/></g>
+                    <circle cx="272" cy="52" r="24" fill="none" stroke="#d23c28" stroke-width="3.5"/>
+                    <path d="M-10 128 L52 58 L104 104 L152 44 L214 108 L268 62 L330 112 L372 78" fill="none" stroke="#2a251c" stroke-width="3" stroke-linejoin="miter"/>
+                    <path d="M52 58 L78 88 L64 92 L88 116 M152 44 L180 78 L164 82 L190 110 M268 62 L292 90 L278 94 L300 116" stroke="#2a251c" stroke-width="2" fill="none"/>
+                    <g stroke="#2a251c" stroke-width="1.6" fill="none">
+                      <path d="M8 140l7-16 7 16M28 142l7-18 7 18M52 140l7-15 7 15M84 142l7-17 7 17M116 140l7-15 7 15M148 142l7-18 7 18M182 140l7-15 7 15M214 142l7-17 7 17M246 140l7-15 7 15M280 142l7-18 7 18M312 140l7-15 7 15M338 142l7-17 7 17"/>
+                    </g>
+                    <g stroke="#2a251c" stroke-width="1.1" opacity=".55"><path d="M0 148h360M24 154h90M150 154h110M286 154h64"/></g>
+                    <path d="M44 40 q7-8 14 0 M70 30 q6-7 12 0" stroke="#2a251c" stroke-width="2" fill="none"/>
+                  </svg></div>
+          <div class="tile music-tile">
+            <div>
+              <div class="track-name" id="musicTitle">Giấy &amp; Mực</div>
+              <div class="artist" id="musicArtist">Paper Ensemble</div>
+              <div id="musicLyric" style="font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ giấy trắng, mực đen, một màu đỏ</div>
+            </div>
+            <div class="prog"><i id="musicProg"></i></div>
+            <div class="music-ctrl">
+              <button id="prevBtn" type="button" aria-label="Bài trước"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M6 5v14"/><path d="M19 5L9 12l10 7z"/></svg></button>
+              <button class="play" id="playBtn" type="button" aria-label="Phát hoặc tạm dừng"></button>
+              <button id="nextBtn" type="button" aria-label="Bài tiếp"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" aria-hidden="true"><path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/></svg></button>
+              <span id="musicTime" style="margin-left:auto;font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap">0:00 / 3:24</span>
+            </div>
+          </div>
+        </div>
+        <div class="grid4" style="margin-top:22px">
           <button class="tile soft s4 quote-tile" id="quoteTile" type="button">
-            <span class="sub">Câu chữ · chạm để đổi</span>
+            <span class="sub">Câu chữ · chạm để đổi · giữ lâu tự đặt</span>
             <div class="q" id="quoteText">“Ít hơn, nhưng tốt hơn.”</div>
             <div class="a" id="quoteAuthor">— Dieter Rams</div>
           </button>
-
-          <div class="tile accent s2">
+          <div class="tile s2">
             <span class="sub">Pomodoro</span>
-            <div class="big" id="pomoTime" style="font-variant-numeric:tabular-nums">25:00</div>
+            <div class="big cond" id="pomoTime" style="font-variant-numeric:tabular-nums">25:00</div>
             <div class="pomo-btns">
               <button id="pomoBtn" type="button">Bắt đầu</button>
               <button id="pomoReset" type="button">Đặt lại</button>
             </div>
           </div>
-          <div class="tile s2 w-mini">
-            <span class="sub">Đếm ngược năm mới</span>
-            <span class="val" id="countdownVal">— ngày</span>
-            <span class="sub" style="text-transform:none;letter-spacing:0">tới 01/01/2027</span>
-          </div>
-
-          <div class="tile ink s2 w-mini">
-            <span class="sub">Lưu trữ trình duyệt</span>
-            <span class="val" id="storageVal">—</span>
-            <div class="meter"><i id="storageBar"></i></div>
-          </div>
           <button class="tile s2" id="searchTileBtn" type="button" style="display:flex;align-items:center;gap:11px">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
-            <span style="text-align:left"><span class="mid">Tìm kiếm</span><br><span class="sub" style="text-transform:none;letter-spacing:0">Ứng dụng, web, phép tính</span></span>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
+            <span style="text-align:left"><span class="mid cond" style="text-transform:uppercase">Search</span><br><span class="sub" style="text-transform:none;letter-spacing:0">Ứng dụng, web, phép tính</span></span>
           </button>
+          <div class="tile soft s4" style="display:flex;align-items:center;gap:16px">
+            <svg class="analog" viewBox="0 0 100 100" style="width:92px;height:92px;flex:none" aria-hidden="true">
+              <g id="analogNums"></g>
+              <line id="hourHand" x1="50" y1="50" x2="50" y2="30" stroke="currentColor" stroke-width="4" stroke-linecap="square"/>
+              <line id="minHand" x1="50" y1="50" x2="50" y2="20" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              <line id="secHand" x1="50" y1="56" x2="50" y2="16" stroke="var(--accent)" stroke-width="1.4"/>
+              <circle cx="50" cy="50" r="2.6" fill="none" stroke="var(--accent)" stroke-width="1.8"/>
+            </svg>
+            <div><div class="big cond" id="analogDigital">--:--</div>
+            <div class="sub" id="analogDate" style="text-transform:none;letter-spacing:0">—</div></div>
+          </div>
         </div>
       </section>
 
       <!-- ===== SEARCH ===== -->
       <section class="page" data-page="search" aria-label="Tìm kiếm">
-        <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue">Trang tìm kiếm</span></div>
-        <div class="rule"></div>
-        <h2 class="page-title">Tìm kiếm</h2>
-        <p class="page-sub">Gõ tên ứng dụng, một phép tính, hoặc bất cứ thứ gì.</p>
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
-          <input id="searchInput" placeholder="Tìm ứng dụng, web, 12×8+5…" autocomplete="off" enterkeyhint="search" aria-label="Ô tìm kiếm">
+        <div class="framed">
+          <h2 class="page-title" style="margin:0">Search</h2>
+          <div class="sec-label">Suggested Apps</div>
+          <div class="suggest-row" id="suggestRow"></div>
+          <button class="sec-label" id="showMoreBtn" type="button" style="text-align:left;font-size:.85rem">Show More</button>
+          <div class="sec-label">Files</div>
+          <button class="file-row" data-file="drive" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Downloads
+          </button>
+          <button class="file-row" data-file="photos" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><circle cx="9" cy="10" r="2"/><path d="M3 18l6-6 4 4 3-3 5 5"/></svg>Screenshots
+          </button>
+          <div class="sec-label">Recent Searches<button class="clear" id="clearRecent" type="button">Clear All</button></div>
+          <div class="chips" id="recentChips"></div>
+          <div class="sec-label">Search Engines</div>
+          <div class="chips" id="webChips">
+            <button type="button" data-web="google">Google</button>
+            <button type="button" data-web="tinhte">Tinhte</button>
+            <button type="button" data-web="youtube">YouTube</button>
+            <button type="button" data-web="wiki">Wikipedia</button>
+          </div>
+          <div class="calc-card" id="calcCard"><div class="expr" id="calcExpr"></div><div class="res" id="calcRes"></div></div>
+          <div id="searchResults"></div>
+          <div class="bottom-search">
+            <div class="bs-row">
+              <input id="searchInput" placeholder="Search..." autocomplete="off" enterkeyhint="search" aria-label="Ô tìm kiếm">
+              <button class="mic-btn" id="micBtn" type="button" aria-label="Tìm bằng giọng nói"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="3" width="6" height="11"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:10px">
+              <button class="corner-box" id="searchMenuBtn" type="button" aria-label="Mở mục lục ứng dụng">⋮</button>
+            </div>
+          </div>
         </div>
-        <div class="calc-card" id="calcCard"><div class="expr" id="calcExpr"></div><div class="res" id="calcRes"></div></div>
-        <div class="chips" id="webChips">
-          <button type="button" data-web="google">Google</button>
-          <button type="button" data-web="tinhte">Tinhte</button>
-          <button type="button" data-web="youtube">YouTube</button>
-          <button type="button" data-web="wiki">Wikipedia</button>
-        </div>
-        <div class="kicker" style="margin-top:14px">Ứng dụng</div>
-        <div id="searchResults"></div>
       </section>
 
       <!-- ===== NEWS ===== -->
       <section class="page" data-page="news" aria-label="Tin tức">
-        <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue">Trang tin tức</span></div>
-        <div class="rule"></div>
-        <h2 class="page-title">Tin tức</h2>
-        <p class="page-sub" id="newsStatus">Chọn nguồn để đọc — chạm một mục để mở trang gốc.</p>
-        <div class="chips" id="newsChips">
-          <button type="button" class="on" data-src="tinhte">Tinhte</button>
-          <button type="button" data-src="vnexpress">VnExpress</button>
-          <button type="button" data-src="tuoitre">Tuổi Trẻ</button>
-          <button type="button" data-src="verge">The Verge</button>
+        <div class="framed">
+          <div class="news-head">
+            <h2 class="page-title" style="margin:0">News</h2>
+            <span class="nd" id="newsDate">—</span>
+          </div>
+          <div class="chips" id="newsChips" style="margin-top:12px">
+            <button type="button" class="on" data-src="tinhte">All</button>
+            <button type="button" data-src="tinhte">Technology</button>
+            <button type="button" data-src="vnexpress">Top Stories</button>
+            <button type="button" data-src="tuoitre">World</button>
+            <button type="button" data-src="verge">The Verge</button>
+          </div>
+          <div class="sec-label">Today</div>
+          <p class="no-results" id="newsStatus" style="margin:0 0 6px">Chạm một mục để mở trang gốc</p>
+          <div id="newsList"></div>
+          <div class="bottom-search">
+            <div class="bs-row">
+              <input id="newsSearch" placeholder="Search..." autocomplete="off" aria-label="Lọc tin">
+              <button class="mic-btn" id="newsMicBtn" type="button" aria-label="Tìm bằng giọng nói"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="3" width="6" height="11"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+            </div>
+            <div class="news-foot">
+              <span class="feeds">4 Feeds</span>
+              <span class="fbtns">
+                <button id="newsRefresh" type="button" aria-label="Làm mới"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v4h-4"/></svg></button>
+                <button id="newsMenuBtn" type="button" aria-label="Mở mục lục">⋮</button>
+                <button id="newsFeedsBtn" type="button">Feeds</button>
+              </span>
+            </div>
+          </div>
         </div>
-        <div id="newsList"></div>
       </section>
 
     </div>
@@ -626,21 +840,22 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 
   <nav id="bottomNav" aria-label="Điều hướng trang">
     <div id="dots"></div>
-    <button id="drawerBtn" type="button">∧ Tất cả ứng dụng</button>
-    <button id="lockBtn" type="button">Khóa</button>
+    <button id="drawerBtn" type="button">∧ All Apps</button>
+    <button id="lockBtn" type="button">Lock</button>
   </nav>
 
   <!-- ===== APP DRAWER ===== -->
   <div id="drawer" aria-label="Tất cả ứng dụng">
-    <div class="masthead"><span class="brand">PAPER<b>.</b></span><span class="issue">Mục lục ứng dụng</span></div>
-    <div class="rule"></div>
+    <div class="framed">
+    <h2 class="page-title" style="margin:0 0 10px">All Apps</h2>
     <div class="search-box">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
       <input id="drawerSearch" placeholder="Gõ để lọc, Enter mở kết quả đầu…" autocomplete="off" enterkeyhint="go" aria-label="Tìm trong mục lục">
     </div>
     <div class="chips" id="drawerCats"></div>
     <div id="drawerList"></div>
-    <div class="drawer-foot"><button id="drawerClose" type="button">∨ Đóng</button></div>
+    <div class="drawer-foot"><button id="drawerClose" type="button">∨ Close</button></div>
+    </div>
   </div>
 
   <div id="backdrop"></div>
@@ -655,11 +870,11 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <button id="renameBtn" type="button">Đổi tên</button>
     </div>
     <div class="menu-actions">
-      <button id="sizeBtn" type="button">Resize<small id="sizeSub">Đổi kích thước ô</small></button>
-      <button id="mergeBtn" type="button">Merge<small>Gộp thành ô rộng hết hàng</small></button>
-      <button id="colorBtn" type="button">Màu ô<small>Giấy / mực / nhấn / mềm</small></button>
-      <button id="iconBtn" type="button">Icon<small>Đổi biểu tượng của ô</small></button>
-      <button id="openBtn" type="button">Mở ứng dụng<small>Đi tới liên kết của ô</small></button>
+      <button id="sizeBtn" type="button">Resize ▸<small id="sizeSub">Đổi kích thước chữ</small></button>
+      <button id="mergeBtn" type="button">Merge ▸<small>Gộp thành hàng rộng</small></button>
+      <button id="colorBtn" type="button">Line Color ▸<small>Mực / nhấn / mờ</small></button>
+      <button id="iconBtn" type="button">Choose Icon ▸<small>Đổi biểu tượng</small></button>
+      <button id="openBtn" type="button">Set Action<small>Mở ứng dụng</small></button>
       <button class="danger" id="removeBtn" type="button">Remove<small>Gỡ ô khỏi trang chủ</small></button>
     </div>
   </div>
@@ -683,11 +898,11 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   <!-- ===== SETTINGS ===== -->
   <div class="sheet" id="settingsSheet" role="dialog" aria-label="Cài đặt launcher">
     <div class="grab"></div>
-    <h3>Cài đặt</h3>
+    <h3>Settings</h3>
     <p class="sub-note">Mọi tùy chọn lưu ngay trên máy này, không tài khoản, không theo dõi.</p>
     <div class="search-box" style="margin-bottom:6px">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16 L22 22"/></svg>
-      <input id="settingsSearch" placeholder="Tìm trong cài đặt…" autocomplete="off" aria-label="Tìm trong cài đặt">
+      <input id="settingsSearch" placeholder="Search..." autocomplete="off" aria-label="Tìm trong cài đặt">
     </div>
 
     <div class="kicker set-group">General</div>
@@ -793,9 +1008,27 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 
   <!-- ===== LOCK SCREEN ===== -->
   <div id="lockScreen" aria-label="Màn hình khóa">
-    <div class="geo" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i></div>
-    <div id="lockTime">--:--</div>
     <div id="lockDate">—</div>
+    <svg class="lock-analog" viewBox="0 0 100 100" aria-hidden="true">
+      <g id="lockNums"></g>
+      <line id="lockHour" x1="50" y1="50" x2="50" y2="32" stroke="#f0e9da" stroke-width="3.4" stroke-linecap="square"/>
+      <line id="lockMin" x1="50" y1="50" x2="50" y2="22" stroke="#f0e9da" stroke-width="2.2" stroke-linecap="square"/>
+      <circle cx="50" cy="50" r="2" fill="none" stroke="var(--accent)" stroke-width="1.6"/>
+    </svg>
+    <div id="lockTime">--:--</div>
+    <svg class="lock-cubes" viewBox="0 0 300 190" fill="none" stroke="#f0e9da" stroke-width="1.6" aria-hidden="true">
+      <circle cx="212" cy="62" r="46" stroke="var(--accent)" stroke-width="2.5"/>
+      <g stroke-opacity=".35"><path d="M20 168 L150 108 L282 168 L150 186 Z M62 156 L150 116 L240 156 M104 146 L150 126 L198 146"/></g>
+      <g>
+        <path d="M118 62 L142 50 L166 62 L142 74 Z M118 62 V92 L142 104 V74 M166 62 V92 L142 104"/>
+        <path d="M94 92 L118 80 L142 92 L118 104 Z M94 92 V122 L118 134 V104 M142 92 V122 L118 134"/>
+        <path d="M142 92 L166 80 L190 92 L166 104 Z M142 92 V122 L166 134 V104 M190 92 V122 L166 134"/>
+        <path d="M70 122 L94 110 L118 122 L94 134 Z M70 122 V150 L94 162 V134 M118 122 V150 L94 162"/>
+        <path d="M118 122 L142 110 L166 122 L142 134 Z M118 122 V150 L142 162 V134 M166 122 V150 L142 162"/>
+        <path d="M166 122 L190 110 L214 122 L190 134 Z M166 122 V150 L190 162 V134 M214 122 V150 L190 162"/>
+      </g>
+      <path d="M118 62 L142 50 L166 62" stroke="var(--accent)" stroke-width="2.5"/>
+    </svg>
     <button id="unlockBtn" type="button">Vuốt lên · Mở khóa</button>
   </div>
 
@@ -865,9 +1098,22 @@ const CATALOG=[
   {id:"bank",name:"Ngân hàng",sub:"Vietcombank",url:"https://www.vietcombank.com.vn",icon:"bank"},
   {id:"wikipedia",name:"Wikipedia",sub:"Bách khoa",url:"https://vi.wikipedia.org",icon:"book"},
   {id:"clockapp",name:"Đồng hồ",sub:"Giờ thế giới",url:"https://www.timeanddate.com/worldclock/",icon:"clock"},
-  {id:"folder",name:"Thư mục",sub:"Gom ứng dụng",url:"#folder",icon:"folder"}
+  {id:"folder",name:"Thư mục",sub:"Gom ứng dụng",url:"#folder",icon:"folder"},
+  {id:"instagram",name:"Instagram",sub:"Ảnh & reels",url:"https://www.instagram.com",icon:"image"},
+  {id:"messenger",name:"Messenger",sub:"Nhắn tin",url:"https://www.messenger.com",icon:"message"},
+  {id:"threads",name:"Threads",sub:"Mạng xã hội",url:"https://www.threads.net",icon:"chat"},
+  {id:"claude",name:"Claude",sub:"Trợ lý AI",url:"https://claude.ai",icon:"spark"},
+  {id:"x",name:"X",sub:"Mạng xã hội",url:"https://x.com",icon:"chat"},
+  {id:"telegram",name:"Telegram",sub:"Nhắn tin",url:"https://web.telegram.org",icon:"message"},
+  {id:"chrome",name:"Chrome",sub:"Trình duyệt",url:"https://www.google.com",icon:"globe"},
+  {id:"ytmusic",name:"YT Music",sub:"Âm nhạc",url:"https://music.youtube.com",icon:"music"},
+  {id:"outlook",name:"Outlook",sub:"Thư điện tử",url:"https://outlook.live.com",icon:"mail"},
+  {id:"gallery",name:"Gallery",sub:"Ảnh",url:"https://photos.google.com",icon:"image"},
+  {id:"phone",name:"Phone",sub:"Điện thoại",url:"tel:",icon:"phone"},
+  {id:"camera",name:"Camera",sub:"Máy ảnh",url:"#camera",icon:"camera"},
+  {id:"settingsapp",name:"Settings",sub:"Cài đặt",url:"#settings",icon:"gear"}
 ];
-const CATS={gmail:"Liên lạc",zalo:"Liên lạc",facebook:"Liên lạc",youtube:"Giải trí",spotify:"Giải trí",netflix:"Giải trí",shopee:"Mua sắm",grab:"Di chuyển",maps:"Di chuyển",drive:"Công việc",docs:"Công việc",sheets:"Công việc",calendar:"Công việc",github:"Công việc",photos:"Ảnh & file",tinhte:"Tin tức",vnexpress:"Tin tức",tuoitre:"Tin tức",gemini:"AI",chatgpt:"AI",translate:"Tiện ích",bank:"Tiện ích",wikipedia:"Tiện ích",clockapp:"Tiện ích",folder:"Thư mục"};
+const CATS={gmail:"Liên lạc",zalo:"Liên lạc",facebook:"Liên lạc",instagram:"Liên lạc",messenger:"Liên lạc",threads:"Liên lạc",telegram:"Liên lạc",x:"Liên lạc",phone:"Liên lạc",youtube:"Giải trí",spotify:"Giải trí",netflix:"Giải trí",ytmusic:"Giải trí",shopee:"Mua sắm",grab:"Di chuyển",maps:"Di chuyển",drive:"Công việc",docs:"Công việc",sheets:"Công việc",calendar:"Công việc",github:"Công việc",outlook:"Công việc",photos:"Ảnh & file",gallery:"Ảnh & file",camera:"Ảnh & file",tinhte:"Tin tức",vnexpress:"Tin tức",tuoitre:"Tin tức",gemini:"AI",chatgpt:"AI",claude:"AI",translate:"Tiện ích",bank:"Tiện ích",wikipedia:"Tiện ích",clockapp:"Tiện ích",chrome:"Tiện ích",settingsapp:"Tiện ích",folder:"Thư mục"};
 const FOLDER_APPS=["zalo","shopee","grab","netflix","docs","sheets","gemini","translate"];
 const byId=id=>CATALOG.find(a=>a.id===id);
 
@@ -876,20 +1122,26 @@ const KEY="paper-home-v1";
 const DEFAULTS={
   settings:{paper:"bone",accent:"#d23c28",showIcons:false,font:16,xmas:true,lockLayout:false,brightness:100,volume:70,mood:"snow",clock24:true,tempUnit:"C",dblTap:"lock",swipeUp:"drawer",gridCols:4},
   apps:[
-    {id:"gmail",size:2,color:"ink"},{id:"youtube",size:2,color:"accent"},
-    {id:"facebook",size:2,color:"paper"},{id:"maps",size:2,color:"soft"},
-    {id:"tinhte",size:2,color:"paper"},{id:"github",size:2,color:"ink"},
-    {id:"drive",size:1,color:"soft"},{id:"calendar",size:1,color:"paper"},
-    {id:"photos",size:1,color:"accent"},{id:"spotify",size:1,color:"ink"}
+    {id:"instagram",size:3,color:"paper"},{id:"messenger",size:2,color:"paper"},
+    {id:"threads",size:2,color:"paper"},{id:"zalo",size:1,color:"paper"},
+    {id:"facebook",size:3,color:"paper"},{id:"claude",size:1,color:"accent"},
+    {id:"x",size:2,color:"paper"},
+    {id:"telegram",size:3,color:"paper"},{id:"chrome",size:2,color:"paper"},
+    {id:"youtube",size:3,color:"paper"},{id:"gemini",size:2,color:"paper"},
+    {id:"ytmusic",size:2,color:"paper"},{id:"photos",size:1,color:"paper"},
+    {id:"outlook",size:1,color:"accent"},{id:"gmail",size:3,color:"accent"},
+    {id:"gallery",size:3,color:"paper"},{id:"phone",size:2,color:"paper"},
+    {id:"camera",size:2,color:"paper"}
   ],
   todo:[{t:"Giữ lâu một ô để thử sửa bố cục",done:false},{t:"Vuốt sang trang Widget",done:false}],
-  note:"",quote:0,taps:{},photo:null,screen:{},hidden:[],customQuote:null
+  note:"",quote:0,taps:{},photo:null,screen:{},hidden:[],customQuote:null,recent:[],v:2
 };
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||null}catch(e){S=null}
 if(!S||!S.settings)S=JSON.parse(JSON.stringify(DEFAULTS));
 S.settings=Object.assign({},DEFAULTS.settings,S.settings);
-S.hidden=S.hidden||[];
+S.hidden=S.hidden||[];S.recent=S.recent||[];
+if(S.v!==2){S.apps=JSON.parse(JSON.stringify(DEFAULTS.apps));S.v=2}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){/* photo too big: drop it */
   try{const c=JSON.parse(JSON.stringify(S));c.photo=null;localStorage.setItem(KEY,JSON.stringify(c))}catch(_){}}};
 
@@ -940,19 +1192,15 @@ const setSetting=(k,v)=>{S.settings[k]=v;save();applySettings()};
 const appGrid=$("#appGrid");
 function appLabel(a){return a.name||byId(a.id)?.name||a.id}
 function renderApps(){
-  appGrid.innerHTML="";
+  const hero=$("#heroApps");hero.innerHTML="";appGrid.innerHTML="";
   S.apps.forEach((a,i)=>{
     const cat=byId(a.id);if(!cat)return;
     const b=document.createElement("button");
     b.type="button";
-    b.className=`tile app-tile s${a.size||2} ${a.color==="paper"?"":a.color||""} ${a.tall?"tall":""}`;
+    b.className=`app-text sz${a.size||2} ${a.color==="accent"?"c-accent":a.color==="soft"?"c-soft":""}`;
     b.dataset.id=a.id;b.dataset.idx=i;
     b.setAttribute("aria-label",appLabel(a));
-    b.innerHTML=`<span class="idx">${String(i+1).padStart(2,"0")}</span>
-      <span class="app-ic">${iconSvg(a.icon||cat.icon)}</span>
-      <span class="app-name">${appLabel(a)}</span>
-      <span class="app-sub">${cat.sub}</span>
-      <span class="rm" role="button" aria-label="Gỡ ô">×</span>`;
+    b.innerHTML=`<span class="app-ic">${iconSvg(a.icon||cat.icon)}</span><span class="app-name">${appLabel(a)}</span>${a.color==="accent"?'<span class="bdot">●</span>':""}<span class="rm" role="button" aria-label="Gỡ">×</span>`;
     b.querySelector(".rm").addEventListener("pointerdown",e=>e.stopPropagation());
     b.querySelector(".rm").addEventListener("click",e=>{e.stopPropagation();removeApp(i)});
     b.addEventListener("click",()=>{
@@ -961,12 +1209,19 @@ function renderApps(){
     });
     attachLongPress(b,()=>openTileMenu(i));
     attachDrag(b,i);
-    appGrid.appendChild(b);
+    (i<7?hero:appGrid).appendChild(b);
   });
+  renderNotif();
+}
+function renderNotif(){
+  const left=S.todo.filter(t=>!t.done).length;
+  const el=$("#notifCount");if(el)el.textContent=left?left+" việc chưa xong":"Không còn việc";
 }
 function openApp(a){
   const cat=byId(a.id);if(!cat)return;
   if(a.id==="folder"){openFolder();return}
+  if(a.id==="settingsapp"){openSheet("#settingsSheet");return}
+  if(a.id==="camera"){$("#picInput").click();return}
   S.taps[a.id]=(S.taps[a.id]||0)+1;save();renderTopApps();
   window.open(cat.url,"_blank","noopener");
 }
@@ -975,16 +1230,11 @@ function removeApp(i){
   toast(`Đã gỡ ô ${appLabel(gone)}`,"Hoàn tác",()=>{S.apps.splice(i,0,gone);save();renderApps()});
 }
 
-/* dock */
-const DOCK=[
-  {name:"Điện thoại",icon:"phone",color:"ink",fn:()=>location.href="tel:"},
-  {name:"Tin nhắn",icon:"message",color:"accent",fn:()=>location.href="sms:"},
-  {name:"Máy ảnh",icon:"camera",color:"",fn:()=>$("#picInput").click()},
-  {name:"Cài đặt",icon:"gear",color:"soft",fn:()=>openSheet("#settingsSheet")}
-];
-$("#dock").innerHTML=DOCK.map((d,i)=>
-  `<button type="button" class="tile ${d.color}" data-dock="${i}">${iconSvg(d.icon)}<span>${d.name}</span></button>`).join("");
-$$("#dock [data-dock]").forEach(b=>b.addEventListener("click",()=>{if(!suppressClick)DOCK[+b.dataset.dock].fn()}));
+/* home reference buttons */
+$("#gSearchBtn").addEventListener("click",()=>{if(!suppressClick)goPage(3)});
+$("#notifRow").addEventListener("click",()=>{if(!suppressClick)goPage(2)});
+$("#launcherSettingsBtn").addEventListener("click",()=>openSheet("#settingsSheet"));
+$("#settingsBtn").addEventListener("click",()=>openSheet("#settingsSheet"));
 
 /* ============ editing: long-press, menu, drag ============ */
 let suppressClick=false,menuIdx=-1;
@@ -1030,12 +1280,15 @@ function attachDrag(el,i){
       ghost.style.left=(ev.clientX-ghost.offsetWidth/2)+"px";
       ghost.style.top=(ev.clientY-ghost.offsetHeight/2)+"px";
       ghost.style.display="none";
-      const under=document.elementFromPoint(ev.clientX,ev.clientY)?.closest(".app-tile");
+      const under=document.elementFromPoint(ev.clientX,ev.clientY)?.closest(".app-text");
       ghost.style.display="";
       if(under&&under!==el){
-        const tiles=[...appGrid.children];
+        const parent=under.parentElement;
+        const tiles=[...parent.children];
         const from=tiles.indexOf(el),to=tiles.indexOf(under);
-        if(from<to)appGrid.insertBefore(el,under.nextSibling);else appGrid.insertBefore(el,under);
+        if(el.parentElement!==parent)parent.insertBefore(el,under);
+        else if(from<to)parent.insertBefore(el,under.nextSibling);
+        else parent.insertBefore(el,under);
       }
     };
     const up=()=>{
@@ -1043,7 +1296,7 @@ function attachDrag(el,i){
       document.removeEventListener("pointerup",up);
       if(dragging){
         ghost.remove();el.classList.remove("drag-src");
-        const order=[...appGrid.children].map(t=>S.apps[+t.dataset.idx]);
+        const order=[...$("#heroApps").children,...appGrid.children].map(t=>S.apps[+t.dataset.idx]);
         S.apps=order;save();renderApps();
         setTimeout(()=>suppressClick=false,300);
       }
@@ -1260,14 +1513,49 @@ $("#drawerSearch").addEventListener("keydown",e=>{
     if(first){closeDrawer();openApp({id:first.id})}}
 });
 
+function renderSuggest(){
+  const top=Object.entries(S.taps).sort((a,b)=>b[1]-a[1]).map(([id])=>id)
+    .filter(id=>byId(id));
+  const ids=[...new Set([...top,"telegram","messenger","facebook","instagram"])].slice(0,4);
+  $("#suggestRow").innerHTML=ids.map(id=>{const a=byId(id);
+    return `<button type="button" data-suggest="${id}"><span class="sic">${iconSvg(a.icon)}</span>${a.name}</button>`}).join("");
+  $$("#suggestRow [data-suggest]").forEach(b=>b.addEventListener("click",()=>openApp({id:b.dataset.suggest})));
+}
+function renderRecent(){
+  $("#recentChips").innerHTML=S.recent.length
+    ?S.recent.map(q=>`<button type="button" data-recent="${q.replace(/"/g,"&quot;")}">${q} ×</button>`).join("")
+    :`<span class="no-results">No Results</span>`;
+  $$("#recentChips [data-recent]").forEach(b=>b.addEventListener("click",()=>{
+    $("#searchInput").value=b.dataset.recent;renderSearch(b.dataset.recent);
+  }));
+}
+function pushRecent(q){
+  q=q.trim();if(!q)return;
+  S.recent=[q,...S.recent.filter(x=>x!==q)].slice(0,9);save();renderRecent();
+}
+$("#clearRecent").addEventListener("click",()=>{S.recent=[];save();renderRecent()});
+$("#showMoreBtn").addEventListener("click",openDrawer);
+$("#searchMenuBtn").addEventListener("click",openDrawer);
+$$("[data-file]").forEach(b=>b.addEventListener("click",()=>openApp({id:b.dataset.file})));
+function voiceSearch(input){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast("Trình duyệt không hỗ trợ tìm bằng giọng nói");return}
+  const r=new SR();r.lang="vi-VN";
+  r.onresult=e=>{input.value=e.results[0][0].transcript;
+    input.dispatchEvent(new Event("input",{bubbles:true}))};
+  r.onerror=()=>toast("Không nghe được, thử lại");
+  r.start();toast("Đang nghe…");
+}
+$("#micBtn").addEventListener("click",()=>voiceSearch($("#searchInput")));
+$("#newsMicBtn").addEventListener("click",()=>voiceSearch($("#newsSearch")));
 function renderSearch(q){
-  const list=filteredApps(q);
+  const list=q.trim()?filteredApps(q):[];
   $("#searchResults").innerHTML=list.length?list.map(a=>
     `<button type="button" class="result-row" data-open="${a.id}">
       <span class="ric">${iconSvg(a.icon)}</span>
       <span><span class="rname">${a.name}</span><br><span class="rsub">${a.sub}</span></span>
     </button>`).join("")
-    :`<p class="sub-note">Không có ứng dụng khớp — thử tìm trên web ở trên.</p>`;
+    :(q.trim()?`<p class="no-results" style="margin-top:12px">No Results — thử Search Engines ở trên</p>`:"");
   $$("#searchResults [data-open]").forEach(b=>b.addEventListener("click",()=>openApp({id:b.dataset.open})));
   /* calculator */
   const expr=q.replace(/×/g,"*").replace(/÷/g,"/").replace(/,/g,".").trim();
@@ -1287,7 +1575,8 @@ function renderSearch(q){
 }
 $("#searchInput").addEventListener("input",e=>renderSearch(e.target.value));
 $("#searchInput").addEventListener("keydown",e=>{
-  if(e.key==="Enter"){const first=filteredApps(e.target.value)[0];
+  if(e.key==="Enter"){pushRecent(e.target.value);
+    const first=filteredApps(e.target.value)[0];
     if(first&&e.target.value.trim())openApp({id:first.id})}
 });
 const WEB_SEARCH={
@@ -1297,7 +1586,7 @@ const WEB_SEARCH={
   wiki:q=>"https://vi.wikipedia.org/w/index.php?search="+encodeURIComponent(q)
 };
 $$("#webChips button").forEach(b=>b.addEventListener("click",()=>{
-  const q=$("#searchInput").value.trim();
+  const q=$("#searchInput").value.trim();pushRecent(q);
   window.open(WEB_SEARCH[b.dataset.web](q||"Paper Launcher"),"_blank","noopener");
 }));
 $("#searchTileBtn").addEventListener("click",()=>goPage(3));
@@ -1321,9 +1610,13 @@ const NEWS_SOURCES={
     ["Reviews","Hands-on verdicts from The Verge team"],
     ["Science","Space, climate and the future"]]}
 };
+let newsSrc="tinhte";
 function renderNews(src){
+  newsSrc=src;
   const s=NEWS_SOURCES[src];
-  $("#newsList").innerHTML=s.items.map(([cat,ttl])=>
+  const q=($("#newsSearch")?.value||"").trim().toLowerCase();
+  const items=s.items.filter(([cat,ttl])=>!q||(cat+" "+ttl).toLowerCase().includes(q));
+  $("#newsList").innerHTML=(items.length?items:[["—","No Results"]]).map(([cat,ttl])=>
     `<button type="button" class="news-item" data-news="${s.home}">
       <span class="src">${s.name} · ${cat}</span>
       <div class="ttl">${ttl}</div>
@@ -1336,6 +1629,15 @@ $$("#newsChips button").forEach(b=>b.addEventListener("click",()=>{
   $$("#newsChips button").forEach(x=>x.classList.toggle("on",x===b));
   renderNews(b.dataset.src);
 }));
+$("#newsSearch").addEventListener("input",()=>renderNews(newsSrc));
+$("#newsRefresh").addEventListener("click",()=>{renderNews(newsSrc);toast("Đã làm mới danh sách nguồn")});
+$("#newsMenuBtn").addEventListener("click",openDrawer);
+$("#newsFeedsBtn").addEventListener("click",()=>{
+  const keys=Object.keys(NEWS_SOURCES);
+  const next=keys[(keys.indexOf(newsSrc)+1)%keys.length];
+  $$("#newsChips button").forEach(x=>x.classList.toggle("on",x.dataset.src===next));
+  renderNews(next);toast("Nguồn: "+NEWS_SOURCES[next].name);
+});
 
 /* ============ clock / calendar / countdown ============ */
 const DAYS=["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ Sáu","Thứ Bảy"];
@@ -1345,13 +1647,16 @@ function tickClock(){
   const h24=d.getHours();
   const hm=S.settings.clock24?`${pad(h24)}:${pad(d.getMinutes())}`
     :`${(h24%12)||12}:${pad(d.getMinutes())} ${h24<12?"SA":"CH"}`;
-  $("#clockTime").innerHTML=`${hm}<span class="sec"> ${pad(d.getSeconds())}</span>`;
+  $("#clockTime").textContent=S.settings.clock24?pad(h24):String((h24%12)||12);
+  $("#clockMin").textContent=pad(d.getMinutes());
+  $("#clockAmpm").textContent=S.settings.clock24?"":(h24<12?"SA":"CH");
   $("#lockTime").textContent=hm;
+  $("#picDay").textContent=d.getDate();
+  $("#newsDate").textContent=`${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()]} ${d.getDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]} · Updated ${pad(h24)}:${pad(d.getMinutes())}`;
   const dateStr=`${DAYS[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth()+1}`;
-  $("#clockDate").textContent=dateStr+(d.getDate()===25&&d.getMonth()===11?" — Giáng sinh":"");
+  $("#clockDate").textContent=`${DAYS[d.getDay()]} · ${pad(d.getDate())}/${pad(d.getMonth()+1)}`+(d.getDate()===25&&d.getMonth()===11?" · Giáng sinh":"");
   $("#lockDate").textContent=dateStr;
-  $("#weekdayVert").textContent=DAYS[d.getDay()].toUpperCase();
-  $("#issueLine").textContent=`Số ${pad(d.getDate())} · ${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+  $("#lockDate").textContent=`${DAYS[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth()+1} · ${Math.round(lastTempC)}°`;
   $("#analogDigital").textContent=hm;
   $("#analogDate").textContent=dateStr;
   const s=d.getSeconds()+d.getMilliseconds()/1000,
@@ -1359,19 +1664,28 @@ function tickClock(){
   $("#hourHand").setAttribute("transform",`rotate(${h*30} 50 50)`);
   $("#minHand").setAttribute("transform",`rotate(${m*6} 50 50)`);
   $("#secHand").setAttribute("transform",`rotate(${s*6} 50 50)`);
+  $("#lockHour").setAttribute("transform",`rotate(${h*30} 50 50)`);
+  $("#lockMin").setAttribute("transform",`rotate(${m*6} 50 50)`);
   const target=new Date(d.getFullYear()+1,0,1);
   $("#countdownVal").textContent=Math.ceil((target-d)/864e5)+" ngày";
 }
-$("#analogTicks").innerHTML=Array.from({length:12},(_,i)=>{
-  const a=i*Math.PI/6,x1=50+Math.sin(a)*41,y1=50-Math.cos(a)*41,x2=50+Math.sin(a)*45,y2=50-Math.cos(a)*45;
-  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-width="${i%3?1.6:3}"/>`;
+const clockNums=fill=>Array.from({length:12},(_,i)=>{
+  const a=(i+1)*Math.PI/6,x=50+Math.sin(a)*40,y=50-Math.cos(a)*40;
+  return `<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="${fill}" font-family="var(--cond)">${i+1}</text>`;
+}).join("");
+$("#analogNums").innerHTML=clockNums("currentColor");
+$("#lockNums").innerHTML=clockNums("#f0e9da");
+$("#compassTicks").innerHTML=Array.from({length:24},(_,i)=>{
+  const a=i*Math.PI/12,r1=i%6?41:38;
+  return `<line x1="${50+Math.sin(a)*r1}" y1="${50-Math.cos(a)*r1}" x2="${50+Math.sin(a)*45}" y2="${50-Math.cos(a)*45}" stroke="currentColor" stroke-width="${i%6?1:2}"/>`;
 }).join("");
 function renderCalendar(){
   const d=new Date(),y=d.getFullYear(),mo=d.getMonth();
-  $("#calTitle").textContent=`Lịch · tháng ${mo+1}/${y}`;
+  $("#calTitle").textContent=["January","February","March","April","May","June","July","August","September","October","November","December"][mo];
+  $("#calYear").textContent=y;
   const first=new Date(y,mo,1),startDay=(first.getDay()+6)%7; /* Monday first */
   const days=new Date(y,mo+1,0).getDate(),prevDays=new Date(y,mo,0).getDate();
-  let html=["T2","T3","T4","T5","T6","T7","CN"].map(x=>`<span class="dow">${x}</span>`).join("");
+  let html=["M","T","W","T","F","S","S"].map(x=>`<span class="dow">${x}</span>`).join("");
   for(let i=startDay-1;i>=0;i--)html+=`<span class="day dim">${prevDays-i}</span>`;
   for(let day=1;day<=days;day++)
     html+=`<span class="day ${day===d.getDate()?"today":""}">${day}</span>`;
@@ -1389,7 +1703,8 @@ function renderAgenda(){
 async function initBattery(){
   const set=(pct,charging)=>{
     $("#battPct").textContent=pct+"%";
-    $("#battState").textContent=charging?"Đang sạc":"Đang dùng pin";
+    $("#battFill").style.width=pct+"%";
+    $("#battState").textContent=charging?"Đang sạc":"Đang dùng";
   };
   if(navigator.getBattery){
     try{
@@ -1399,7 +1714,7 @@ async function initBattery(){
       return;
     }catch(e){}
   }
-  set(82,false);$("#battState").textContent="Số mẫu (trình duyệt không cho đọc pin)";
+  set(82,false);$("#battState").textContent="Số mẫu";
 }
 function initSignal(){
   const upd=()=>{
@@ -1408,7 +1723,9 @@ function initSignal(){
     const label=!on?"Ngoại tuyến":(type&&type!=="4G"?type:"Wi-Fi");
     $("#signalType").textContent=label;
     const lvl=!on?0:type==="2G"?1:type==="3G"?2:3;
-    [...$("#signalBars").children].forEach((bar,i)=>bar.classList.toggle("off",i>lvl));
+    const dots=$("#signalDots");
+    if(!dots.children.length)dots.innerHTML="<i></i>".repeat(27);
+    [...dots.children].forEach((dot,i)=>dot.classList.toggle("off",i>=(lvl+1)*7));
   };
   upd();addEventListener("online",upd);addEventListener("offline",upd);
   navigator.connection?.addEventListener?.("change",upd);
@@ -1429,7 +1746,17 @@ function todayKey(){const d=new Date();return `${d.getFullYear()}-${d.getMonth()
 function renderScreenTime(){
   const sec=S.screen[todayKey()]||0;
   const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);
-  $("#screenTimeVal").textContent=h?`${h} giờ ${m} phút`:`${m} phút`;
+  $("#screenTimeVal").textContent="Today "+(h?`${h}h ${m}m`:`${m}m`);
+  const days=[],vals=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date();d.setDate(d.getDate()-i);
+    days.push(["S","M","T","W","T","F","S"][d.getDay()]);
+    vals.push(S.screen[`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`]||0);
+  }
+  const max=Math.max(60,...vals);
+  $("#weekChart").innerHTML=vals.map((v,i)=>
+    `<i class="${i===6?"today":""}" style="height:${Math.max(6,v/max*100)}%"></i>`).join("");
+  $("#weekDays").innerHTML=days.map(d=>`<span>${d}</span>`).join("");
 }
 function renderTopApps(){
   const top=Object.entries(S.taps).sort((a,b)=>b[1]-a[1]).slice(0,3)
@@ -1471,10 +1798,17 @@ $("#weatherRefresh").addEventListener("click",()=>{
       if(aRes&&aRes.ok){
         const a=(await aRes.json()).current;
         if(a.us_aqi!=null){
-          $("#aqiVal").textContent="AQI "+Math.round(a.us_aqi);
+          $("#aqiNum").textContent=Math.round(a.us_aqi);
+          const ap=Math.min(100,a.us_aqi/2);
+          $("#aqiBar").style.width=ap+"%";$("#aqiDot").style.left=ap+"%";
           $("#aqiDesc").textContent=a.us_aqi<=50?"Tốt":a.us_aqi<=100?"Trung bình":a.us_aqi<=150?"Kém cho nhóm nhạy cảm":"Không tốt";
         }
-        if(a.uv_index!=null)$("#uvVal").textContent=Math.round(a.uv_index);
+        if(a.uv_index!=null){
+          $("#uvVal").textContent=Math.round(a.uv_index);
+          const up=Math.min(100,a.uv_index*9);
+          $("#uvBar").style.width=up+"%";$("#uvDot").style.left=up+"%";
+          $("#uvDesc").textContent=a.uv_index<3?"Thấp":a.uv_index<6?"Trung bình":a.uv_index<8?"Cao":"Rất cao";
+        }
       }
       toast("Đã cập nhật thời tiết thật");
     }catch(e){
@@ -1603,6 +1937,7 @@ function renderTodo(){
     S.todo.splice(+b.dataset.todoDel,1);save();renderTodo();
   }));
   if(typeof renderAgenda==="function")renderAgenda();
+  if(typeof renderNotif==="function")renderNotif();
 }
 $("#todoForm").addEventListener("submit",e=>{
   e.preventDefault();
@@ -1846,13 +2181,14 @@ function renderAll(){
   applySettings();renderApps();renderTodo();renderQuote();renderCalendar();
   renderScreenTime();renderTopApps();renderTrack();renderSearch("");
   renderNews("tinhte");applyPhoto();renderNoteCount();tickClock();
+  renderSuggest();renderRecent();
 }
 noteArea.value=S.note||"";
 renderAll();
 goPage(1,false);
 initBattery();initSignal();initStorage();
 setInterval(tickClock,250);
-setTimeout(()=>toast("Vuốt ngang đổi trang · giữ lâu một ô để sửa"),700);
+setTimeout(()=>toast("Vuốt ngang đổi trang · giữ lâu một tên để sửa"),700);
 </script>
 </body>
 </html>
