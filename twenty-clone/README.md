@@ -1,4 +1,4 @@
-# Twenty UI clone — dựng lại UI/UX, code chia nhỏ theo chức năng
+# Twenty UI Platform — dựng lại UI/UX, code chia nhỏ theo chức năng
 
 Phân tích repo gốc: [docs/ANALYSIS.md](docs/ANALYSIS.md). Quy chuẩn UI khi sửa giao diện: [SKILL.md](SKILL.md).
 Bản này dựng lại workspace CRM cốt lõi của Twenty (commit main 2026-12-15) đúng design token,
