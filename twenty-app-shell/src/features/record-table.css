@@ -1,0 +1,31 @@
+/* Record table: header xám, row 32px, hover xám, chọn = accent.quaternary, footer aggregate */
+.table-wrap{overflow:auto;flex:1;min-height:0;position:relative}
+table.records{border-collapse:separate;border-spacing:0;min-width:100%;table-layout:fixed}
+table.records th{position:sticky;top:0;z-index:5;background:var(--t-bg-secondary);height:32px;
+  border-bottom:1px solid var(--t-border-medium);border-right:1px solid var(--t-border-light);
+  font-weight:500;color:var(--t-font-tertiary);text-align:left;padding:0 8px;white-space:nowrap}
+table.records th .th-in{display:flex;align-items:center;gap:6px}
+table.records th .th-add{margin-left:auto}
+table.records td{height:var(--row-height);border-bottom:1px solid var(--t-border-light);
+  border-right:1px solid var(--t-border-light);padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+table.records tbody tr{cursor:pointer}
+table.records tbody tr:hover td{background:var(--t-bg-hover)}
+table.records tbody tr.selected td{background:var(--t-accent-quaternary)}
+table.records td.check-cell,table.records th.check-cell{width:44px;text-align:center;padding:0 0 0 12px!important;border-right:0!important}
+input[type="checkbox"].row-check{width:14px;height:14px;accent-color:var(--t-blue);cursor:pointer;vertical-align:middle}
+.cell-url{color:var(--t-font-secondary)}
+.aggregate-row td{position:sticky;bottom:0;background:var(--t-bg-secondary);color:var(--t-font-tertiary);
+  font-size:12px;border-top:1px solid var(--t-border-medium);height:30px}
+.new-row-btn{display:flex;align-items:center;gap:8px;height:32px;padding:0 16px;color:var(--t-font-tertiary);width:100%;text-align:left}
+.new-row-btn:hover{background:var(--t-bg-hover);color:var(--t-font-secondary)}
+
+table.records td{transition:background .12s}
+table.records tbody tr:active td{background:var(--t-accent-tertiary)}
+
+/* Bước 4: cột + cuối bảng, hàng Calculate, hàng chọn ánh xanh giữ khi hover */
+table.records th.add-col-cell{width:44px;text-align:center;padding:0}
+.agg-cell{width:100%;height:100%;text-align:left;color:var(--t-font-secondary);
+  font-size:12px;padding:0 2px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agg-cell:hover{background:var(--t-bg-hover);color:var(--t-font-primary)}
+.agg-cell.empty{color:var(--t-font-light)}
+table.records tbody tr.selected:hover td{background:var(--t-accent-quaternary)}

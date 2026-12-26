@@ -1,0 +1,24 @@
+/* Page header 48px + nội dung trang trống + scrim mobile — theo Twenty UI Platform */
+.page-header{height:var(--app-header-height);flex:none;display:flex;align-items:center;gap:8px;
+  padding:0 12px 0 16px;border-bottom:1px solid var(--t-border-light)}
+.page-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;min-width:0}
+.header-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.mobile-nav-btn{display:none}
+@media (max-width:820px){
+  .page-header{padding-left:8px}
+  .mobile-nav-btn{display:inline-flex}
+}
+.nav-scrim{position:fixed;inset:0;background:rgba(0,0,0,.36);z-index:65;animation:pop .12s ease}
+
+.page-body{flex:1;overflow:auto;min-height:0;padding:24px 32px 48px}
+.page-inner{max-width:760px;margin:0 auto}
+.blank-card{border:1px solid var(--t-border-medium);border-radius:var(--t-radius-md);
+  padding:8px 16px 24px;margin-top:8px}
+.blank-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+
+/* Thanh view trên bảng record (Twenty): tên view + đếm, cao 44px */
+.view-bar{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 16px;
+  border-bottom:1px solid var(--t-border-light)}
+.view-picker{display:flex;align-items:center;gap:6px;height:28px;font-size:12.5px;padding:0 8px;
+  border-radius:var(--t-radius-md);font-weight:500}
+.view-picker .count{color:var(--t-font-tertiary);font-weight:400}

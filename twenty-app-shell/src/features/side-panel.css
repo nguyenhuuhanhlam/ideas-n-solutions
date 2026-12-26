@@ -1,0 +1,29 @@
+/* Side panel generic 400px — chép từ Twenty UI Platform, bỏ phần riêng của record CRM.
+   Module mới mở panel bằng actions.openPanel({title, bodyHtml}) hoặc truyền node. */
+.side-panel{width:var(--side-panel-width);flex:none;margin:0;background:var(--t-bg-primary);
+  border-left:1px solid var(--t-border-medium);display:flex;flex-direction:column;
+  overflow:hidden;transition:width .32s cubic-bezier(.32,.72,0,1),margin .32s cubic-bezier(.32,.72,0,1),opacity .25s ease}
+.side-panel>*{min-width:calc(var(--side-panel-width) - 1px)}
+.sp-header{height:var(--app-header-height);flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-bottom:1px solid var(--t-border-light)}
+.sp-title{display:flex;align-items:center;gap:8px;font-weight:600;min-width:0}
+.sp-body{flex:1;overflow-y:auto;padding:16px;min-height:0}
+.sp-section{font-size:11px;font-weight:600;color:var(--t-font-tertiary);text-transform:uppercase;
+  letter-spacing:.04em;margin:20px 0 8px}
+.sp-section:first-child{margin-top:0}
+.field-row{display:flex;align-items:center;gap:12px;min-height:32px;padding:2px 0}
+.field-row .fl{width:128px;flex:none;color:var(--t-font-tertiary);display:flex;gap:7px;align-items:center}
+.field-row .fv{flex:1;min-width:0}
+.field-input{width:100%;height:28px;border:1px solid transparent;border-radius:6px;padding:0 8px;background:transparent;outline:none}
+.field-input:hover{background:var(--t-bg-hover)}
+.field-input:focus{border-color:var(--t-blue);background:var(--t-bg-primary)}
+select.field-input{appearance:none;cursor:pointer}
+.sp-footer{flex:none;display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--t-border-light)}
+.sp-tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--t-border-light);flex:none}
+.sp-tab{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;font-size:12.5px;
+  color:var(--t-font-secondary);border-bottom:2px solid transparent;margin-bottom:-1px}
+.sp-tab:hover{color:var(--t-font-primary)}
+.sp-tab.active{color:var(--t-font-primary);font-weight:500;border-bottom-color:var(--t-font-primary)}
+.sp-empty{padding:18px 0;color:var(--t-font-tertiary);font-size:12.5px}
+@media (max-width:1100px){ .side-panel{position:fixed;right:0;top:0;bottom:0;margin:0;z-index:60;
+  box-shadow:var(--t-shadow-panel);width:min(400px,92vw)} }
