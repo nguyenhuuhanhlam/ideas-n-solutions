@@ -63,6 +63,10 @@ const NIN_BALLOONTIMEOUT: u32 = 0x0404;
 const WM_TRAY: u32 = WM_USER + 1;
 const WM_PIPELINE_RESULT: u32 = WM_USER + 2;
 pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
+// Developer demo: CLIPTOOL_MENU_DEMO=1 opens the glass menu once at
+// startup (near the bottom-right of the work area), so the menu can be
+// screenshotted and checked without a human right-clicking the tray.
+const WM_MENU_DEMO: u32 = WM_USER + 4;
 
 const MENU_PAUSE: usize = 1001;
 const MENU_SETTINGS: usize = 1002;
@@ -280,7 +284,40 @@ fn write_clipboard_text(hwnd: HWND, text: &str) -> bool {
     }
 }
 
+/// Tray menu: the glass island (see `glass_menu`) in the style of
+/// fursonek/smooth, with the classic popup menu as fallback if the
+/// composition stack is unavailable. Either way the chosen item comes
+/// back as WM_COMMAND with the same MENU_* id.
 fn show_tray_menu(hwnd: HWND) {
+    let paused = state().lock().map(|s| s.paused).unwrap_or(false);
+    let mut point = windows::Win32::Foundation::POINT { x: 0, y: 0 };
+    if unsafe { GetCursorPos(&mut point) }.is_ok() {
+        let items = vec![
+            crate::glass_menu::MenuItem {
+                id: MENU_PAUSE,
+                label: if paused { "Resume".into() } else { "Pause".into() },
+                // Segoe Fluent Icons: Play / Pause.
+                glyph: if paused { '\u{e768}' } else { '\u{e769}' },
+            },
+            crate::glass_menu::MenuItem {
+                id: MENU_SETTINGS,
+                label: "Settings...".into(),
+                glyph: '\u{e713}', // Settings gear
+            },
+            crate::glass_menu::MenuItem {
+                id: MENU_QUIT,
+                label: "Quit".into(),
+                glyph: '\u{e7e8}', // Power
+            },
+        ];
+        if crate::glass_menu::show(hwnd, point, items) {
+            return;
+        }
+    }
+    show_tray_menu_classic(hwnd);
+}
+
+fn show_tray_menu_classic(hwnd: HWND) {
     unsafe {
         let menu = match CreatePopupMenu() {
             Ok(m) => m,
@@ -523,6 +560,12 @@ unsafe extern "system" fn wnd_proc(
             }
             LRESULT(0)
         }
+        WM_MENU_DEMO => {
+            // Open the glass menu at the current cursor position, as
+            // if the tray icon had just been right-clicked there.
+            show_tray_menu(hwnd);
+            LRESULT(0)
+        }
         WM_CONFIG_RELOADED => {
             // Settings window saved config.json; reload it now.
             // `paused` is runtime state, not settings, so it is kept.
@@ -624,6 +667,10 @@ pub fn run(config: AppConfig, config_path: std::path::PathBuf) -> Result<(), Str
         // Clipboard listener (Win32::System::DataExchange in windows 0.58).
         AddClipboardFormatListener(hwnd)
             .map_err(|e| format!("AddClipboardFormatListener failed: {:?}", e))?;
+
+        if std::env::var_os("CLIPTOOL_MENU_DEMO").is_some() {
+            let _ = PostMessageW(hwnd, WM_MENU_DEMO, WPARAM(0), LPARAM(0));
+        }
 
         let mut msg = MSG::default();
         loop {

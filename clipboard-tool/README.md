@@ -141,6 +141,22 @@ cargo build --release
 # optional: .\target\release\clipboard-tool.exe .\config.json
 ```
 
+## Tray menu (glass)
+
+Right-clicking the tray icon opens a small floating island of glass
+instead of the classic popup menu, in the style of
+[fursonek/smooth](https://github.com/fursonek/smooth) (learned, not
+copied): a borderless window drawn entirely by
+Windows.UI.Composition - live backdrop blur, a tint that follows the
+system dark/light theme and accent colour, a 1px rim, a soft shadow
+that follows the corner radius, and DirectWrite text. Opening
+overshoots slightly on a spring, closing never bounces, and the
+selection ring springs between rows; when Windows animations are
+off, everything simply appears. If the composition stack cannot be
+created, the classic popup menu is used instead, so the tray menu
+never just fails to appear. Developer demo: `CLIPTOOL_MENU_DEMO=1`
+opens the menu once at startup at the cursor position.
+
 ## Settings window
 
 Right-click the tray icon and choose Settings (or double-click the
@@ -205,6 +221,7 @@ echo 'www.example.com/?fbclid=XYZ' | cargo run
   DIB parsing, qr-snip security screening); test fixture in
   `tests/fixtures/qr-url.gray` (+ `qr-url.png` for a manual check)
 - `src/win.rs` — Windows-only hidden window, tray, clipboard listener
+- `src/glass_menu.rs` — Windows-only glass tray menu (Windows.UI.Composition)
 - `src/settings_ui.rs` — Windows-only native Win32 settings window
 - `src/main.rs` — entry point, config loading
 - `build.rs`, `clipboard-tool.rc`, `clipboard-tool.manifest` —
