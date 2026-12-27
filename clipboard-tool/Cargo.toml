@@ -2,7 +2,7 @@
 name = "clipboard-tool"
 version = "0.1.0"
 edition = "2021"
-description = "Windows tray clipboard tool: text modules + offline QR scan of copied images, RAM only, decoupled Rust modules"
+description = "Windows tray clipboard tool: offline translator pill + QR scan of copied images, RAM only"
 license = "MIT"
 
 [lib]

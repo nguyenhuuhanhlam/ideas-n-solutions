@@ -96,21 +96,15 @@ const VK_LEFT: usize = 0x25;
 const VK_RIGHT: usize = 0x27;
 const VK_TAB: usize = 0x09;
 
-const PAGES: [(&str, char); 6] = [
+const PAGES: [(&str, char); 3] = [
     ("General", '\u{e713}'),
-    ("Link Detector", '\u{e71b}'),
-    ("Facebook", '\u{e72d}'),
     ("Translator", '\u{e774}'),
-    ("Query Stripper", '\u{e721}'),
-    ("QR Scanner", '\u{e714}'),
+    ("QR Scanner", '\u{ed14}'),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Toggle {
     AutoRun,
-    Overwrite,
-    ModuleEnabled(&'static str),
-    ParamBool(&'static str, &'static str, bool),
     TranslatorEnabled,
     QrEnabled,
     QrCopy,
@@ -118,12 +112,8 @@ enum Toggle {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Field {
-    MaxChars,
-    LinkMaxLen,
-    FbStrip,
     TrWords,
     TrLen,
-    QsHosts,
     QrSide,
 }
 
@@ -132,8 +122,6 @@ enum Act {
     Page(usize),
     Close,
     Toggle(Toggle),
-    Scheme(&'static str),
-    MoveModule(&'static str, i32),
     Field(Field),
 }
 
@@ -325,9 +313,6 @@ impl Painter<'_> {
     fn text(&self, s: &str, x: f32, y: f32, w: f32, h: f32, size: f32, weight: u16, c: D2D1_COLOR_F) {
         self.text_align(s, x, y, w, h, size, weight, c, 0);
     }
-    fn center(&self, s: &str, x: f32, y: f32, w: f32, h: f32, size: f32, weight: u16, c: D2D1_COLOR_F) {
-        self.text_align(s, x, y, w, h, size, weight, c, 1);
-    }
     fn text_align(&self, s: &str, x: f32, y: f32, w: f32, h: f32, size: f32, weight: u16, c: D2D1_COLOR_F, align: u8) {
         let Some(format) = text_format(size * self.scale, weight, align, false) else {
             return;
@@ -423,67 +408,6 @@ impl Painter<'_> {
     }
 }
 
-fn param_bool(config: &AppConfig, module: &str, key: &str, default: bool) -> bool {
-    config
-        .modules
-        .iter()
-        .find(|m| m.id == module)
-        .and_then(|m| m.params.get(key))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(default)
-}
-fn param_string(config: &AppConfig, module: &str, key: &str, default: &str) -> String {
-    config
-        .modules
-        .iter()
-        .find(|m| m.id == module)
-        .and_then(|m| m.params.get(key))
-        .and_then(|v| v.as_str())
-        .unwrap_or(default)
-        .to_string()
-}
-fn param_u64(config: &AppConfig, module: &str, key: &str, default: u64) -> u64 {
-    config
-        .modules
-        .iter()
-        .find(|m| m.id == module)
-        .and_then(|m| m.params.get(key))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(default)
-}
-fn param_list(config: &AppConfig, module: &str, key: &str) -> String {
-    config
-        .modules
-        .iter()
-        .find(|m| m.id == module)
-        .and_then(|m| m.params.get(key))
-        .and_then(|v| v.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|v| v.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
-        .unwrap_or_default()
-}
-fn module_enabled(config: &AppConfig, module: &str) -> bool {
-    config
-        .modules
-        .iter()
-        .find(|m| m.id == module)
-        .map(|m| m.enabled)
-        .unwrap_or(true)
-}
-fn module_name(id: &str) -> &'static str {
-    match id {
-        "link_detector" => "Link Detector",
-        "fbclid_stripper" => "Facebook",
-        "query_stripper" => "Query Stripper",
-        _ => "Module",
-    }
-}
-
 fn para_height(s: &str, w: f32, size: f32, scale: f32) -> f32 {
     let Some(dwrite) = dwrite() else { return 0.0 };
     let Some(format) = text_format(size * scale, 400, 0, false) else {
@@ -559,39 +483,6 @@ impl List<'_> {
         // The whole row is the spot, like Smooth.
         self.spots.push(Spot { x, y, w, h, body: true, act: Act::Toggle(toggle) });
     }
-    fn segments(&mut self, title: &str, sub: &str, items: &[(&'static str, bool)]) {
-        let cell_w = items
-            .iter()
-            .map(|(label, _)| measure(label, 12.5, 600) + 28.0)
-            .fold(0.0f32, f32::max);
-        let total_w = cell_w * items.len() as f32 + 6.0;
-        let Some((x, y, w, h)) = self.card(title, sub, total_w) else { return };
-        let sx = x + w - ROW_PAD - total_w;
-        let sy = y + h / 2.0 - 17.0;
-        if let Some(p) = self.painter {
-            p.fill(sx, sy, total_w, 34.0, self.pal.well);
-        }
-        for (i, (label, on)) in items.iter().enumerate() {
-            let cx = sx + 3.0 + cell_w * i as f32;
-            if let Some(p) = self.painter {
-                if *on {
-                    p.fill(cx, sy + 3.0, cell_w - 3.0, 28.0, self.pal.card);
-                    // Accent underline marks the chosen cell.
-                    p.fill(cx, sy + 31.0, cell_w - 3.0, 2.0, p.accent_color());
-                }
-                let c = if *on { self.pal.text } else { self.pal.dim };
-                p.center(label, cx, sy, cell_w - 3.0, 34.0, 12.5, if *on { 600 } else { 400 }, c);
-            }
-            self.spots.push(Spot {
-                x: cx,
-                y: sy,
-                w: cell_w - 3.0,
-                h: 34.0,
-                body: true,
-                act: Act::Scheme(label),
-            });
-        }
-    }
     fn field(&mut self, title: &str, sub: &str, value: &str, field: Field) {
         let ctl_w = (self.w * 0.38).min(300.0);
         let Some((x, y, w, h)) = self.card(title, sub, ctl_w) else { return };
@@ -635,39 +526,6 @@ impl List<'_> {
         }
         self.spots.push(Spot { x: fx, y: fy, w: ctl_w, h: 34.0, body: true, act: Act::Field(field) });
     }
-    fn module_row(&mut self, id: &'static str, enabled: bool, first: bool, last: bool) {
-        let Some((x, y, w, h)) = self.card(module_name(id), id, 84.0) else { return };
-        for (i, (glyph, delta, disabled)) in [
-            ('\u{e70e}', -1i32, first),
-            ('\u{e70d}', 1i32, last),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let bx = x + w - ROW_PAD - 76.0 + i as f32 * 40.0;
-            let by = y + h / 2.0 - 16.0;
-            if let Some(p) = self.painter {
-                p.fill(bx, by, 36.0, 32.0, self.pal.track);
-                let c = if *disabled { self.pal.faint } else { self.pal.text };
-                p.glyph(*glyph, bx, by, 36.0, 32.0, 13.0, c);
-            }
-            if !disabled {
-                self.spots.push(Spot {
-                    x: bx,
-                    y: by,
-                    w: 36.0,
-                    h: 32.0,
-                    body: true,
-                    act: Act::MoveModule(id, *delta),
-                });
-            }
-        }
-        if let Some(p) = self.painter {
-            if !enabled {
-                p.text("off", x + w - ROW_PAD - 116.0, y, 32.0, h, 12.0, 600, self.pal.faint);
-            }
-        }
-    }
     fn note(&mut self, text: &str) {
         let w = self.w - 8.0;
         let h = match self.painter {
@@ -683,101 +541,20 @@ fn page_rows(list: &mut List, page: usize) {
     match page {
         0 => {
             list.section("Basics");
-            list.toggle("Run automatically", "The pipeline runs on every copy", cfg.auto_run, Toggle::AutoRun);
             list.toggle(
-                "Overwrite clipboard",
-                "Off is dry-run: modules run, the clipboard is untouched",
-                cfg.overwrite_clipboard,
-                Toggle::Overwrite,
+                "Run automatically",
+                "Watch the clipboard for words to translate and images to scan",
+                cfg.auto_run,
+                Toggle::AutoRun,
             );
-            list.field(
-                "Max chars",
-                "Longer text skips the pipeline entirely",
-                &cfg.max_chars.to_string(),
-                Field::MaxChars,
-            );
-            list.section("Module order");
-            let mut modules: Vec<&crate::config::ModuleConfig> = cfg.modules.iter().collect();
-            modules.sort_by_key(|m| m.order);
-            let count = modules.len();
-            for (i, m) in modules.iter().enumerate() {
-                let id: &'static str = match m.id.as_str() {
-                    "link_detector" => "link_detector",
-                    "fbclid_stripper" => "fbclid_stripper",
-                    "query_stripper" => "query_stripper",
-                    _ => continue,
-                };
-                list.module_row(id, m.enabled, i == 0, i + 1 == count);
-            }
-            list.note("Modules run top to bottom on copied text. Changes apply and save immediately; there is no Save button.");
+            list.note("Copy a word or short phrase to see its translation, or copy an image holding a QR code to get its link. Clipboard content is never written to disk. Changes apply and save immediately; there is no Save button.");
         }
         1 => {
-            list.section("Link Detector");
-            list.toggle("Enable this module", "", module_enabled(cfg, "link_detector"), Toggle::ModuleEnabled("link_detector"));
-            list.toggle(
-                "Allow missing scheme",
-                "example.com becomes https://example.com",
-                param_bool(cfg, "link_detector", "allow_missing_scheme", true),
-                Toggle::ParamBool("link_detector", "allow_missing_scheme", true),
-            );
-            list.toggle(
-                "Allow localhost",
-                "",
-                param_bool(cfg, "link_detector", "allow_localhost", true),
-                Toggle::ParamBool("link_detector", "allow_localhost", true),
-            );
-            list.toggle(
-                "Allow IP addresses",
-                "",
-                param_bool(cfg, "link_detector", "allow_ip", true),
-                Toggle::ParamBool("link_detector", "allow_ip", true),
-            );
-            let scheme = param_string(cfg, "link_detector", "default_scheme", "https");
-            list.segments(
-                "Default scheme",
-                "Added when a link has none",
-                &[("http", scheme == "http"), ("https", scheme == "https")],
-            );
-            list.field(
-                "Max length",
-                "Longer text is not treated as a link",
-                &param_u64(cfg, "link_detector", "max_len", 2048).to_string(),
-                Field::LinkMaxLen,
-            );
-        }
-        2 => {
-            list.section("Facebook");
-            list.toggle("Enable this module", "", module_enabled(cfg, "fbclid_stripper"), Toggle::ModuleEnabled("fbclid_stripper"));
-            list.field(
-                "Parameters to strip",
-                "Comma-separated",
-                &param_list(cfg, "fbclid_stripper", "strip"),
-                Field::FbStrip,
-            );
-            list.toggle(
-                "Case-insensitive",
-                "Match parameter names regardless of case",
-                param_bool(cfg, "fbclid_stripper", "case_insensitive", true),
-                Toggle::ParamBool("fbclid_stripper", "case_insensitive", true),
-            );
-        }
-        3 => {
             list.section("Translator");
             list.toggle("Show translation pill", "Copy a word or short phrase to see its meaning", cfg.translator.enabled, Toggle::TranslatorEnabled);
             list.field("Max words", "In a copied phrase", &cfg.translator.max_words.to_string(), Field::TrWords);
             list.field("Max chars", "In a copied phrase", &cfg.translator.max_len.to_string(), Field::TrLen);
             list.note("The translator never overwrites the clipboard: it only shows a pill with the translation of the copied word or short phrase. On a miss it shows nothing.");
-        }
-        4 => {
-            list.section("Query Stripper");
-            list.toggle("Enable this module", "", module_enabled(cfg, "query_stripper"), Toggle::ModuleEnabled("query_stripper"));
-            list.field(
-                "Hosts",
-                "Comma-separated",
-                &param_list(cfg, "query_stripper", "hosts"),
-                Field::QsHosts,
-            );
-            list.note("For these hosts, everything after the ? is removed, including the ? itself. Other hosts are left untouched.");
         }
         _ => {
             list.section("QR Scanner");
@@ -1246,17 +1023,6 @@ fn update_thumb(s: &Settings, show: bool) {
     }
 }
 
-fn set_param(config: &mut AppConfig, module: &str, key: &str, value: serde_json::Value) {
-    if let Some(m) = config.modules.iter_mut().find(|m| m.id == module) {
-        if !m.params.is_object() {
-            m.params = serde_json::json!({});
-        }
-        if let Some(obj) = m.params.as_object_mut() {
-            obj.insert(key.to_string(), value);
-        }
-    }
-}
-
 fn save_and_reload() {
     let (main, result) = SETTINGS.with(|cell| {
         let mut slot = cell.borrow_mut();
@@ -1283,21 +1049,10 @@ fn save_and_reload() {
 
 fn field_value(config: &AppConfig, field: Field) -> String {
     match field {
-        Field::MaxChars => config.max_chars.to_string(),
-        Field::LinkMaxLen => param_u64(config, "link_detector", "max_len", 2048).to_string(),
-        Field::FbStrip => param_list(config, "fbclid_stripper", "strip"),
         Field::TrWords => config.translator.max_words.to_string(),
         Field::TrLen => config.translator.max_len.to_string(),
-        Field::QsHosts => param_list(config, "query_stripper", "hosts"),
         Field::QrSide => config.qr_scanner.max_side.to_string(),
     }
-}
-
-fn parse_list(text: &str) -> Vec<String> {
-    text.split(',')
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect()
 }
 
 /// Validate and write one field into the config. The rules are the
@@ -1305,24 +1060,6 @@ fn parse_list(text: &str) -> Vec<String> {
 fn commit_field(config: &mut AppConfig, field: Field, text: &str) -> Result<(), String> {
     let text = text.trim();
     match field {
-        Field::MaxChars => {
-            config.max_chars = text
-                .parse()
-                .map_err(|_| "Max chars must be an integer".to_string())?;
-        }
-        Field::LinkMaxLen => {
-            let v: u64 = text
-                .parse()
-                .map_err(|_| "Link max length must be an integer".to_string())?;
-            set_param(config, "link_detector", "max_len", serde_json::json!(v));
-        }
-        Field::FbStrip => {
-            let list = parse_list(text);
-            if list.is_empty() {
-                return Err("Strip list is empty; disable the module instead".to_string());
-            }
-            set_param(config, "fbclid_stripper", "strip", serde_json::json!(list));
-        }
         Field::TrWords => {
             config.translator.max_words = text
                 .parse::<usize>()
@@ -1336,13 +1073,6 @@ fn commit_field(config: &mut AppConfig, field: Field, text: &str) -> Result<(), 
                 .ok()
                 .filter(|v| *v >= 1)
                 .ok_or("Translator max chars must be an integer >= 1".to_string())?;
-        }
-        Field::QsHosts => {
-            let list = parse_list(text);
-            if list.is_empty() {
-                return Err("Hosts list is empty; disable the module instead".to_string());
-            }
-            set_param(config, "query_stripper", "hosts", serde_json::json!(list));
         }
         Field::QrSide => {
             config.qr_scanner.max_side = text
@@ -1824,60 +1554,9 @@ fn apply(act: &Act, spot: Option<&Spot>, click_body_x: Option<f32>) {
                 let Some(s) = slot.as_mut() else { return };
                 match toggle {
                     Toggle::AutoRun => s.config.auto_run ^= true,
-                    Toggle::Overwrite => s.config.overwrite_clipboard ^= true,
-                    Toggle::ModuleEnabled(id) => {
-                        if let Some(m) = s.config.modules.iter_mut().find(|m| m.id == *id) {
-                            m.enabled ^= true;
-                        }
-                    }
-                    Toggle::ParamBool(module, key, default) => {
-                        let now = param_bool(&s.config, module, key, *default);
-                        set_param(&mut s.config, module, key, serde_json::json!(!now));
-                    }
                     Toggle::TranslatorEnabled => s.config.translator.enabled ^= true,
                     Toggle::QrEnabled => s.config.qr_scanner.enabled ^= true,
                     Toggle::QrCopy => s.config.qr_scanner.copy_on_click ^= true,
-                }
-            });
-            save_and_reload();
-            paint_body();
-        }
-        Act::Scheme(scheme) => {
-            SETTINGS.with(|cell| {
-                if let Some(s) = cell.borrow_mut().as_mut() {
-                    set_param(
-                        &mut s.config,
-                        "link_detector",
-                        "default_scheme",
-                        serde_json::Value::String(scheme.to_string()),
-                    );
-                }
-            });
-            save_and_reload();
-            paint_body();
-        }
-        Act::MoveModule(id, delta) => {
-            SETTINGS.with(|cell| {
-                let mut slot = cell.borrow_mut();
-                let Some(s) = slot.as_mut() else { return };
-                let mut order: Vec<String> = {
-                    let mut modules: Vec<&crate::config::ModuleConfig> =
-                        s.config.modules.iter().collect();
-                    modules.sort_by_key(|m| m.order);
-                    modules.iter().map(|m| m.id.clone()).collect()
-                };
-                if let Some(pos) = order.iter().position(|m| m == id) {
-                    let target = pos as i32 + delta;
-                    if target >= 0 && (target as usize) < order.len() {
-                        order.swap(pos, target as usize);
-                        for (i, module_id) in order.iter().enumerate() {
-                            if let Some(m) =
-                                s.config.modules.iter_mut().find(|m| &m.id == module_id)
-                            {
-                                m.order = (i + 1) as u32;
-                            }
-                        }
-                    }
                 }
             });
             save_and_reload();

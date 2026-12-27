@@ -42,7 +42,7 @@ use std::sync::LazyLock;
 /// The dictionary, parsed once from `assets/dictionary.tsv`.
 /// Keys are already lowercased and whitespace-normalised in the file.
 static DICTIONARY: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
-    include_str!("../../assets/dictionary.tsv")
+    include_str!("../assets/dictionary.tsv")
         .lines()
         .filter(|line| !line.trim().is_empty())
         .filter_map(|line| line.split_once('\t'))
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn dictionary_file_parses_with_unique_keys() {
-        let lines: Vec<&str> = include_str!("../../assets/dictionary.tsv")
+        let lines: Vec<&str> = include_str!("../assets/dictionary.tsv")
             .lines()
             .filter(|line| !line.trim().is_empty())
             .collect();

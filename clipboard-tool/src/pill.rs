@@ -63,7 +63,7 @@ impl PillKind {
         match self {
             // Segoe Fluent Icons: LocaleLanguage / Camera.
             PillKind::Translator => '\u{e774}',
-            PillKind::Qr => '\u{e714}',
+            PillKind::Qr => '\u{ed14}',
         }
     }
     fn dismiss_ms(&self) -> u32 {

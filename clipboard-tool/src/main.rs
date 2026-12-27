@@ -32,19 +32,16 @@ fn main() {
 
     #[cfg(not(windows))]
     {
-        // Non-Windows build: the tray / clipboard listener is Windows-only.
-        // This path exists so the core (modules, pipeline, config) can be
-        // developed and tested on Linux. On Windows, `win::run` above is
-        // the real entry point.
+        // Non-Windows build: the tray / clipboard listener is
+        // Windows-only. This path exists so the translator and
+        // config can be developed and tested on Linux.
         println!("clipboard-tool: Windows-only tray app.");
-        println!("This non-Windows build only demonstrates the pipeline.");
-        println!("Config: auto_run={}, overwrite={}, modules={:?}",
-            config.auto_run,
-            config.overwrite_clipboard,
-            config.modules.iter().map(|m| &m.id).collect::<Vec<_>>());
-        // Demo: read stdin lines, print pipeline output. Useful for
-        // smoke-testing the two modules without a Windows machine.
-        use clipboard_tool::pipeline::run_pipeline;
+        println!(
+            "Config: auto_run={}, translator={}, qr_scanner={}",
+            config.auto_run, config.translator.enabled, config.qr_scanner.enabled
+        );
+        // Demo: read stdin lines, print the translation a pill
+        // would show on Windows.
         use std::io::BufRead;
         let stdin = std::io::stdin();
         for line in stdin.lock().lines() {
@@ -53,20 +50,13 @@ fn main() {
             if line.is_empty() {
                 continue;
             }
-            let result = run_pipeline(line, &config);
-            println!("{} -> {}", line, result.output);
-            if let Some(err) = result.error {
-                eprintln!("pipeline error: {}", err);
-            }
-            // Balloon demo: on Linux there is no tray, so print what
-            // the balloon would show on Windows.
             if config.translator.enabled {
-                if let Some((word, gloss)) = clipboard_tool::modules::translator::translate(
+                if let Some((word, gloss)) = clipboard_tool::translator::translate(
                     line,
                     config.translator.max_words,
                     config.translator.max_len,
                 ) {
-                    println!("balloon: {} -> {}", word, gloss);
+                    println!("pill: {} -> {}", word, gloss);
                 }
             }
         }

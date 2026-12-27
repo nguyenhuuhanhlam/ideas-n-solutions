@@ -45,6 +45,15 @@
 //! worker thread. Decoded text over 2048 chars is refused: a QR
 //! code can hold at most ~3 KB, and a balloon cannot show it anyway.
 
+fn debug_log(msg: &str) {
+    if let Ok(path) = std::env::var("CLIPTOOL_MENU_LOG") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{}", msg);
+        }
+    }
+}
+
 /// One security warning from the qr-snip screening step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QrWarning {
@@ -280,7 +289,8 @@ fn try_decode(gray: &[u8], width: usize, height: usize) -> Option<String> {
 /// Grayscale luminance, the same BT.601 weights qr-snip uses
 /// (`0.299 R + 0.587 G + 0.114 B`).
 fn luminance(r: u8, g: u8, b: u8) -> u8 {
-    (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32).round() as u8
+    // BT.601 in fixed point: 0.299/0.587/0.114 scaled by 256.
+    ((77 * r as u32 + 150 * g as u32 + 29 * b as u32 + 128) >> 8) as u8
 }
 
 /// White quiet-zone border (~10% each side), as in qr-snip pass 1.
@@ -404,11 +414,31 @@ pub fn decode_grayscale(gray: &[u8], width: usize, height: usize) -> Option<Stri
     if gray.len() != width * height {
         return None;
     }
+    let t0 = std::time::Instant::now();
     // Pre-pass: bound the work for huge screenshots.
     let (gray, width, height) = downscale_to_max_side(gray, width, height, MAX_SIDE);
+    debug_log(&format!("qr stage downscale {}ms {}x{}", t0.elapsed().as_millis(), width, height));
+    // Pass -1: large images first at reduced size. A QR filling a
+    // 1160px copy decodes several times faster at ~640px, and the
+    // full-size pass below still runs on a miss, so a small code
+    // inside a big screenshot loses nothing but one cheap attempt.
+    if width.min(height) >= 700 {
+        let (small, sw, sh) = downscale_to_max_side(&gray, width, height, 640);
+        if let Some(text) = try_decode(&small, sw, sh) {
+            debug_log(&format!("qr stage small {}ms hit", t0.elapsed().as_millis()));
+            return Some(text);
+        }
+    }
+    // Pass 0: as-is. Most copied QR images already carry their
+    // quiet zone; skipping the pad copy is the common fast path.
+    if let Some(text) = try_decode(&gray, width, height) {
+        debug_log(&format!("qr stage raw {}ms hit", t0.elapsed().as_millis()));
+        return Some(text);
+    }
     // Pass 1: original + quiet-zone border.
     let (padded, pw, ph) = pad_quiet_zone(&gray, width, height);
     if let Some(text) = try_decode(&padded, pw, ph) {
+        debug_log(&format!("qr stage {} {}ms hit", "pad+try1", t0.elapsed().as_millis()));
         return Some(text);
     }
     // Pass 2: inverted (white-on-black QR).
@@ -441,6 +471,7 @@ pub fn decode_grayscale(gray: &[u8], width: usize, height: usize) -> Option<Stri
             return Some(text);
         }
     }
+    debug_log(&format!("qr stage all {}ms miss", t0.elapsed().as_millis()));
     None
 }
 
@@ -467,7 +498,8 @@ fn read_i32_le(bytes: &[u8], at: usize) -> Option<i32> {
 /// Parse raw clipboard DIB bytes (`BITMAPINFOHEADER`, 40 bytes, or
 /// `BITMAPV5HEADER`, 124 bytes) into a grayscale buffer.
 ///
-/// Supported: uncompressed (`BI_RGB`) 24-bit BGR, 32-bit BGRA and
+/// Supported: uncompressed (`BI_RGB`) and `BI_BITFIELDS` 24-bit
+/// BGR, 32-bit BGRA and
 /// 8-bit palettised images, bottom-up (positive height, the usual
 /// clipboard case) and top-down (negative height). A fully
 /// transparent pixel counts as white, so a QR code copied with an
@@ -484,7 +516,9 @@ pub fn parse_dib_to_grayscale(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
     let bit_count = read_u16_le(bytes, 14)?;
     let compression = read_u32_le(bytes, 16)?;
     let colors_used = read_u32_le(bytes, 32).unwrap_or(0);
-    if width <= 0 || height_raw == 0 || planes != 1 || compression != 0 {
+    // BI_RGB (0) or BI_BITFIELDS (3): browsers write 32-bit DIBs
+    // with compression=3 and three channel masks after the header.
+    if width <= 0 || height_raw == 0 || planes != 1 || !matches!(compression, 0 | 3) {
         return None;
     }
     if !matches!(bit_count, 8 | 24 | 32) {
@@ -507,11 +541,35 @@ pub fn parse_dib_to_grayscale(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
     } else {
         0
     };
-    let pixels_offset = header_size + palette_entries * 4;
+    // BI_BITFIELDS with a 40-byte header stores R/G/B masks (3
+    // DWORDs) between header and pixels; larger headers carry the
+    // masks inside themselves.
+    let mask_bytes = if compression == 3 && header_size == 40 { 12 } else { 0 };
+    let pixels_offset = header_size + mask_bytes + palette_entries * 4;
     let need = pixels_offset.checked_add(stride.checked_mul(height)?)?;
     if bytes.len() < need {
         return None;
     }
+    // Snipping Tool writes 32-bit DIBs with alpha = 0 everywhere.
+    // A fully transparent alpha channel means "no alpha", not
+    // "invisible": only honour alpha when some pixel uses it.
+    // Sampled alpha check: every 16th pixel is plenty to tell a
+    // real alpha channel from Snipping Tool's all-zero one.
+    let use_alpha = bit_count == 32
+        && (0..height).step_by(4).any(|y| {
+            let row = &bytes[pixels_offset + y * stride..];
+            (0..width).step_by(4).any(|x| row[x * 4 + 3] >= 128)
+        });
+    let (rm, gm, bm) = if compression == 3 {
+        (
+            read_u32_le(bytes, 40).unwrap_or(0x00FF_0000),
+            read_u32_le(bytes, 44).unwrap_or(0x0000_FF00),
+            read_u32_le(bytes, 48).unwrap_or(0x0000_00FF),
+        )
+    } else {
+        (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
+    };
+    let standard_masks = (rm, gm, bm) == (0x00FF_0000, 0x0000_FF00, 0x0000_00FF);
     let mut gray = vec![0u8; width * height];
     for y in 0..height {
         let src_y = if top_down { y } else { height - 1 - y };
@@ -520,8 +578,26 @@ pub fn parse_dib_to_grayscale(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
             let g = match bit_count {
                 32 => {
                     let p = &row[x * 4..];
-                    let (b, g, r, a) = (p[0], p[1], p[2], p[3]);
-                    if a < 128 {
+                    let (b, g, r, a) = if compression == 3 && !standard_masks {
+                        let px = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                        let chan = |mask: u32| -> u8 {
+                            if mask == 0 {
+                                return 0;
+                            }
+                            let shift = mask.trailing_zeros();
+                            let bits = mask.count_ones();
+                            let v = (px & mask) >> shift;
+                            if bits >= 8 {
+                                (v >> (bits - 8)) as u8
+                            } else {
+                                ((v << (8 - bits)) | (v >> (2 * bits - 8).min(bits))) as u8
+                            }
+                        };
+                        (chan(bm), chan(gm), chan(rm), p[3])
+                    } else {
+                        (p[0], p[1], p[2], p[3])
+                    };
+                    if use_alpha && a < 128 {
                         255
                     } else {
                         luminance(r, g, b)
@@ -561,7 +637,7 @@ mod tests {
     // border, 222x222px), generated with segno. Format: u32 LE
     // width, u32 LE height, then width*height grayscale bytes.
     fn fixture_gray() -> (Vec<u8>, usize, usize) {
-        let raw = include_bytes!("../../tests/fixtures/qr-url.gray");
+        let raw = include_bytes!("../tests/fixtures/qr-url.gray");
         let w = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]) as usize;
         let h = u32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]) as usize;
         assert_eq!(raw.len(), 8 + w * h, "fixture size mismatch");
@@ -573,6 +649,70 @@ mod tests {
         let (gray, w, h) = fixture_gray();
         assert_eq!(
             decode_grayscale(&gray, w, h).as_deref(),
+            Some("https://example.com/test?x=1")
+        );
+    }
+
+
+    #[test]
+    fn dib_32bit_alpha_zero_still_decodes() {
+        // Snipping Tool writes alpha = 0 on every pixel; that must
+        // be read as opaque, not as a blank white image.
+        let (gray, w, h) = fixture_gray();
+        let stride = (w * 32 + 31) / 32 * 4;
+        let mut dib = vec![0u8; 40 + stride * h];
+        dib[0..4].copy_from_slice(&40u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&(w as i32).to_le_bytes());
+        dib[8..12].copy_from_slice(&(h as i32).to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        for y in 0..h {
+            let src_y = h - 1 - y;
+            for x in 0..w {
+                let g = gray[src_y * w + x];
+                let p = 40 + y * stride + x * 4;
+                dib[p] = g;
+                dib[p + 1] = g;
+                dib[p + 2] = g;
+                dib[p + 3] = 0;
+            }
+        }
+        assert_eq!(
+            decode_dib(&dib).as_deref(),
+            Some("https://example.com/test?x=1")
+        );
+    }
+
+
+    #[test]
+    fn dib_32bit_bitfields_decodes() {
+        // Browsers write compression=3 (BI_BITFIELDS) with R/G/B
+        // masks after the 40-byte header.
+        let (gray, w, h) = fixture_gray();
+        let stride = (w * 32 + 31) / 32 * 4;
+        let mut dib = vec![0u8; 40 + 12 + stride * h];
+        dib[0..4].copy_from_slice(&40u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&(w as i32).to_le_bytes());
+        dib[8..12].copy_from_slice(&(h as i32).to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        dib[16..20].copy_from_slice(&3u32.to_le_bytes());
+        dib[40..44].copy_from_slice(&0x00FF_0000u32.to_le_bytes());
+        dib[44..48].copy_from_slice(&0x0000_FF00u32.to_le_bytes());
+        dib[48..52].copy_from_slice(&0x0000_00FFu32.to_le_bytes());
+        for y in 0..h {
+            let src_y = h - 1 - y;
+            for x in 0..w {
+                let g = gray[src_y * w + x];
+                let p = 52 + y * stride + x * 4;
+                dib[p] = g;
+                dib[p + 1] = g;
+                dib[p + 2] = g;
+                dib[p + 3] = 255;
+            }
+        }
+        assert_eq!(
+            decode_dib(&dib).as_deref(),
             Some("https://example.com/test?x=1")
         );
     }

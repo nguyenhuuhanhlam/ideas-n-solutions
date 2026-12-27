@@ -1,30 +1,26 @@
 //! Windows-only frame: hidden window + tray icon + clipboard listener.
 //!
-//! This is the frame the core plugs into. It owns NO module logic and
-//! NO storage: on `WM_CLIPBOARDUPDATE` it snapshots the text, hands it
-//! to the pipeline on a worker thread, and writes back at most once.
-//! When the clipboard holds no text but a DIB image, it instead hands
-//! the image bytes to the QR scanner on a worker thread: on a QR hit
-//! it shows a tray balloon suggesting the decoded link (a click on
-//! that balloon copies the link; the image itself is never
-//! overwritten automatically), and on a miss it shows nothing.
+//! Two notifiers hang off `WM_CLIPBOARDUPDATE`: copied text goes to
+//! the translator, a copied image (no text) goes to the QR scanner,
+//! each on a worker thread. A hit shows a glass pill (classic tray
+//! balloon as fallback); a miss shows nothing. Neither notifier
+//! writes the clipboard: only a click on a QR pill copies its link.
 //!
-//! Loop protection: the hash of the last text *we* wrote is kept in RAM.
-//! A clipboard update whose hash matches it is our own write and is
-//! ignored, so the pipeline never re-processes its own output.
+//! Loop protection: the hash of the last text *we* wrote (a QR link
+//! click, or copy/cut from a settings field) is kept in RAM. A
+//! clipboard update whose hash matches it is our own write and is
+//! ignored, so it never re-triggers the translator.
 //!
-//! Stale-result protection: every copy gets a sequence number. Only the
-//! newest sequence may write back; an older pipeline result that lands
-//! late is discarded instead of overwriting a newer copy.
+//! Stale-result protection: every copy gets a sequence number. Only
+//! the newest sequence may show its pill; a slow lookup for an older
+//! copy is discarded.
 //!
-//! Settings window: a native Win32 modeless window (see
-//! `settings_ui`), on this same thread. It edits a copy of the config,
-//! writes `config.json` on Save, and posts `WM_CONFIG_RELOADED` here
-//! so the core reloads immediately without a restart. Closing it
-//! without saving discards the copy.
+//! Settings: the glass panel (see `settings_glass`) applies and
+//! saves immediately; the classic window (see `settings_ui`) is the
+//! fallback. Both post `WM_CONFIG_RELOADED` here so the core reloads
+//! without a restart.
 
 use crate::config::AppConfig;
-use crate::pipeline::run_pipeline;
 use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock};
 use windows::core::{w, PCWSTR};
@@ -61,7 +57,7 @@ const WM_LBUTTONDBLCLK: u32 = 0x0203;
 const NIN_BALLOONUSERCLICK: u32 = 0x0405;
 const NIN_BALLOONTIMEOUT: u32 = 0x0404;
 const WM_TRAY: u32 = WM_USER + 1;
-const WM_PIPELINE_RESULT: u32 = WM_USER + 2;
+const WM_NOTIFIER_RESULT: u32 = WM_USER + 2;
 pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
 // Developer demo: CLIPTOOL_MENU_DEMO=1 opens the glass menu once at
 // startup (near the bottom-right of the work area), so the menu can be
@@ -70,7 +66,7 @@ const WM_MENU_DEMO: u32 = WM_USER + 4;
 const WM_PILL_DEMO: u32 = WM_USER + 6;
 const WM_SETTINGS_DEMO: u32 = WM_USER + 7;
 /// Settings wrote the clipboard itself (copy/cut from a text field):
-/// wparam carries the hash so the pipeline ignores our own write.
+/// wparam carries the hash so the translator ignores our own write.
 pub const WM_GUARD_HASH: u32 = WM_USER + 8;
 
 const MENU_PAUSE: usize = 1001;
@@ -90,16 +86,8 @@ struct State {
     last_balloon_action: Option<String>,
 }
 
-struct PipelineOutput {
-    seq: u64,
-    output: String,
-    changed: bool,
-}
-
-/// A translator hit waiting to be shown as a tray balloon. Kept
-/// separate from pipeline output on purpose: a balloon is never a
-/// clipboard write, and it is shown from the Win32 thread, never
-/// from the worker thread.
+/// A notifier hit waiting to be shown. It is shown from the Win32
+/// thread, never from the worker thread.
 ///
 /// `action` is the text a click on this balloon copies to the
 /// clipboard (`Some` for a QR balloon, `None` for a translator
@@ -112,7 +100,6 @@ struct BalloonOutput {
 }
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-static RESULT_QUEUE: OnceLock<Mutex<VecDeque<PipelineOutput>>> = OnceLock::new();
 static BALLOON_QUEUE: OnceLock<Mutex<VecDeque<BalloonOutput>>> = OnceLock::new();
 
 fn state() -> &'static Mutex<State> {
@@ -126,10 +113,6 @@ fn state() -> &'static Mutex<State> {
             last_balloon_action: None,
         })
     })
-}
-
-fn result_queue() -> &'static Mutex<VecDeque<PipelineOutput>> {
-    RESULT_QUEUE.get_or_init(|| Mutex::new(VecDeque::new()))
 }
 
 fn balloon_queue() -> &'static Mutex<VecDeque<BalloonOutput>> {
@@ -295,8 +278,7 @@ fn write_clipboard_text(hwnd: HWND, text: &str) -> bool {
 /// to the clipboard (the image the user copied is replaced only now,
 /// by an explicit click - never automatically). A translator gloss
 /// has no action, so its click does nothing. The write is
-/// hash-guarded like a pipeline write, so it never re-triggers the
-/// pipeline on itself.
+/// hash-guarded, so it never re-triggers the translator on itself.
 fn balloon_clicked(hwnd: HWND) {
     let (action, copy_on_click) = {
         let mut s = state().lock().unwrap();
@@ -410,8 +392,17 @@ unsafe extern "system" fn wnd_proc(
                 let s = state().lock().unwrap();
                 (s.paused, s.config.auto_run, s.config.clone())
             };
+            crate::glass::debug_log(&format!(
+                "clipboard update paused={} auto_run={} qr_enabled={}",
+                paused, auto_run, config.qr_scanner.enabled
+            ));
             if !paused && auto_run {
                 if let Some(text) = read_clipboard_text(hwnd) {
+                    crate::glass::debug_log(&format!(
+                        "text path: {} chars, dib also present: {}",
+                        text.chars().count(),
+                        read_clipboard_dib(hwnd).map(|d| d.len()).unwrap_or(0)
+                    ));
                     if !text.is_empty() && hash_text(&text) != state().lock().unwrap().last_written_hash
                     {
                         let seq = {
@@ -423,21 +414,12 @@ unsafe extern "system" fn wnd_proc(
                         // across the thread boundary and rebuild it there.
                         let hwnd_addr = hwnd.0 as isize;
                         std::thread::spawn(move || {
-                            let result = run_pipeline(&text, &config);
-                            if result.changed {
-                                result_queue().lock().unwrap().push_back(PipelineOutput {
-                                    seq,
-                                    output: result.output,
-                                    changed: true,
-                                });
-                            }
-                            // Translator: runs on the *original* text,
-                            // never on pipeline output, and never writes
-                            // the clipboard. A miss (or a non-candidate)
-                            // pushes nothing, so there is no balloon spam.
+                            // Translator: never writes the clipboard.
+                            // A miss (or a non-candidate) pushes
+                            // nothing, so there is no pill spam.
                             if config.translator.enabled {
                                 if let Some((word, gloss)) =
-                                    crate::modules::translator::translate(
+                                    crate::translator::translate(
                                         &text,
                                         config.translator.max_words,
                                         config.translator.max_len,
@@ -454,7 +436,7 @@ unsafe extern "system" fn wnd_proc(
                             unsafe {
                                 let hwnd2 = HWND(hwnd_addr as *mut std::ffi::c_void);
                                 let _ =
-                                    PostMessageW(hwnd2, WM_PIPELINE_RESULT, WPARAM(0), LPARAM(0));
+                                    PostMessageW(hwnd2, WM_NOTIFIER_RESULT, WPARAM(0), LPARAM(0));
                             }
                         });
                     }
@@ -466,7 +448,12 @@ unsafe extern "system" fn wnd_proc(
                     // a balloon. A miss pushes nothing: no balloon
                     // spam for every screenshot. The image itself is
                     // never overwritten.
-                    if let Some(dib) = read_clipboard_dib(hwnd) {
+                    let dib = read_clipboard_dib(hwnd);
+                    crate::glass::debug_log(&format!(
+                        "image path: dib bytes = {}",
+                        dib.as_ref().map(|d| d.len()).unwrap_or(0)
+                    ));
+                    if let Some(dib) = dib {
                         let seq = {
                             let mut s = state().lock().unwrap();
                             s.seq += 1;
@@ -480,19 +467,48 @@ unsafe extern "system" fn wnd_proc(
                             } else {
                                 qr_config.max_side
                             };
+                            crate::glass::debug_log(&format!(
+                                "dib header={} w={} h={} planes={} bitcount={} compression={} colors_used={} size_image={}",
+                                u32::from_le_bytes([dib[0], dib[1], dib[2], dib[3]]),
+                                i32::from_le_bytes([dib[4], dib[5], dib[6], dib[7]]),
+                                i32::from_le_bytes([dib[8], dib[9], dib[10], dib[11]]),
+                                u16::from_le_bytes([dib[12], dib[13]]),
+                                u16::from_le_bytes([dib[14], dib[15]]),
+                                u32::from_le_bytes([dib[16], dib[17], dib[18], dib[19]]),
+                                u32::from_le_bytes([dib[32], dib[33], dib[34], dib[35]]),
+                                u32::from_le_bytes([dib[20], dib[21], dib[22], dib[23]])
+                            ));
+                            let t_parse = std::time::Instant::now();
                             let hit = (|| {
                                 let (gray, w, h) =
-                                    crate::modules::qr_scanner::parse_dib_to_grayscale(
+                                    crate::qr_scanner::parse_dib_to_grayscale(
                                         &dib,
                                     )?;
+                                let dark = gray.iter().filter(|&&g| g < 128).count();
+                                crate::glass::debug_log(&format!(
+                                    "dib parsed {}x{} dark={:.1}% header={} bitcount={}",
+                                    w,
+                                    h,
+                                    dark as f32 * 100.0 / gray.len() as f32,
+                                    u32::from_le_bytes([dib[0], dib[1], dib[2], dib[3]]),
+                                    u16::from_le_bytes([dib[14], dib[15]])
+                                ));
                                 if w > max_side || h > max_side {
                                     return None;
                                 }
-                                crate::modules::qr_scanner::decode_grayscale(&gray, w, h)
+                                crate::glass::debug_log(&format!(
+                                    "qr stage parse {}ms",
+                                    t_parse.elapsed().as_millis()
+                                ));
+                                crate::qr_scanner::decode_grayscale(&gray, w, h)
                             })();
+                            crate::glass::debug_log(&format!(
+                                "qr decode hit: {}",
+                                hit.is_some()
+                            ));
                             if let Some(raw) = hit {
                                 let (title, body, copy_text) =
-                                    crate::modules::qr_scanner::balloon_for(&raw);
+                                    crate::qr_scanner::balloon_for(&raw);
                                 balloon_queue().lock().unwrap().push_back(BalloonOutput {
                                     seq,
                                     title,
@@ -503,7 +519,7 @@ unsafe extern "system" fn wnd_proc(
                                     let hwnd2 = HWND(hwnd_addr as *mut std::ffi::c_void);
                                     let _ = PostMessageW(
                                         hwnd2,
-                                        WM_PIPELINE_RESULT,
+                                        WM_NOTIFIER_RESULT,
                                         WPARAM(0),
                                         LPARAM(0),
                                     );
@@ -515,23 +531,7 @@ unsafe extern "system" fn wnd_proc(
             }
             LRESULT(0)
         }
-        WM_PIPELINE_RESULT => {
-            let mut queue = result_queue().lock().unwrap();
-            while let Some(item) = queue.pop_front() {
-                let (current_seq, overwrite) = {
-                    let s = state().lock().unwrap();
-                    (s.seq, s.config.overwrite_clipboard)
-                };
-                if item.seq != current_seq || !item.changed || !overwrite {
-                    continue;
-                }
-                {
-                    let mut s = state().lock().unwrap();
-                    s.last_written_hash = hash_text(&item.output);
-                }
-                write_clipboard_text(hwnd, &item.output);
-            }
-            drop(queue);
+        WM_NOTIFIER_RESULT => {
             // Balloons: only the newest copy's balloon is shown, so a
             // slow lookup never pops up a translation for an older copy.
             let balloons: Vec<BalloonOutput> = {
