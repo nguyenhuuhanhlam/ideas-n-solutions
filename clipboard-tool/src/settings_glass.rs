@@ -661,7 +661,7 @@ fn place_frame(frame: &ContainerVisual, spot: &Spot, scale: f32, glide_from: Opt
                     let _ = frame.StartAnimation(&HSTRING::from(axis), &anim);
                 }
             }
-            fade(&compositor, frame, 0.0, 1.0, 100);
+            put_opacity(&compositor, frame, 1.0);
         } else {
             let _ = frame.SetOpacity(1.0);
         }
@@ -676,7 +676,18 @@ fn place_frame(frame: &ContainerVisual, spot: &Spot, scale: f32, glide_from: Opt
                 }
             }
         }
-        fade(&compositor, frame, 0.0, 1.0, 100);
+        put_opacity(&compositor, frame, 1.0);
+    }
+}
+
+/// Set opacity at once via a 1ms keyframe: stopping an animation
+/// and setting the value is skipped by the compositor when it
+/// believes the value is already there.
+fn put_opacity(compositor: &windows::UI::Composition::Compositor, frame: &ContainerVisual, value: f32) {
+    if let Ok(anim) = compositor.CreateScalarKeyFrameAnimation() {
+        let _ = anim.InsertKeyFrame(1.0, value);
+        let _ = anim.SetDuration(windows::Foundation::TimeSpan { Duration: 10_000 });
+        let _ = frame.StartAnimation(&HSTRING::from("Opacity"), &anim);
     }
 }
 
@@ -1605,7 +1616,9 @@ fn set_hover(index: Option<usize>) {
         let prev_pos = s.hover_pos;
         match index.and_then(|i| s.spots.get(i).cloned()) {
             Some(spot) if spot.body => {
-                hide_frame(&s.hover_chrome.clone(), reduced);
+                if matches!(prev_pos, Some((false, _, _))) {
+                    hide_frame(&s.hover_chrome.clone(), reduced);
+                }
                 let glide = prev_pos
                     .filter(|(body, _, _)| *body)
                     .map(|(_, x, y)| (x, y));
@@ -1613,7 +1626,9 @@ fn set_hover(index: Option<usize>) {
                 s.hover_pos = Some((true, spot.x * scale, spot.y * scale));
             }
             Some(spot) => {
-                hide_frame(&s.hover_body.clone(), reduced);
+                if matches!(prev_pos, Some((true, _, _))) {
+                    hide_frame(&s.hover_body.clone(), reduced);
+                }
                 let glide = prev_pos
                     .filter(|(body, _, _)| !*body)
                     .map(|(_, x, y)| (x, y));
@@ -1621,8 +1636,11 @@ fn set_hover(index: Option<usize>) {
                 s.hover_pos = Some((false, spot.x * scale, spot.y * scale));
             }
             None => {
-                hide_frame(&s.hover_body.clone(), reduced);
-                hide_frame(&s.hover_chrome.clone(), reduced);
+                match prev_pos {
+                    Some((true, _, _)) => hide_frame(&s.hover_body.clone(), reduced),
+                    Some((false, _, _)) => hide_frame(&s.hover_chrome.clone(), reduced),
+                    None => {}
+                }
                 s.hover_pos = None;
             }
         }
@@ -1638,7 +1656,9 @@ fn set_focus(index: Option<usize>) {
         let reduced = s.reduced_motion;
         match index.and_then(|i| s.spots.get(i).cloned()) {
             Some(spot) if spot.body => {
-                hide_frame(&s.ring_chrome.clone(), reduced);
+                if matches!(s.ring_pos, Some((false, _, _))) {
+                    hide_frame(&s.ring_chrome.clone(), reduced);
+                }
                 let glide = s.ring_pos.filter(|(body, _, _)| *body).map(|(_, x, y)| (x, y));
                 place_frame(&s.ring_body.clone(), &spot, scale, glide, reduced, s.pal.accent);
                 s.ring_pos = Some((true, spot.x * scale, spot.y * scale));
@@ -1657,14 +1677,19 @@ fn set_focus(index: Option<usize>) {
                 }
             }
             Some(spot) => {
-                hide_frame(&s.ring_body.clone(), reduced);
+                if matches!(s.ring_pos, Some((true, _, _))) {
+                    hide_frame(&s.ring_body.clone(), reduced);
+                }
                 let glide = s.ring_pos.filter(|(body, _, _)| !*body).map(|(_, x, y)| (x, y));
                 place_frame(&s.ring_chrome.clone(), &spot, scale, glide, reduced, s.pal.accent);
                 s.ring_pos = Some((false, spot.x * scale, spot.y * scale));
             }
             None => {
-                hide_frame(&s.ring_body.clone(), reduced);
-                hide_frame(&s.ring_chrome.clone(), reduced);
+                match s.ring_pos {
+                    Some((true, _, _)) => hide_frame(&s.ring_body.clone(), reduced),
+                    Some((false, _, _)) => hide_frame(&s.ring_chrome.clone(), reduced),
+                    None => {}
+                }
                 s.ring_pos = None;
             }
         }
@@ -1734,7 +1759,18 @@ unsafe extern "system" fn settings_wnd_proc(
     match msg {
         WM_MOUSEMOVE => {
             let (x, y) = local_dip(lparam);
-            set_hover(spot_at(x, y));
+            // Sticky hover: gaps between rows must not toggle the
+            // frame off and on while the pointer crosses them
+            // (that read as flicker on the selected item). Keep
+            // the current hover until another spot or the panel
+            // edge; WM_MOUSELEAVE clears it.
+            match spot_at(x, y) {
+                Some(index) => set_hover(Some(index)),
+                None if !(0.0..PANEL_W).contains(&x) || !(0.0..PANEL_H).contains(&y) => {
+                    set_hover(None)
+                }
+                None => {}
+            }
             unsafe {
                 let mut tme = TRACKMOUSEEVENT {
                     cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

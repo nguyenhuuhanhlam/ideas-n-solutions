@@ -334,6 +334,7 @@ fn set_hover(row: Option<usize>) {
         if menu.closing || menu.hover == row {
             return;
         }
+        let was_hidden = menu.hover.is_none();
         menu.hover = row;
         match row {
             Some(r) => {
@@ -353,7 +354,11 @@ fn set_hover(row: Option<usize>) {
                             .selection
                             .StartAnimation(&HSTRING::from("Offset.Y"), &anim);
                     }
-                    fade(&compositor, &menu.selection, 0.0, 1.0, 120);
+                    // Fade in only from hidden; restarting 0->1
+                    // on every row change reads as flicker.
+                    if was_hidden {
+                        fade(&compositor, &menu.selection, 0.0, 1.0, 120);
+                    }
                 }
                 menu.sel_y = target_y;
             }
