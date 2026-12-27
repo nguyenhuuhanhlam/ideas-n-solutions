@@ -83,7 +83,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const MENU_W: f32 = 232.0;
 const PAD: f32 = 6.0;
 const ROW_H: f32 = 36.0;
-const RADIUS: f32 = 18.0;
+const RADIUS: f32 = 0.0; // square corners, per user preference (2026-12-27)
 const MARGIN: f32 = 44.0; // transparent room around the glass for its shadow
 const GLYPH_X: f32 = 16.0;
 const LABEL_X: f32 = 44.0;
@@ -702,7 +702,7 @@ fn build_visuals(
     let glow = compositor.CreateSpriteVisual().ok()?;
     glow.SetSize(Vector2 { X: sel_w, Y: sel_h }).ok()?;
     glow.SetBrush(&compositor.CreateColorBrushWithColor(pal.glow).ok()?).ok()?;
-    let glow_geo = rounded_geometry(compositor, sel_w, sel_h, 10.0 * scale)?;
+    let glow_geo = rounded_geometry(compositor, sel_w, sel_h, 0.0)?;
     let glow_clip = compositor.CreateGeometricClipWithGeometry(&glow_geo).ok()?;
     glow.SetClip(&glow_clip).ok()?;
     sel_children.InsertAtTop(&glow).ok()?;
@@ -710,7 +710,7 @@ fn build_visuals(
         compositor,
         sel_w,
         sel_h,
-        10.0 * scale,
+        0.0,
         None,
         Some((pal.accent, 1.5 * scale)),
     )?;
