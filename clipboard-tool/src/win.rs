@@ -69,6 +69,9 @@ pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
 const WM_MENU_DEMO: u32 = WM_USER + 4;
 const WM_PILL_DEMO: u32 = WM_USER + 6;
 const WM_SETTINGS_DEMO: u32 = WM_USER + 7;
+/// Settings wrote the clipboard itself (copy/cut from a text field):
+/// wparam carries the hash so the pipeline ignores our own write.
+pub const WM_GUARD_HASH: u32 = WM_USER + 8;
 
 const MENU_PAUSE: usize = 1001;
 const MENU_SETTINGS: usize = 1002;
@@ -169,7 +172,7 @@ fn show_balloon(hwnd: HWND, title: &str, body: &str) {
 }
 
 /// FNV-1a 64, loop-guard only, not cryptographic.
-fn hash_text(text: &str) -> u64 {
+pub(crate) fn hash_text(text: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in text.as_bytes() {
         h ^= *b as u64;
@@ -600,6 +603,12 @@ unsafe extern "system" fn wnd_proc(
                 "học máy",
                 false,
             );
+            LRESULT(0)
+        }
+        WM_GUARD_HASH => {
+            if let Ok(mut s) = state().lock() {
+                s.last_written_hash = wparam.0 as u64;
+            }
             LRESULT(0)
         }
         WM_SETTINGS_DEMO => {

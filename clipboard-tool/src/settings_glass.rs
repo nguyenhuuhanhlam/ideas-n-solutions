@@ -23,6 +23,7 @@
 //! caller falls back to the classic Win32 settings window.
 
 use crate::config::AppConfig;
+use crate::textbox::{Move, TextBox};
 use crate::glass::{
     attach, color, compositor, create_glass_window, debug_log, dwrite, fade, glass_island,
     monitor_at, palette, reduced_motion, shape_visual, spring_scalar, spring_scale, Layer,
@@ -44,12 +45,24 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
     DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    SetClipboardData,
+};
+use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::UI::Input::Ime::{
+    ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext, ImmSetCompositionWindow,
+    COMPOSITIONFORM, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, IME_COMPOSITION_STRING,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_CONTROL, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     DefWindowProcW, DestroyWindow, GetCursorPos, KillTimer, LoadCursorW, PostMessageW,
     SendMessageW, SetCursor, SetForegroundWindow, SetTimer, ShowWindow, IDC_ARROW, IDC_HAND,
-    SW_SHOW, WM_ACTIVATE, WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_TIMER,
+    SW_SHOW, WM_ACTIVATE, WM_CHAR, WM_DESTROY, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION,
+    WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_TIMER,
 };
 
 // Geometry, device-independent pixels (scaled by the monitor DPI).
@@ -65,6 +78,7 @@ const ROW_PAD: f32 = 16.0;
 
 const TIMER_CLOSE: usize = 1;
 const TIMER_THUMB: usize = 2;
+const TIMER_CARET: usize = 3;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const HTCAPTION: usize = 2;
 const VK_ESCAPE: usize = 0x1B;
@@ -74,6 +88,13 @@ const VK_UP: usize = 0x26;
 const VK_DOWN: usize = 0x28;
 const VK_PRIOR: usize = 0x21;
 const VK_NEXT: usize = 0x22;
+const VK_BACK: usize = 0x08;
+const VK_DELETE: usize = 0x2E;
+const VK_HOME: usize = 0x24;
+const VK_END: usize = 0x23;
+const VK_LEFT: usize = 0x25;
+const VK_RIGHT: usize = 0x27;
+const VK_TAB: usize = 0x09;
 
 const PAGES: [(&str, char); 6] = [
     ("General", '\u{e713}'),
@@ -134,6 +155,16 @@ impl Spot {
     }
 }
 
+struct Edit {
+    field: Field,
+    text: TextBox,
+    // Field rect in body-content coordinates, DIP.
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
 struct Settings {
     hwnd: HWND,
     main: HWND,
@@ -158,6 +189,9 @@ struct Settings {
     ring_chrome: ContainerVisual,
     ring_body: ContainerVisual,
     thumb: SpriteVisual,
+    caret: SpriteVisual,
+    caret_on: bool,
+    editing: Option<Edit>,
     root: ContainerVisual,
     closing: bool,
     reduced_motion: bool,
@@ -346,6 +380,24 @@ impl Painter<'_> {
             metrics.height / self.scale
         }
     }
+    fn clip(&self, x: f32, y: f32, w: f32, h: f32) {
+        unsafe {
+            self.rt.PushAxisAlignedClip(
+                &D2D_RECT_F {
+                    left: x * self.scale,
+                    top: y * self.scale,
+                    right: (x + w) * self.scale,
+                    bottom: (y + h) * self.scale,
+                },
+                windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED,
+            );
+        }
+    }
+    fn unclip(&self) {
+        unsafe {
+            self.rt.PopAxisAlignedClip();
+        }
+    }
     fn glyph(&self, g: char, x: f32, y: f32, w: f32, h: f32, size: f32, c: D2D1_COLOR_F) {
         let Some(format) = text_format(size * self.scale, 400, 1, true) else {
             return;
@@ -458,6 +510,7 @@ fn para_height(s: &str, w: f32, size: f32, scale: f32) -> f32 {
 /// surface can be sized before painting.
 struct List<'a> {
     painter: Option<&'a Painter<'a>>,
+    editing: Option<(Field, &'a TextBox)>,
     scale: f32,
     pal: &'a Palette,
     config: &'a AppConfig,
@@ -546,8 +599,39 @@ impl List<'_> {
         let fy = y + h / 2.0 - 17.0;
         if let Some(p) = self.painter {
             p.fill(fx, fy, ctl_w, 34.0, self.pal.well);
-            p.text(value, fx + 12.0, fy, ctl_w - 40.0, 34.0, 13.0, 400, self.pal.text);
-            p.glyph('\u{e70f}', fx + ctl_w - 32.0, fy, 24.0, 34.0, 13.0, self.pal.faint);
+            match self.editing.filter(|(f, _)| *f == field) {
+                Some((_, draft)) => {
+                    // Editing: draft text, selection, IME composition
+                    // underlined, caret kept in view by shifting.
+                    p.fill(fx, fy + 32.0, ctl_w, 2.0, p.accent_color());
+                    let shown = draft.display_text();
+                    let prefix_w = |at: usize| {
+                        let prefix: String = shown.chars().take(at).collect();
+                        measure(&prefix, 13.0, 400)
+                    };
+                    let caret_x = prefix_w(draft.display_caret());
+                    let shift = (caret_x - (ctl_w - 28.0)).max(0.0);
+                    p.clip(fx + 2.0, fy, ctl_w - 4.0, 34.0);
+                    if let Some((a, b)) = draft.preedit_range() {
+                        let (lx, rx) = (prefix_w(a), prefix_w(b));
+                        p.fill(fx + 12.0 + lx - shift, fy + 26.0, (rx - lx).max(2.0), 1.5, p.accent_color());
+                    } else {
+                        let (a, b) = draft.selection();
+                        if a != b {
+                            let (lx, rx) = (prefix_w(a), prefix_w(b));
+                            let mut sel = p.accent_color();
+                            sel.a = 0.35;
+                            p.fill(fx + 12.0 + lx - shift, fy + 5.0, rx - lx, 24.0, sel);
+                        }
+                    }
+                    p.text(&shown, fx + 12.0 - shift, fy, ctl_w + shift + 200.0, 34.0, 13.0, 400, self.pal.text);
+                    p.unclip();
+                }
+                None => {
+                    p.text(value, fx + 12.0, fy, ctl_w - 40.0, 34.0, 13.0, 400, self.pal.text);
+                    p.glyph('\u{e70f}', fx + ctl_w - 32.0, fy, 24.0, 34.0, 13.0, self.pal.faint);
+                }
+            }
         }
         self.spots.push(Spot { x: fx, y: fy, w: ctl_w, h: 34.0, body: true, act: Act::Field(field) });
     }
@@ -880,7 +964,7 @@ pub fn open(main: HWND, path: PathBuf, config: AppConfig) -> bool {
     };
 
     let built = build(&compositor, &pal, scale, panel_w, panel_h);
-    let Some((root, chrome, body_layer, scroller, hover_chrome, hover_body, ring_chrome, ring_body, thumb)) = built else {
+    let Some((root, chrome, body_layer, scroller, hover_chrome, hover_body, ring_chrome, ring_body, thumb, caret)) = built else {
         debug_log("build failed");
         unsafe {
             let _ = DestroyWindow(hwnd);
@@ -922,6 +1006,9 @@ pub fn open(main: HWND, path: PathBuf, config: AppConfig) -> bool {
             ring_chrome,
             ring_body,
             thumb,
+            caret,
+            caret_on: false,
+            editing: None,
             root: root.clone(),
             closing: false,
             reduced_motion: reduced,
@@ -958,6 +1045,7 @@ fn build(
     ContainerVisual,
     ContainerVisual,
     ContainerVisual,
+    SpriteVisual,
     SpriteVisual,
 )> {
     let (root, body) = glass_island(compositor, pal, panel_w, panel_h, scale)?;
@@ -996,7 +1084,16 @@ fn build(
     thumb.SetOpacity(0.0).ok()?;
     children.InsertAtTop(&thumb).ok()?;
 
-    Some((root, chrome, body_layer, scroller, hover_chrome, hover_body, ring_chrome, ring_body, thumb))
+    // Text caret: a thin accent sprite in the scroller, blinked by a
+    // timer only while a field is being edited.
+    let caret = compositor.CreateSpriteVisual().ok()?;
+    caret
+        .SetBrush(&compositor.CreateColorBrushWithColor(pal.accent).ok()?)
+        .ok()?;
+    caret.SetOpacity(0.0).ok()?;
+    scroller.Children().ok()?.InsertAtTop(&caret).ok()?;
+
+    Some((root, chrome, body_layer, scroller, hover_chrome, hover_body, ring_chrome, ring_body, thumb, caret))
 }
 
 fn paint_chrome() {
@@ -1059,7 +1156,7 @@ fn paint_body() {
         let (_, _, bw, bh) = body_area();
         // Dry run to size the surface.
         let total = {
-            let mut list = List { painter: None, scale, pal: &s.pal, config: &s.config, w: bw, y: 0.0, spots: Vec::new() };
+            let mut list = List { painter: None, editing: None, scale, pal: &s.pal, config: &s.config, w: bw, y: 0.0, spots: Vec::new() };
             page_rows(&mut list, page);
             list.y + 12.0
         };
@@ -1072,9 +1169,10 @@ fn paint_body() {
         let mut spots: Vec<Spot> = Vec::new();
         let pal = &s.pal;
         let config = &s.config;
+        let editing = s.editing.as_ref().map(|e| (e.field, &e.text));
         let painted = s.body_layer.paint(bw * scale, total.max(bh) * scale, |rt| {
             let p = Painter { rt, scale, pal };
-            let mut list = List { painter: Some(&p), scale, pal, config, w: bw, y: 0.0, spots: Vec::new() };
+            let mut list = List { painter: Some(&p), editing, scale, pal, config, w: bw, y: 0.0, spots: Vec::new() };
             page_rows(&mut list, page);
             spots = list.spots;
             Some(())
@@ -1183,9 +1281,515 @@ fn save_and_reload() {
     paint_chrome();
 }
 
-fn apply(act: &Act) {
+fn field_value(config: &AppConfig, field: Field) -> String {
+    match field {
+        Field::MaxChars => config.max_chars.to_string(),
+        Field::LinkMaxLen => param_u64(config, "link_detector", "max_len", 2048).to_string(),
+        Field::FbStrip => param_list(config, "fbclid_stripper", "strip"),
+        Field::TrWords => config.translator.max_words.to_string(),
+        Field::TrLen => config.translator.max_len.to_string(),
+        Field::QsHosts => param_list(config, "query_stripper", "hosts"),
+        Field::QrSide => config.qr_scanner.max_side.to_string(),
+    }
+}
+
+fn parse_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Validate and write one field into the config. The rules are the
+/// same ones the classic settings window enforced on Save.
+fn commit_field(config: &mut AppConfig, field: Field, text: &str) -> Result<(), String> {
+    let text = text.trim();
+    match field {
+        Field::MaxChars => {
+            config.max_chars = text
+                .parse()
+                .map_err(|_| "Max chars must be an integer".to_string())?;
+        }
+        Field::LinkMaxLen => {
+            let v: u64 = text
+                .parse()
+                .map_err(|_| "Link max length must be an integer".to_string())?;
+            set_param(config, "link_detector", "max_len", serde_json::json!(v));
+        }
+        Field::FbStrip => {
+            let list = parse_list(text);
+            if list.is_empty() {
+                return Err("Strip list is empty; disable the module instead".to_string());
+            }
+            set_param(config, "fbclid_stripper", "strip", serde_json::json!(list));
+        }
+        Field::TrWords => {
+            config.translator.max_words = text
+                .parse::<usize>()
+                .ok()
+                .filter(|v| *v >= 1)
+                .ok_or("Translator max words must be an integer >= 1".to_string())?;
+        }
+        Field::TrLen => {
+            config.translator.max_len = text
+                .parse::<usize>()
+                .ok()
+                .filter(|v| *v >= 1)
+                .ok_or("Translator max chars must be an integer >= 1".to_string())?;
+        }
+        Field::QsHosts => {
+            let list = parse_list(text);
+            if list.is_empty() {
+                return Err("Hosts list is empty; disable the module instead".to_string());
+            }
+            set_param(config, "query_stripper", "hosts", serde_json::json!(list));
+        }
+        Field::QrSide => {
+            config.qr_scanner.max_side = text
+                .parse::<usize>()
+                .ok()
+                .filter(|v| *v >= 1)
+                .ok_or("QR max side must be an integer >= 1".to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn position_caret() {
+    SETTINGS.with(|cell| {
+        let slot = cell.borrow();
+        let Some(s) = slot.as_ref() else { return };
+        let Some(edit) = s.editing.as_ref() else {
+            let _ = s.caret.SetOpacity(0.0);
+            return;
+        };
+        let shown = edit.text.display_text();
+        let prefix: String = shown.chars().take(edit.text.display_caret()).collect();
+        let caret_x = measure(&prefix, 13.0, 400);
+        let shift = (caret_x - (edit.w - 28.0)).max(0.0);
+        let scale = s.scale;
+        let _ = s.caret.SetSize(Vector2 { X: 1.6 * scale, Y: 18.0 * scale });
+        let _ = s.caret.SetOffset(Vector3 {
+            X: (edit.x + 12.0 + caret_x - shift) * scale,
+            Y: (edit.y + 8.0) * scale,
+            Z: 0.0,
+        });
+        let _ = s.caret.SetOpacity(1.0);
+    });
+}
+
+fn refresh_edit() {
+    paint_body();
+    position_caret();
+    // Restart the blink so the caret is solid while typing.
+    SETTINGS.with(|cell| {
+        if let Some(s) = cell.borrow_mut().as_mut() {
+            s.caret_on = true;
+            unsafe {
+                let _ = SetTimer(s.hwnd, TIMER_CARET, 530, None);
+            }
+        }
+    });
+}
+
+fn start_edit(field: Field, spot: &Spot, click_body_x: Option<f32>) {
+    // Commit any previous edit first.
+    if !commit_edit(false) {
+        return;
+    }
+    SETTINGS.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let Some(s) = slot.as_mut() else { return };
+        let value = field_value(&s.config, field);
+        let mut text = TextBox::new(&value);
+        if let Some(click_x) = click_body_x {
+            // Place the caret at the clicked character.
+            let local = click_x - spot.x - 12.0;
+            let mut best = text.len();
+            let mut prev_w = 0.0;
+            for i in 0..=text.len() {
+                let prefix: String = value.chars().take(i).collect();
+                let w = measure(&prefix, 13.0, 400);
+                if local < (prev_w + w) / 2.0 {
+                    best = i.saturating_sub(1);
+                    break;
+                }
+                prev_w = w;
+                best = i;
+            }
+            text.set_caret(best, false);
+        }
+        s.editing = Some(Edit {
+            field,
+            text,
+            x: spot.x,
+            y: spot.y,
+            w: spot.w,
+            h: spot.h,
+        });
+        s.status = "Enter to apply, Esc to cancel".to_string();
+    });
+    paint_chrome();
+    refresh_edit();
+}
+
+/// End the current edit. With `keep_on_error`, an invalid value
+/// keeps editing (Enter); without it, the value reverts (clicking
+/// away, switching page, closing). Returns false only when editing
+/// continues because the value is invalid.
+fn commit_edit(keep_on_error: bool) -> bool {
+    let outcome = SETTINGS.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let Some(s) = slot.as_mut() else { return None };
+        let edit = s.editing.take()?;
+        let mut config = s.config.clone();
+        match commit_field(&mut config, edit.field, &edit.text.text) {
+            Ok(()) => {
+                s.config = config;
+                Some(true)
+            }
+            Err(message) => {
+                if keep_on_error {
+                    s.editing = Some(edit);
+                    s.status = message;
+                    Some(false)
+                } else {
+                    s.status = format!("{} (reverted)", message);
+                    Some(true)
+                }
+            }
+        }
+    });
+    match outcome {
+        None => true,
+        Some(false) => {
+            paint_chrome();
+            refresh_edit();
+            false
+        }
+        Some(true) => {
+            stop_caret();
+            save_and_reload();
+            paint_body();
+            true
+        }
+    }
+}
+
+fn cancel_edit() {
+    SETTINGS.with(|cell| {
+        if let Some(s) = cell.borrow_mut().as_mut() {
+            s.editing = None;
+            s.status = "Changes apply immediately".to_string();
+        }
+    });
+    stop_caret();
+    paint_chrome();
+    paint_body();
+}
+
+fn stop_caret() {
+    SETTINGS.with(|cell| {
+        if let Some(s) = cell.borrow().as_ref() {
+            let _ = s.caret.SetOpacity(0.0);
+            unsafe {
+                let _ = KillTimer(s.hwnd, TIMER_CARET);
+            }
+        }
+    });
+}
+
+fn is_editing() -> bool {
+    SETTINGS.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|s| s.editing.is_some())
+            .unwrap_or(false)
+    })
+}
+
+fn edit_key(key: usize, ctrl: bool, shift: bool) -> bool {
+    // Returns true when the key was consumed by the edit.
+    let mut changed = false;
+    let mut action: Option<&str> = None;
+    SETTINGS.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let Some(s) = slot.as_mut() else { return };
+        let Some(edit) = s.editing.as_mut() else { return };
+        let t = &mut edit.text;
+        match (key, ctrl) {
+            (VK_BACK, _) => {
+                t.backspace();
+                changed = true;
+            }
+            (VK_DELETE, _) => {
+                t.delete();
+                changed = true;
+            }
+            (VK_LEFT, true) => {
+                t.move_caret(Move::WordLeft, shift);
+                changed = true;
+            }
+            (VK_RIGHT, true) => {
+                t.move_caret(Move::WordRight, shift);
+                changed = true;
+            }
+            (VK_LEFT, false) => {
+                t.move_caret(Move::Left, shift);
+                changed = true;
+            }
+            (VK_RIGHT, false) => {
+                t.move_caret(Move::Right, shift);
+                changed = true;
+            }
+            (VK_HOME, _) => {
+                t.move_caret(Move::Start, shift);
+                changed = true;
+            }
+            (VK_END, _) => {
+                t.move_caret(Move::End, shift);
+                changed = true;
+            }
+            (0x41, true) => {
+                t.select_all(); // Ctrl+A
+                changed = true;
+            }
+            (0x43, true) => action = Some("copy"),  // Ctrl+C
+            (0x58, true) => action = Some("cut"),   // Ctrl+X
+            (0x56, true) => action = Some("paste"), // Ctrl+V
+            _ => {}
+        }
+    });
+    match action {
+        Some("copy") => {
+            copy_selection(false);
+            return true;
+        }
+        Some("cut") => {
+            copy_selection(true);
+            return true;
+        }
+        Some("paste") => {
+            paste_clipboard();
+            return true;
+        }
+        _ => {}
+    }
+    if changed {
+        refresh_edit();
+        return true;
+    }
+    false
+}
+
+fn copy_selection(cut: bool) {
+    let (main, hwnd, selected) = SETTINGS.with(|cell| {
+        let slot = cell.borrow();
+        match slot.as_ref() {
+            Some(s) => (
+                Some(s.main),
+                Some(s.hwnd),
+                s.editing.as_ref().map(|e| e.text.selected()).unwrap_or_default(),
+            ),
+            None => (None, None, String::new()),
+        }
+    });
+    if selected.is_empty() {
+        return;
+    }
+    if let (Some(main), Some(hwnd)) = (main, hwnd) {
+        // Guard first, so the pipeline ignores our own clipboard write.
+        unsafe {
+            let _ = PostMessageW(
+                main,
+                crate::win::WM_GUARD_HASH,
+                WPARAM(crate::win::hash_text(&selected) as usize),
+                LPARAM(0),
+            );
+        }
+        write_clipboard(hwnd, &selected);
+    }
+    if cut {
+        SETTINGS.with(|cell| {
+            if let Some(s) = cell.borrow_mut().as_mut() {
+                if let Some(edit) = s.editing.as_mut() {
+                    edit.text.backspace();
+                }
+            }
+        });
+        refresh_edit();
+    }
+}
+
+fn paste_clipboard() {
+    let hwnd = SETTINGS.with(|cell| cell.borrow().as_ref().map(|s| s.hwnd));
+    let Some(hwnd) = hwnd else { return };
+    let Some(text) = read_clipboard(hwnd) else { return };
+    // Single-line field: collapse line breaks to spaces.
+    let text: String = text
+        .chars()
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+        .collect();
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return;
+    }
+    SETTINGS.with(|cell| {
+        if let Some(s) = cell.borrow_mut().as_mut() {
+            if let Some(edit) = s.editing.as_mut() {
+                edit.text.insert(&text);
+            }
+        }
+    });
+    refresh_edit();
+}
+
+const CF_UNICODETEXT: u32 = 13;
+
+fn write_clipboard(hwnd: HWND, text: &str) {
+    unsafe {
+        if OpenClipboard(hwnd).is_err() {
+            return;
+        }
+        let _ = EmptyClipboard();
+        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let bytes = wide.len() * 2;
+        if let Ok(handle) = GlobalAlloc(GMEM_MOVEABLE, bytes) {
+            let ptr = GlobalLock(handle) as *mut u16;
+            if !ptr.is_null() {
+                std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+                let _ = GlobalUnlock(handle);
+                let _ = SetClipboardData(
+                    CF_UNICODETEXT,
+                    windows::Win32::Foundation::HANDLE(handle.0),
+                );
+            }
+        }
+        let _ = CloseClipboard();
+    }
+}
+
+fn read_clipboard(hwnd: HWND) -> Option<String> {
+    unsafe {
+        if IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() {
+            return None;
+        }
+        OpenClipboard(hwnd).ok()?;
+        let result = (|| {
+            let handle = GetClipboardData(CF_UNICODETEXT).ok()?;
+            let global = windows::Win32::Foundation::HGLOBAL(handle.0);
+            let ptr = GlobalLock(global) as *const u16;
+            if ptr.is_null() {
+                return None;
+            }
+            let max = (GlobalSize(global) / 2) as usize;
+            let mut len = 0;
+            while len < max && *ptr.add(len) != 0 {
+                len += 1;
+            }
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
+            let _ = GlobalUnlock(global);
+            Some(text)
+        })();
+        let _ = CloseClipboard();
+        result
+    }
+}
+
+fn ime_string(
+    himc: windows::Win32::UI::Input::Ime::HIMC,
+    kind: IME_COMPOSITION_STRING,
+) -> Option<String> {
+    unsafe {
+        let bytes = ImmGetCompositionStringW(himc, kind, None, 0);
+        if bytes <= 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; (bytes as usize / 2) + 1];
+        let written = ImmGetCompositionStringW(
+            himc,
+            kind,
+            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
+            bytes as u32,
+        );
+        if written <= 0 {
+            return None;
+        }
+        buf.truncate(written as usize / 2);
+        Some(String::from_utf16_lossy(&buf))
+    }
+}
+
+fn ime_composition(hwnd: HWND, lparam: LPARAM) {
+    if !is_editing() {
+        return;
+    }
+    unsafe {
+        let himc = ImmGetContext(hwnd);
+        if himc.is_invalid() {
+            return;
+        }
+        let flags = lparam.0 as u32;
+        if flags & GCS_RESULTSTR.0 != 0 {
+            if let Some(text) = ime_string(himc, GCS_RESULTSTR) {
+                SETTINGS.with(|cell| {
+                    if let Some(s) = cell.borrow_mut().as_mut() {
+                        if let Some(edit) = s.editing.as_mut() {
+                            edit.text.commit_preedit(&text);
+                        }
+                    }
+                });
+            }
+        }
+        if flags & GCS_COMPSTR.0 != 0 {
+            let text = ime_string(himc, GCS_COMPSTR).unwrap_or_default();
+            let cursor = ImmGetCompositionStringW(himc, GCS_CURSORPOS, None, 0);
+            let cursor = if cursor < 0 {
+                text.chars().count()
+            } else {
+                cursor as usize
+            };
+            SETTINGS.with(|cell| {
+                if let Some(s) = cell.borrow_mut().as_mut() {
+                    if let Some(edit) = s.editing.as_mut() {
+                        edit.text.set_preedit(&text, cursor);
+                    }
+                }
+            });
+        }
+        let _ = ImmReleaseContext(hwnd, himc);
+    }
+    refresh_edit();
+}
+
+fn ime_place_candidate(hwnd: HWND) {
+    // Put the IME candidate window under the field being edited.
+    SETTINGS.with(|cell| {
+        let slot = cell.borrow();
+        let Some(s) = slot.as_ref() else { return };
+        let Some(edit) = s.editing.as_ref() else { return };
+        let (bx, by, _, _) = body_area();
+        let x = ((MARGIN + bx + edit.x) * s.scale) as i32;
+        let y = ((MARGIN + by + edit.y - s.scroll + edit.h) * s.scale) as i32;
+        unsafe {
+            let himc = ImmGetContext(hwnd);
+            if !himc.is_invalid() {
+                let form = COMPOSITIONFORM {
+                    dwStyle: windows::Win32::UI::Input::Ime::CFS_POINT,
+                    ptCurrentPos: POINT { x, y },
+                    rcArea: Default::default(),
+                };
+                let _ = ImmSetCompositionWindow(himc, &form);
+                let _ = ImmReleaseContext(hwnd, himc);
+            }
+        }
+    });
+}
+
+fn apply(act: &Act, spot: Option<&Spot>, click_body_x: Option<f32>) {
     match act {
         Act::Page(page) => {
+            commit_edit(false);
             let changed = SETTINGS.with(|cell| {
                 let mut slot = cell.borrow_mut();
                 match slot.as_mut() {
@@ -1205,14 +1809,14 @@ fn apply(act: &Act) {
                 paint_body();
             }
         }
-        Act::Close => close_animated(),
-        Act::Field(_) => {
-            SETTINGS.with(|cell| {
-                if let Some(s) = cell.borrow_mut().as_mut() {
-                    s.status = "Text editing arrives in step 2".to_string();
-                }
-            });
-            paint_chrome();
+        Act::Close => {
+            commit_edit(false);
+            close_animated();
+        }
+        Act::Field(field) => {
+            if let Some(spot) = spot {
+                start_edit(*field, spot, click_body_x);
+            }
         }
         Act::Toggle(toggle) => {
             SETTINGS.with(|cell| {
@@ -1389,6 +1993,7 @@ fn set_focus(index: Option<usize>) {
 }
 
 fn close_animated() {
+    commit_edit(false);
     let Some(compositor) = compositor() else {
         close_now();
         return;
@@ -1479,16 +2084,37 @@ unsafe extern "system" fn settings_wnd_proc(
         }
         WM_LBUTTONUP => {
             let (x, y) = local_dip(lparam);
-            if let Some(index) = spot_at(x, y) {
-                let act = SETTINGS.with(|cell| {
+            let index = spot_at(x, y);
+            let spot = index.and_then(|i| {
+                SETTINGS.with(|cell| {
                     cell.borrow()
                         .as_ref()
-                        .and_then(|s| s.spots.get(index))
-                        .map(|spot| spot.act.clone())
-                });
-                set_focus(None);
-                if let Some(act) = act {
-                    apply(&act);
+                        .and_then(|s| s.spots.get(i).cloned())
+                })
+            });
+            let (bx, _, _, _) = body_area();
+            let click_body_x = spot.as_ref().filter(|sp| sp.body).map(|_| x - bx);
+            match spot {
+                Some(spot) => {
+                    // Clicking elsewhere commits the current edit;
+                    // clicking the same field just moves the caret.
+                    let same_field = SETTINGS.with(|cell| {
+                        let slot = cell.borrow();
+                        match (slot.as_ref().and_then(|s| s.editing.as_ref()), &spot.act) {
+                            (Some(edit), Act::Field(f)) => edit.field == *f,
+                            _ => false,
+                        }
+                    });
+                    if is_editing() && !same_field {
+                        commit_edit(false);
+                    }
+                    set_focus(None);
+                    apply(&spot.act.clone(), Some(&spot), click_body_x);
+                }
+                None => {
+                    if is_editing() {
+                        commit_edit(false);
+                    }
                 }
             }
             LRESULT(0)
@@ -1503,9 +2129,32 @@ unsafe extern "system" fn settings_wnd_proc(
         }
         WM_KEYDOWN => {
             let key = wparam.0;
+            if is_editing() {
+                let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+                let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+                match key {
+                    VK_RETURN => {
+                        commit_edit(true);
+                        return LRESULT(0);
+                    }
+                    VK_ESCAPE => {
+                        cancel_edit();
+                        return LRESULT(0);
+                    }
+                    VK_TAB => {
+                        commit_edit(false);
+                        // Fall through to focus movement below.
+                    }
+                    _ => {
+                        if edit_key(key, ctrl, shift) {
+                            return LRESULT(0);
+                        }
+                    }
+                }
+            }
             match key {
                 VK_ESCAPE => close_animated(),
-                VK_DOWN | VK_UP => {
+                VK_DOWN | VK_UP | VK_TAB => {
                     let (focus, count) = SETTINGS.with(|cell| {
                         cell.borrow()
                             .as_ref()
@@ -1514,10 +2163,10 @@ unsafe extern "system" fn settings_wnd_proc(
                     });
                     if count > 0 {
                         let next = match (focus, key) {
-                            (Some(f), VK_DOWN) => (f + 1) % count,
-                            (Some(f), _) => (f + count - 1) % count,
-                            (None, VK_DOWN) => 0,
-                            (None, _) => count - 1,
+                            (Some(f), VK_UP) => (f + count - 1) % count,
+                            (Some(f), _) => (f + 1) % count,
+                            (None, VK_UP) => count - 1,
+                            (None, _) => 0,
                         };
                         set_focus(Some(next));
                     }
@@ -1530,7 +2179,13 @@ unsafe extern "system" fn settings_wnd_proc(
                         s.spots.get(index).map(|spot| spot.act.clone())
                     });
                     if let Some(act) = act {
-                        apply(&act);
+                        let spot = SETTINGS.with(|cell| {
+                            let slot = cell.borrow();
+                            let s = slot.as_ref()?;
+                            let index = s.focus?;
+                            s.spots.get(index).cloned()
+                        });
+                        apply(&act, spot.as_ref(), None);
                     }
                 }
                 VK_PRIOR | VK_NEXT => {
@@ -1545,9 +2200,61 @@ unsafe extern "system" fn settings_wnd_proc(
             }
             LRESULT(0)
         }
+        WM_CHAR => {
+            if is_editing() {
+                let unit = wparam.0 as u32;
+                if unit >= 0x20 && unit != 0x7f {
+                    if let Some(c) = char::from_u32(unit) {
+                        SETTINGS.with(|cell| {
+                            if let Some(s) = cell.borrow_mut().as_mut() {
+                                if let Some(edit) = s.editing.as_mut() {
+                                    if !edit.text.composing() {
+                                        edit.text.insert(&c.to_string());
+                                    }
+                                }
+                            }
+                        });
+                        refresh_edit();
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_IME_STARTCOMPOSITION => {
+            ime_place_candidate(hwnd);
+            LRESULT(0)
+        }
+        WM_IME_COMPOSITION => {
+            ime_composition(hwnd, lparam);
+            LRESULT(0)
+        }
+        WM_IME_ENDCOMPOSITION => {
+            SETTINGS.with(|cell| {
+                if let Some(s) = cell.borrow_mut().as_mut() {
+                    if let Some(edit) = s.editing.as_mut() {
+                        edit.text.preedit = None;
+                    }
+                }
+            });
+            if is_editing() {
+                refresh_edit();
+            }
+            LRESULT(0)
+        }
+        WM_IME_SETCONTEXT => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
         WM_TIMER => {
             match wparam.0 {
                 TIMER_CLOSE => close_now(),
+                TIMER_CARET => {
+                    SETTINGS.with(|cell| {
+                        if let Some(s) = cell.borrow_mut().as_mut() {
+                            if s.editing.is_some() {
+                                s.caret_on = !s.caret_on;
+                                let _ = s.caret.SetOpacity(if s.caret_on { 1.0 } else { 0.0 });
+                            }
+                        }
+                    });
+                }
                 TIMER_THUMB => {
                     SETTINGS.with(|cell| {
                         if let Some(s) = cell.borrow().as_ref() {

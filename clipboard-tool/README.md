@@ -157,7 +157,8 @@ cards on the right, every change applies and saves immediately (no
 Save/Cancel). Hover, focus, and scrolling are compositor visuals, so
 they repaint nothing; a change repaints only the page body surface,
 which is reused. Closing the panel destroys its surfaces. Text
-fields show their value for now; editing arrives in step 2. If the
+fields edit inline: caret, selection, clipboard, and IME composition
+shown underlined; Enter commits with validation, Esc reverts. If the
 composition stack is unavailable it falls back to the classic Win32
 settings window.
 
