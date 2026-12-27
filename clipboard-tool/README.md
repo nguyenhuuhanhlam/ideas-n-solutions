@@ -141,6 +141,15 @@ cargo build --release
 # optional: .\target\release\clipboard-tool.exe .\config.json
 ```
 
+## Notifications (glass pill)
+
+Translator glosses and QR suggestions appear as a glass pill at the
+bottom centre of the screen instead of a tray balloon: it never takes
+focus, springs in, dismisses itself after a few seconds (hovering
+pauses that), and clicking a QR pill copies the suggested link,
+exactly as a balloon click did. If the composition stack is
+unavailable it falls back to the classic balloon.
+
 ## Tray menu (glass)
 
 Right-clicking the tray icon opens a small floating island of glass

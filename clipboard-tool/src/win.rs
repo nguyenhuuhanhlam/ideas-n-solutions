@@ -67,6 +67,7 @@ pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
 // startup (near the bottom-right of the work area), so the menu can be
 // screenshotted and checked without a human right-clicking the tray.
 const WM_MENU_DEMO: u32 = WM_USER + 4;
+const WM_PILL_DEMO: u32 = WM_USER + 6;
 
 const MENU_PAUSE: usize = 1001;
 const MENU_SETTINGS: usize = 1002;
@@ -281,6 +282,30 @@ fn write_clipboard_text(hwnd: HWND, text: &str) -> bool {
         })();
         let _ = CloseClipboard();
         ok
+    }
+}
+
+
+/// The user clicked the notification on screen (glass pill or classic
+/// balloon). For a QR suggestion this copies the suggested link/text
+/// to the clipboard (the image the user copied is replaced only now,
+/// by an explicit click - never automatically). A translator gloss
+/// has no action, so its click does nothing. The write is
+/// hash-guarded like a pipeline write, so it never re-triggers the
+/// pipeline on itself.
+fn balloon_clicked(hwnd: HWND) {
+    let (action, copy_on_click) = {
+        let mut s = state().lock().unwrap();
+        (s.last_balloon_action.take(), s.config.qr_scanner.copy_on_click)
+    };
+    if copy_on_click {
+        if let Some(text) = action {
+            {
+                let mut s = state().lock().unwrap();
+                s.last_written_hash = hash_text(&text);
+            }
+            write_clipboard_text(hwnd, &text);
+        }
     }
 }
 
@@ -504,7 +529,17 @@ unsafe extern "system" fn wnd_proc(
             let current_seq = state().lock().unwrap().seq;
             for b in balloons {
                 if b.seq == current_seq {
-                    show_balloon(hwnd, &b.title, &b.body);
+                    // Glass pill first, classic balloon as fallback.
+                    // An action means a QR suggestion; no action means
+                    // a translator gloss.
+                    let kind = if b.action.is_some() {
+                        crate::pill::PillKind::Qr
+                    } else {
+                        crate::pill::PillKind::Translator
+                    };
+                    if !crate::pill::show(hwnd, kind, &b.title, &b.body, b.action.is_some()) {
+                        show_balloon(hwnd, &b.title, &b.body);
+                    }
                     // Remember what a click on this balloon should do
                     // (a QR link to copy, or nothing for a translator
                     // balloon). Set here, on the Win32 thread, so a
@@ -527,27 +562,7 @@ unsafe extern "system" fn wnd_proc(
                 };
                 crate::settings_ui::open_settings(hwnd, path, config);
             } else if code == NIN_BALLOONUSERCLICK {
-                // The user clicked the balloon on screen. For a QR
-                // balloon this copies the suggested link/text to the
-                // clipboard (the image the user copied is replaced
-                // only now, by an explicit click — never
-                // automatically). A translator balloon has no
-                // action, so its click still does nothing. The
-                // write is hash-guarded like a pipeline write, so
-                // it never re-triggers the pipeline on itself.
-                let (action, copy_on_click) = {
-                    let mut s = state().lock().unwrap();
-                    (s.last_balloon_action.take(), s.config.qr_scanner.copy_on_click)
-                };
-                if copy_on_click {
-                    if let Some(text) = action {
-                        {
-                            let mut s = state().lock().unwrap();
-                            s.last_written_hash = hash_text(&text);
-                        }
-                        write_clipboard_text(hwnd, &text);
-                    }
-                }
+                balloon_clicked(hwnd);
             } else if code == NIN_BALLOONTIMEOUT {
                 // The balloon is gone, so its click action is gone
                 // with it. (Deliberately not cleared on
@@ -564,6 +579,22 @@ unsafe extern "system" fn wnd_proc(
             // Open the glass menu at the current cursor position, as
             // if the tray icon had just been right-clicked there.
             show_tray_menu(hwnd);
+            LRESULT(0)
+        }
+        WM_PILL_DEMO => {
+            // Show a sample translator pill, as if a word had just
+            // been copied and translated.
+            let _ = crate::pill::show(
+                hwnd,
+                crate::pill::PillKind::Translator,
+                "machine learning",
+                "học máy",
+                false,
+            );
+            LRESULT(0)
+        }
+        msg if msg == crate::pill::WM_PILL_CLICKED => {
+            balloon_clicked(hwnd);
             LRESULT(0)
         }
         WM_CONFIG_RELOADED => {
@@ -670,6 +701,9 @@ pub fn run(config: AppConfig, config_path: std::path::PathBuf) -> Result<(), Str
 
         if std::env::var_os("CLIPTOOL_MENU_DEMO").is_some() {
             let _ = PostMessageW(hwnd, WM_MENU_DEMO, WPARAM(0), LPARAM(0));
+        }
+        if std::env::var_os("CLIPTOOL_PILL_DEMO").is_some() {
+            let _ = PostMessageW(hwnd, WM_PILL_DEMO, WPARAM(0), LPARAM(0));
         }
 
         let mut msg = MSG::default();

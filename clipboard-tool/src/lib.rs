@@ -36,7 +36,11 @@ pub mod modules;
 pub mod pipeline;
 
 #[cfg(windows)]
+pub mod glass;
+#[cfg(windows)]
 pub mod glass_menu;
+#[cfg(windows)]
+pub mod pill;
 #[cfg(windows)]
 pub mod settings_ui;
 #[cfg(windows)]
