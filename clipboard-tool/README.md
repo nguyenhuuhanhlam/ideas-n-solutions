@@ -150,6 +150,17 @@ pauses that), and clicking a QR pill copies the suggested link,
 exactly as a balloon click did. If the composition stack is
 unavailable it falls back to the classic balloon.
 
+## Settings (glass panel)
+
+Settings opens as a floating glass panel: nav on the left, rows of
+cards on the right, every change applies and saves immediately (no
+Save/Cancel). Hover, focus, and scrolling are compositor visuals, so
+they repaint nothing; a change repaints only the page body surface,
+which is reused. Closing the panel destroys its surfaces. Text
+fields show their value for now; editing arrives in step 2. If the
+composition stack is unavailable it falls back to the classic Win32
+settings window.
+
 ## Tray menu (glass)
 
 Right-clicking the tray icon opens a small floating island of glass

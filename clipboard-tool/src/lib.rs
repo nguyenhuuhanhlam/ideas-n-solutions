@@ -42,6 +42,8 @@ pub mod glass_menu;
 #[cfg(windows)]
 pub mod pill;
 #[cfg(windows)]
+pub mod settings_glass;
+#[cfg(windows)]
 pub mod settings_ui;
 #[cfg(windows)]
 pub mod win;

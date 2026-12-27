@@ -62,6 +62,7 @@ pub const SPRING_FOLLOW: (f32, f32) = (22.0, 0.82);
 pub const SPRING_PRESS: (f32, f32) = (32.0, 1.0);
 
 pub struct Palette {
+    pub dark: bool,
     pub transparency: bool,
     pub tint: Color,
     pub rim: Color,
@@ -69,6 +70,12 @@ pub struct Palette {
     pub accent: Color,
     pub text: D2D1_COLOR_F,
     pub dim: D2D1_COLOR_F,
+    pub faint: D2D1_COLOR_F,
+    pub card: D2D1_COLOR_F,
+    pub track: D2D1_COLOR_F,
+    pub well: D2D1_COLOR_F,
+    pub line: D2D1_COLOR_F,
+    pub on_accent: D2D1_COLOR_F,
     pub shadow_alpha: u8,
 }
 
@@ -139,6 +146,7 @@ pub fn palette() -> Palette {
     if dark {
         let base = mix((19, 19, 24), accent_rgb, 0.10);
         Palette {
+            dark: true,
             transparency,
             tint: color(if transparency { 178 } else { 255 }, base.0, base.1, base.2),
             rim: color(41, 255, 255, 255),
@@ -146,11 +154,18 @@ pub fn palette() -> Palette {
             accent: color(255, accent_rgb.0, accent_rgb.1, accent_rgb.2),
             text: D2D1_COLOR_F { r: 0.965, g: 0.965, b: 0.973, a: 1.0 },
             dim: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.66 },
+            faint: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.42 },
+            card: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.065 },
+            track: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.12 },
+            well: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.25 },
+            line: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.09 },
+            on_accent: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
             shadow_alpha: 160,
         }
     } else {
         let base = mix((250, 250, 252), accent_rgb, 0.06);
         Palette {
+            dark: false,
             transparency,
             tint: color(if transparency { 216 } else { 255 }, base.0, base.1, base.2),
             rim: color(160, 255, 255, 255),
@@ -158,6 +173,12 @@ pub fn palette() -> Palette {
             accent: color(255, accent_rgb.0, accent_rgb.1, accent_rgb.2),
             text: D2D1_COLOR_F { r: 0.086, g: 0.086, b: 0.102, a: 1.0 },
             dim: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.62 },
+            faint: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.45 },
+            card: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.045 },
+            track: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.10 },
+            well: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 0.55 },
+            line: D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.09 },
+            on_accent: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
             shadow_alpha: 90,
         }
     }
@@ -188,6 +209,11 @@ pub fn debug_log(msg: &str) {
 }
 
 pub fn compositor() -> Option<Compositor> {
+    // Shared borrow first: drawing closures call back into here for
+    // text formats while a surface paint holds a shared borrow.
+    if let Some(c) = HOST.with(|cell| cell.borrow().as_ref().map(|h| h.compositor.clone())) {
+        return Some(c);
+    }
     HOST.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {
@@ -575,5 +601,98 @@ pub fn monitor_at(
         let (mut dpi_x, mut dpi_y) = (96u32, 96u32);
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
         (work, dpi_x as f32 / 96.0)
+    }
+}
+
+/// A reusable painted layer: one sprite visual, one drawing surface
+/// that is resized rather than recreated when the size changes.
+/// Repainting a settings page therefore allocates nothing after the
+/// first paint, which is the point (Smooth's `Layer` does the same).
+pub struct Layer {
+    pub visual: SpriteVisual,
+    brush: windows::UI::Composition::CompositionSurfaceBrush,
+    surface: RefCell<Option<windows::UI::Composition::CompositionDrawingSurface>>,
+    size: std::cell::Cell<(i32, i32)>,
+}
+
+impl Layer {
+    pub fn new(compositor: &Compositor) -> Option<Layer> {
+        let visual = compositor.CreateSpriteVisual().ok()?;
+        let brush = compositor.CreateSurfaceBrush().ok()?;
+        Some(Layer {
+            visual,
+            brush,
+            surface: RefCell::new(None),
+            size: std::cell::Cell::new((0, 0)),
+        })
+    }
+
+    /// Paint `w`x`h` physical pixels. The draw closure receives the
+    /// render target translated to the surface origin and cleared.
+    pub fn paint(
+        &self,
+        w: f32,
+        h: f32,
+        draw: impl FnOnce(&ID2D1RenderTarget) -> Option<()>,
+    ) -> Option<()> {
+        HOST.with(|cell| {
+            let slot = cell.borrow();
+            let host = slot.as_ref()?;
+            let px = (w.ceil().max(1.0) as i32, h.ceil().max(1.0) as i32);
+            let mut surface_slot = self.surface.borrow_mut();
+            if surface_slot.is_none() {
+                let surface = host
+                    .graphics
+                    .CreateDrawingSurface(
+                        Size { Width: px.0 as f32, Height: px.1 as f32 },
+                        DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                        DirectXAlphaMode::Premultiplied,
+                    )
+                    .ok()?;
+                self.brush.SetSurface(&surface).ok()?;
+                self.brush
+                    .SetStretch(windows::UI::Composition::CompositionStretch::None)
+                    .ok()?;
+                self.brush.SetHorizontalAlignmentRatio(0.0).ok()?;
+                self.brush.SetVerticalAlignmentRatio(0.0).ok()?;
+                self.visual.SetBrush(&self.brush).ok()?;
+                *surface_slot = Some(surface);
+                self.size.set(px);
+            }
+            let surface = surface_slot.as_ref().unwrap();
+            let interop: ICompositionDrawingSurfaceInterop = surface.cast().ok()?;
+            if self.size.get() != px {
+                unsafe {
+                    interop
+                        .Resize(windows::Win32::Foundation::SIZE { cx: px.0, cy: px.1 })
+                        .ok()?;
+                }
+                self.size.set(px);
+            }
+            self.visual
+                .SetSize(Vector2 { X: px.0 as f32, Y: px.1 as f32 })
+                .ok()?;
+            let mut offset = POINT { x: 0, y: 0 };
+            let ctx: ID2D1DeviceContext =
+                unsafe { interop.BeginDraw(None, &mut offset).ok()? };
+            let rt: ID2D1RenderTarget = ctx.cast().ok()?;
+            unsafe {
+                rt.SetTransform(&Matrix3x2 {
+                    M11: 1.0,
+                    M12: 0.0,
+                    M21: 0.0,
+                    M22: 1.0,
+                    M31: offset.x as f32,
+                    M32: offset.y as f32,
+                });
+                rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                rt.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
+            }
+            let drawn = draw(&rt);
+            unsafe {
+                let _ = interop.EndDraw();
+            }
+            drawn
+        })
     }
 }

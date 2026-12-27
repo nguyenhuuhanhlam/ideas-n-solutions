@@ -68,6 +68,7 @@ pub const WM_CONFIG_RELOADED: u32 = WM_USER + 3;
 // screenshotted and checked without a human right-clicking the tray.
 const WM_MENU_DEMO: u32 = WM_USER + 4;
 const WM_PILL_DEMO: u32 = WM_USER + 6;
+const WM_SETTINGS_DEMO: u32 = WM_USER + 7;
 
 const MENU_PAUSE: usize = 1001;
 const MENU_SETTINGS: usize = 1002;
@@ -306,6 +307,14 @@ fn balloon_clicked(hwnd: HWND) {
             }
             write_clipboard_text(hwnd, &text);
         }
+    }
+}
+
+/// Settings: the glass panel, with the classic Win32 window as
+/// fallback when the composition stack is unavailable.
+fn open_settings(hwnd: HWND, path: std::path::PathBuf, config: AppConfig) {
+    if !crate::settings_glass::open(hwnd, path.clone(), config.clone()) {
+        crate::settings_ui::open_settings(hwnd, path, config);
     }
 }
 
@@ -560,7 +569,7 @@ unsafe extern "system" fn wnd_proc(
                     let s = state().lock().unwrap();
                     (s.config.clone(), s.config_path.clone())
                 };
-                crate::settings_ui::open_settings(hwnd, path, config);
+                open_settings(hwnd, path, config);
             } else if code == NIN_BALLOONUSERCLICK {
                 balloon_clicked(hwnd);
             } else if code == NIN_BALLOONTIMEOUT {
@@ -591,6 +600,14 @@ unsafe extern "system" fn wnd_proc(
                 "học máy",
                 false,
             );
+            LRESULT(0)
+        }
+        WM_SETTINGS_DEMO => {
+            let (config, path) = {
+                let s = state().lock().unwrap();
+                (s.config.clone(), s.config_path.clone())
+            };
+            open_settings(hwnd, path, config);
             LRESULT(0)
         }
         msg if msg == crate::pill::WM_PILL_CLICKED => {
@@ -624,7 +641,7 @@ unsafe extern "system" fn wnd_proc(
                         let s = state().lock().unwrap();
                         (s.config.clone(), s.config_path.clone())
                     };
-                    crate::settings_ui::open_settings(hwnd, path, config);
+                    open_settings(hwnd, path, config);
                 }
                 _ => {}
             }
@@ -704,6 +721,9 @@ pub fn run(config: AppConfig, config_path: std::path::PathBuf) -> Result<(), Str
         }
         if std::env::var_os("CLIPTOOL_PILL_DEMO").is_some() {
             let _ = PostMessageW(hwnd, WM_PILL_DEMO, WPARAM(0), LPARAM(0));
+        }
+        if std::env::var_os("CLIPTOOL_SETTINGS_DEMO").is_some() {
+            let _ = PostMessageW(hwnd, WM_SETTINGS_DEMO, WPARAM(0), LPARAM(0));
         }
 
         let mut msg = MSG::default();
