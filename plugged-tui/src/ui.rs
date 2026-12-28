@@ -1700,8 +1700,8 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
         Line::from(
             "  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Net Board Log",
-            "  Shift+P / Shift+N  jump to Apps / Net",
         ),
+        Line::from("  Shift+P / Shift+N  jump to Apps / Net"),
         Line::from("  b / B         bus filter      /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
         Line::from("  Enter         issue → device  x           export report .md"),
