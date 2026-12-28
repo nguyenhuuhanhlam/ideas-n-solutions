@@ -52,7 +52,7 @@ cargo build --release
 | Key | Action |
 |---|---|
 | `↑↓` / `j k` | move |
-| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Board · Log |
+| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Net · Board · Log |
 | `b` / `B` | bus filter (All, System, Memory, USB, PCIe, …) |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
@@ -96,6 +96,13 @@ cargo build --release
   protected, and a PID is only ended when its start time still
   matches the confirmed row. This view goes beyond upstream's
   read-only rule, deliberately and with the confirmation as the gate.
+- **Net** — open ports and the apps talking through them, refreshed
+  every 2 seconds. Interactions are logged once per app + endpoint:
+  when the same app talks to the same endpoint again, the entry's
+  count rises (`chrome.exe → 142.250.66.14:443  37×`) instead of a
+  new line appearing. Listening ports are marked `LISTEN :8080`;
+  `l` shows open ports only, `o` cycles sort by interactions /
+  recent / app. Entries stay in the log after the connection closes.
 - **Board** — motherboard, CPU, chipset uplink, slots, PCIe lane sources.
 - **Log** — connect / disconnect / dropout / speed-change events this
   session, plus probe notes.
@@ -111,6 +118,7 @@ plugged-tui ports
 plugged-tui leftovers [--ids]   # --ids also shows remove commands
 plugged-tui fleet [DIR]         # worst first
 plugged-tui apps [--each]       # running apps by CPU
+plugged-tui net                 # open ports + connections by app
 plugged-tui report --json --to DIR   # write <host>.json into a Fleet folder
 plugged-tui summary
 plugged-tui report [--md|--json|--csv]

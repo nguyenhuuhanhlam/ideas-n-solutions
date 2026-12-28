@@ -527,3 +527,46 @@ pub fn processes() -> Vec<crate::apps::ProcRow> {
     }
     v
 }
+
+/// Demo sockets for the Net view; observed a few times with growing
+/// ephemeral ports so interaction counts look lived-in.
+pub fn connections(round: u64) -> Vec<crate::net::Conn> {
+    use crate::net::Conn;
+    let c = |proto, local_port, remote: &str, remote_port, state: &str, pid| Conn {
+        proto,
+        local: "192.168.1.5".into(),
+        local_port,
+        remote: remote.into(),
+        remote_port,
+        state: state.into(),
+        pids: vec![pid],
+    };
+    let base = 51000 + (round as u16) * 7;
+    vec![
+        c("TCP", base, "142.250.66.14", 443, "ESTABLISHED", 5012),
+        c("TCP", base + 1, "142.250.66.14", 443, "ESTABLISHED", 5020),
+        c("TCP", base + 2, "151.101.1.69", 443, "ESTABLISHED", 5012),
+        c("TCP", 8080, "0.0.0.0", 0, "LISTEN", 6100),
+        c("TCP", 22, "0.0.0.0", 0, "LISTEN", 900),
+        c("TCP", base + 3, "20.205.243.166", 443, "ESTABLISHED", 3310),
+        c("UDP", 5353, "", 0, "OPEN", 1204),
+        c("UDP", 51820, "", 0, "OPEN", 7200),
+        c("TCP", base + 4, "104.18.32.47", 443, "ESTABLISHED", 8100),
+    ]
+}
+
+pub fn process_names() -> std::collections::HashMap<u32, String> {
+    [
+        (5012, "chrome.exe"),
+        (5020, "chrome.exe"),
+        (6100, "node.exe"),
+        (900, "sshd.exe"),
+        (3310, "Code.exe"),
+        (1204, "explorer.exe"),
+        (7200, "plugged-tui.exe"),
+        (8100, "Spotify.exe"),
+    ]
+    .into_iter()
+    .map(|(p, n)| (p, n.to_string()))
+    .collect()
+}

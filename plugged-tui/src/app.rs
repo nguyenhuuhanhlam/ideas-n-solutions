@@ -19,6 +19,7 @@ pub enum View {
     Leftovers,
     Fleet,
     Apps,
+    Net,
     Board,
     Log,
 }
@@ -34,13 +35,14 @@ pub enum LeftoverRow {
 }
 
 impl View {
-    pub const ALL: [View; 8] = [
+    pub const ALL: [View; 9] = [
         View::Devices,
         View::Issues,
         View::Ports,
         View::Leftovers,
         View::Fleet,
         View::Apps,
+        View::Net,
         View::Board,
         View::Log,
     ];
@@ -53,6 +55,7 @@ impl View {
             View::Leftovers => "LEFTOVERS",
             View::Fleet => "FLEET",
             View::Apps => "APPS",
+            View::Net => "NET",
             View::Board => "BOARD",
             View::Log => "LOG",
         }
@@ -180,6 +183,13 @@ pub struct App {
     sys: sysinfo::System,
     /// End-task confirmation: (app name, [(pid, start_time), …]).
     pub confirm_kill: Option<(String, Vec<(u32, u64)>)>,
+    /// Open ports + interaction log (logged once per app+endpoint,
+    /// counted). Refreshed every 2 s while the Net view shows.
+    pub net_log: crate::net::InteractionLog,
+    pub net_listen_only: bool,
+    pub net_sort: crate::net::NetSort,
+    pub net_at: Option<std::time::Instant>,
+    net_round: u64,
     tracker: DropoutTracker,
     pub log_lines: Vec<String>,
     pub tick: u64,
@@ -230,6 +240,11 @@ impl App {
             procs_at: None,
             sys: sysinfo::System::new(),
             confirm_kill: None,
+            net_log: crate::net::InteractionLog::default(),
+            net_listen_only: false,
+            net_sort: crate::net::NetSort::Count,
+            net_at: None,
+            net_round: 0,
             tracker: DropoutTracker::default(),
             log_lines: Vec::new(),
             tick: 0,
@@ -454,6 +469,7 @@ impl App {
             View::Leftovers => self.filtered_leftovers().len(),
             View::Fleet => self.filtered_fleet().len(),
             View::Apps => self.app_rows().len(),
+            View::Net => self.net_rows().len(),
             View::Board | View::Log => 0,
         }
     }
@@ -804,6 +820,52 @@ impl App {
         self.refresh_apps();
     }
 
+    pub fn refresh_net(&mut self) {
+        self.net_round += 1;
+        let (conns, names) = if self.demo {
+            (
+                crate::demo::connections(self.net_round),
+                crate::demo::process_names(),
+            )
+        } else {
+            let conns = match crate::net::read() {
+                Ok(c) => c,
+                Err(e) => {
+                    self.status = format!("Socket read failed: {e}");
+                    Vec::new()
+                }
+            };
+            let names = crate::apps::process_names(&mut self.sys);
+            (conns, names)
+        };
+        let keep = self.selected_net().map(|e| (e.app, e.endpoint));
+        self.net_log.observe(&conns, &names, &clock());
+        self.net_at = Some(std::time::Instant::now());
+        if let Some((app, endpoint)) = keep {
+            if let Some(i) = self
+                .net_rows()
+                .iter()
+                .position(|e| e.app == app && e.endpoint == endpoint)
+            {
+                self.selected = i;
+            }
+        }
+        self.clamp_selection();
+    }
+
+    pub fn net_rows(&self) -> Vec<crate::net::NetEntry> {
+        crate::net::rows(
+            &self.net_log,
+            self.net_listen_only,
+            self.net_sort,
+            &self.query,
+        )
+    }
+
+    pub fn selected_net(&self) -> Option<crate::net::NetEntry> {
+        self.net_rows().into_iter().nth(self.selected)
+    }
+
     /// (devices, full speed, slow, problems, free ports)
     pub fn kpis(&self) -> (usize, usize, usize, usize, usize) {
         let devices = self.snap.connected().count();
@@ -964,6 +1026,24 @@ mod tests {
         app.selected = 0;
         app.request_end_task();
         assert!(app.confirm_kill.is_some());
+    }
+
+    #[test]
+    fn net_demo_counts() {
+        let mut app = demo_app();
+        for _ in 0..3 {
+            app.refresh_net();
+        }
+        app.view = View::Net;
+        let rows = app.net_rows();
+        let chrome = rows
+            .iter()
+            .find(|e| e.app == "chrome.exe" && e.endpoint.contains("142.250"))
+            .unwrap();
+        assert!(chrome.count >= 3, "count {}", chrome.count);
+        assert!(rows
+            .iter()
+            .any(|e| e.listening && e.endpoint == "LISTEN :8080"));
     }
 
     #[test]

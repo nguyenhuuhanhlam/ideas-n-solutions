@@ -208,6 +208,15 @@ pub fn end_tasks(sys: &mut System, targets: &[(u32, u64)]) -> (usize, usize) {
     (ended, failed)
 }
 
+/// PID -> program name for every process (cheap refresh, no CPU math).
+pub fn process_names(sys: &mut System) -> std::collections::HashMap<u32, String> {
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    sys.processes()
+        .values()
+        .map(|p| (p.pid().as_u32(), p.name().to_string_lossy().into_owned()))
+        .collect()
+}
+
 pub fn fmt_mem(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;
     let mb = bytes as f64 / MB;

@@ -222,7 +222,10 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
             },
         ));
     }
-    if matches!(app.view, View::Leftovers | View::Fleet | View::Apps) {
+    if matches!(
+        app.view,
+        View::Leftovers | View::Fleet | View::Apps | View::Net
+    ) {
         spans.push(Span::styled(
             "  (bus filter does not apply here)",
             st(FAINT),
@@ -313,6 +316,7 @@ fn draw_body(frame: &mut Frame, app: &App, area: Rect) {
         View::Leftovers => draw_leftovers(frame, app, area),
         View::Fleet => draw_fleet(frame, app, area),
         View::Apps => draw_apps(frame, app, area),
+        View::Net => draw_net(frame, app, area),
         View::Board => draw_board(frame, app, area),
         View::Log => draw_log(frame, app, area),
     }
@@ -1523,6 +1527,143 @@ fn draw_kill_confirm(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
+fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    let rows = app.net_rows();
+    let app_w = inner_w.saturating_sub(4 + 6 + 26 + 10 + 8).max(14);
+    let (visible, offset) = window(list_area, app.selected + 1, false);
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {} {} {}",
+            pad("APP", app_w),
+            pad("PROTO", 5),
+            pad("ENDPOINT", 25),
+            pad("SEEN", 9),
+            "OPEN"
+        ),
+        st(FAINT),
+    ))];
+    for (i, row) in rows
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(visible.saturating_sub(1))
+    {
+        let selected = i == app.selected;
+        let dim_style = if selected { reversed() } else { st(DIM) };
+        lines.push(Line::from(vec![
+            Span::styled(
+                if selected { " ▶ " } else { "   " },
+                if selected { reversed() } else { st(FG) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&row.app, app_w)),
+                if selected { reversed() } else { bold(FG) },
+            ),
+            Span::styled(format!("{} ", pad(row.proto, 5)), dim_style),
+            Span::styled(
+                format!("{} ", pad(&row.endpoint, 25)),
+                if selected {
+                    reversed()
+                } else if row.listening {
+                    bold(BRIGHT)
+                } else {
+                    st(FG)
+                },
+            ),
+            Span::styled(
+                format!("{} ", pad(&format!("{}×", row.count), 9)),
+                if selected { reversed() } else { bold(BRIGHT) },
+            ),
+            Span::styled(
+                if row.now > 0 {
+                    row.now.to_string()
+                } else {
+                    "—".into()
+                },
+                dim_style,
+            ),
+        ]));
+    }
+    if rows.is_empty() {
+        lines.push(Line::from(Span::styled("  READING SOCKETS…", bold(BRIGHT))));
+    }
+    let open_ports = rows.iter().filter(|r| r.listening && r.now > 0).count();
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(
+                " OPEN PORTS & CONNECTIONS · {} LISTENING · {} ",
+                open_ports,
+                if app.net_listen_only {
+                    "LISTEN ONLY"
+                } else {
+                    "ALL"
+                }
+            )))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(row) = app.selected_net() {
+        detail.push(Line::from(Span::styled(row.app.clone(), bold(BRIGHT))));
+        detail.push(Line::from(""));
+        fact(&mut detail, "Protocol", row.proto.to_string());
+        fact(&mut detail, "Endpoint", row.endpoint.clone());
+        fact(
+            &mut detail,
+            "Kind",
+            if row.listening {
+                "open port (listening)".into()
+            } else {
+                "outgoing connection".into()
+            },
+        );
+        fact(
+            &mut detail,
+            "Interactions",
+            format!("{}× since Plugged TUI started", row.count),
+        );
+        fact(&mut detail, "Open now", row.now.to_string());
+        fact(&mut detail, "First seen", row.first.clone());
+        fact(&mut detail, "Last seen", row.last.clone());
+        if !row.pids.is_empty() {
+            fact(
+                &mut detail,
+                "PIDs",
+                row.pids
+                    .iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+        }
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled(
+            "Logged once per app + endpoint;",
+            st(DIM),
+        )));
+        detail.push(Line::from(Span::styled(
+            "repeat talks only raise the × count.",
+            st(DIM),
+        )));
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled(
+            "l listen only · o sort · / find · r refresh",
+            st(FAINT),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" CONNECTION ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
 fn centered(area: Rect, w: u16, h: u16) -> Rect {
     let w = w.min(area.width.saturating_sub(4));
     let h = h.min(area.height.saturating_sub(4));
@@ -1542,13 +1683,16 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from(""),
         Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
-        Line::from("  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Board Log"),
+        Line::from(
+            "  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Net Board Log",
+        ),
         Line::from("  b / B         bus filter      /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
         Line::from("  Enter         issue → device  x           export report .md"),
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
         Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
+        Line::from("  l / o         listen only / sort (Net view)"),
         Line::from("  ?             this help"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),
@@ -1710,6 +1854,19 @@ mod tests {
             text.contains("End task") || text.contains("ends this task"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn net_frame() {
+        let mut app = demo_app();
+        for _ in 0..3 {
+            app.refresh_net();
+        }
+        app.view = View::Net;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("OPEN PORTS"), "{text}");
+        assert!(text.contains("LISTEN :8080"), "{text}");
+        assert!(text.contains('×'), "{text}");
     }
 
     #[test]

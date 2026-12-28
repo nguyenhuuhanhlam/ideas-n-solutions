@@ -12,6 +12,7 @@
 mod app;
 mod apps;
 mod demo;
+mod net;
 mod ui;
 
 use app::{App, View};
@@ -42,9 +43,10 @@ USAGE
   plugged-tui summary          counts only
   plugged-tui fleet [DIR]      every computer in the Fleet folder, worst first
   plugged-tui apps             running apps by CPU (grouped; --each for processes)
+  plugged-tui net              open ports and connections by app
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
-  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|board|log]
+  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|net|board|log]
               [--bus usb] [--query bus:usb] [--demo]
                                print one TUI frame as text
   plugged-tui --help | --version
@@ -81,7 +83,8 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Some(
-            "list" | "issues" | "ports" | "leftovers" | "fleet" | "apps" | "summary" | "report",
+            "list" | "issues" | "ports" | "leftovers" | "fleet" | "apps" | "net" | "summary"
+            | "report",
         ) => {
             print_plain(&plain, demo);
             std::process::ExitCode::SUCCESS
@@ -294,6 +297,19 @@ fn print_plain(args: &[&str], demo: bool) {
                 );
             }
         }
+        "net" => {
+            app.refresh_net();
+            for row in app.net_rows() {
+                println!(
+                    "{:<32} {:<4} {:<28} {}x  open {}",
+                    row.app.chars().take(32).collect::<String>(),
+                    row.proto,
+                    row.endpoint,
+                    row.count,
+                    row.now
+                );
+            }
+        }
         "report" => {
             let to = args
                 .iter()
@@ -386,6 +402,11 @@ fn print_frame(args: &[&str], demo: bool) {
     }
     if app.view == View::Apps {
         app.refresh_apps();
+    }
+    if app.view == View::Net {
+        for _ in 0..3 {
+            app.refresh_net();
+        }
     }
     app.clamp_selection();
     let backend = ratatui::backend::TestBackend::new(w, h);
@@ -540,6 +561,14 @@ fn event_loop(
             app.rescan("LIVE");
             continue;
         }
+        if app.view == View::Net
+            && app
+                .net_at
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            app.refresh_net();
+            continue;
+        }
         if app.view == View::Apps
             && app.confirm_kill.is_none()
             && app
@@ -684,6 +713,20 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 "Every process".into()
             };
         }
+        KeyCode::Char('l') if app.view == View::Net => {
+            app.net_listen_only = !app.net_listen_only;
+            app.selected = 0;
+            app.status = if app.net_listen_only {
+                "Open ports only".into()
+            } else {
+                "All connections".into()
+            };
+        }
+        KeyCode::Char('o') if app.view == View::Net => {
+            app.net_sort = app.net_sort.next();
+            app.selected = 0;
+            app.status = format!("Sort by {}", app.net_sort.label());
+        }
         KeyCode::Char('o') if app.view == View::Apps => {
             app.procs_sort = app.procs_sort.next();
             app.selected = 0;
@@ -710,6 +753,8 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.fleet_reload = true;
             } else if app.view == View::Apps {
                 app.refresh_apps();
+            } else if app.view == View::Net {
+                app.refresh_net();
             } else {
                 app.rescan("RESCAN");
             }
