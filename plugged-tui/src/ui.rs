@@ -13,7 +13,7 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 pub const BG: Color = Color::Rgb(0x01, 0x0d, 0x05);
 pub const FG: Color = Color::Rgb(0x33, 0xff, 0x66);
@@ -263,7 +263,22 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     } else {
         Line::from(Span::styled(format!(" {}", app.status), st(DIM)))
     };
+    // Park the hardware cursor at the end of the status/find line near
+    // the bottom, where input happens — not at the top-left corner.
+    let cursor_x = if let Some(input) = &app.fleet_input {
+        14 + UnicodeWidthStr::width(input.as_str())
+    } else if app.searching {
+        7 + UnicodeWidthStr::width(app.query.as_str())
+    } else if !app.query.is_empty() {
+        9 + UnicodeWidthStr::width(app.query.as_str())
+    } else {
+        1 + UnicodeWidthStr::width(app.status.as_str())
+    };
+    let x = area
+        .x
+        .saturating_add((cursor_x as u16).min(area.width.saturating_sub(1)));
     frame.render_widget(Paragraph::new(line).style(st(FG)), area);
+    frame.set_cursor_position((x, area.y));
 }
 
 /// Split the body into list + detail, stacking on narrow terminals.

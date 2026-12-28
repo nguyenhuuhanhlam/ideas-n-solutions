@@ -496,10 +496,6 @@ fn event_loop(
 ) -> std::io::Result<()> {
     loop {
         terminal.draw(|f| ui::draw(f, app))?;
-        // The find/fleet inputs draw their own block cursor; keep the
-        // hardware cursor hidden so it does not sit at the top-left
-        // (visible on macOS Terminal after command keys).
-        terminal.hide_cursor().ok();
         if !app.scanned {
             app.rescan(if app.demo { "DEMO" } else { "SCAN" });
             continue;
