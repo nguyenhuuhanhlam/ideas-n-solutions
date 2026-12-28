@@ -5,10 +5,12 @@
 //!
 //! The hardware reading and issue rules are upstream's own crates
 //! (plugged-probe, plugged-core, pinned in Cargo.toml); the GPUI window
-//! is replaced by ratatui. Read-only like upstream: the only action is
-//! safe eject, through the OS's own eject.
+//! is replaced by ratatui. Read-only like upstream, with two actions:
+//! safe eject through the OS's own eject, and End task in the Apps view
+//! (always confirmed, system processes protected).
 
 mod app;
+mod apps;
 mod demo;
 mod ui;
 
@@ -39,9 +41,10 @@ USAGE
                                (--ids also shows remove commands)
   plugged-tui summary          counts only
   plugged-tui fleet [DIR]      every computer in the Fleet folder, worst first
+  plugged-tui apps             running apps by CPU (grouped; --each for processes)
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
-  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|board|log]
+  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|board|log]
               [--bus usb] [--query bus:usb] [--demo]
                                print one TUI frame as text
   plugged-tui --help | --version
@@ -68,7 +71,9 @@ fn main() -> std::process::ExitCode {
             println!("plugged-tui {}", env!("CARGO_PKG_VERSION"));
             std::process::ExitCode::SUCCESS
         }
-        Some("list" | "issues" | "ports" | "leftovers" | "fleet" | "summary" | "report") => {
+        Some(
+            "list" | "issues" | "ports" | "leftovers" | "fleet" | "apps" | "summary" | "report",
+        ) => {
             print_plain(&plain, demo);
             std::process::ExitCode::SUCCESS
         }
@@ -263,6 +268,23 @@ fn print_plain(args: &[&str], demo: bool) {
                 }
             }
         }
+        "apps" => {
+            app.procs_grouped = !args.contains(&"--each");
+            app.refresh_apps();
+            for row in app.app_rows() {
+                println!(
+                    "{:<32} {:>6.1}%  {:>9}  {}",
+                    row.name.chars().take(32).collect::<String>(),
+                    row.cpu,
+                    apps::fmt_mem(row.mem),
+                    if row.pids.len() > 1 {
+                        format!("x {}", row.pids.len())
+                    } else {
+                        row.pids[0].to_string()
+                    }
+                );
+            }
+        }
         "report" => {
             let to = args
                 .iter()
@@ -352,6 +374,9 @@ fn print_frame(args: &[&str], demo: bool) {
     }
     if app.view == View::Fleet {
         app.load_fleet_sync();
+    }
+    if app.view == View::Apps {
+        app.refresh_apps();
     }
     app.clamp_selection();
     let backend = ratatui::backend::TestBackend::new(w, h);
@@ -506,6 +531,15 @@ fn event_loop(
             app.rescan("LIVE");
             continue;
         }
+        if app.view == View::Apps
+            && app.confirm_kill.is_none()
+            && app
+                .procs_at
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+        {
+            app.refresh_apps();
+            continue;
+        }
         app.tick += 1;
         if !event::poll(Duration::from_millis(100))? {
             continue;
@@ -542,6 +576,13 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.rescan("EJECT");
             }
             _ => app.confirm_eject = false,
+        }
+        return false;
+    }
+    if app.confirm_kill.is_some() {
+        match code {
+            KeyCode::Char('y' | 'Y') | KeyCode::Enter => app.do_end_task(),
+            _ => app.confirm_kill = None,
         }
         return false;
     }
@@ -623,6 +664,22 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
             app.detail_scroll = 0;
         }
         KeyCode::Char('J') => app.detail_scroll = app.detail_scroll.saturating_add(3),
+        KeyCode::Char('K') if app.view == View::Apps => app.request_end_task(),
+        KeyCode::Delete if app.view == View::Apps => app.request_end_task(),
+        KeyCode::Char('t') if app.view == View::Apps => {
+            app.procs_grouped = !app.procs_grouped;
+            app.selected = 0;
+            app.status = if app.procs_grouped {
+                "Apps grouped by program".into()
+            } else {
+                "Every process".into()
+            };
+        }
+        KeyCode::Char('o') if app.view == View::Apps => {
+            app.procs_sort = app.procs_sort.next();
+            app.selected = 0;
+            app.status = format!("Sort by {}", app.procs_sort.label());
+        }
         KeyCode::Char('K') => app.detail_scroll = app.detail_scroll.saturating_sub(3),
         KeyCode::Tab => {
             app.view = app.view.next();
@@ -642,6 +699,8 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.leftovers_reload = true;
             } else if app.view == View::Fleet {
                 app.fleet_reload = true;
+            } else if app.view == View::Apps {
+                app.refresh_apps();
             } else {
                 app.rescan("RESCAN");
             }

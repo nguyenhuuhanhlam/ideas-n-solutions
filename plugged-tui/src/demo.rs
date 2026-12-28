@@ -488,3 +488,42 @@ pub fn fleet() -> Vec<plugged_core::fleet::Host> {
     plugged_core::fleet::sort(&mut hosts);
     hosts
 }
+
+/// Demo running apps for the Apps view.
+pub fn processes() -> Vec<crate::apps::ProcRow> {
+    use crate::apps::ProcRow;
+    let p = |pid, name: &str, cpu, mem_mb: u64, status: &str| ProcRow {
+        pid,
+        name: name.into(),
+        cpu,
+        mem: mem_mb * 1024 * 1024,
+        status: status.into(),
+        start_time: 1_700_000_000 + pid as u64 * 60,
+        exe: Some(format!(r"C:\Program Files\Demo\{name}")),
+        parent: Some(900),
+    };
+    let mut v = vec![
+        p(4, "System", 1.2, 12, "Run"),
+        p(812, "svchost.exe", 0.4, 48, "Run"),
+        p(1204, "explorer.exe", 2.1, 210, "Run"),
+        p(3310, "Code.exe", 18.5, 1240, "Run"),
+        p(3318, "Code.exe", 6.2, 480, "Run"),
+        p(3325, "Code.exe", 1.1, 190, "Sleep"),
+        p(5012, "chrome.exe", 24.0, 860, "Run"),
+        p(5020, "chrome.exe", 12.4, 640, "Run"),
+        p(5031, "chrome.exe", 3.3, 310, "Sleep"),
+        p(5044, "chrome.exe", 0.8, 150, "Sleep"),
+        p(6100, "WindowsTerminal.exe", 1.6, 180, "Run"),
+        p(7200, "plugged-tui.exe", 0.6, 24, "Run"),
+        p(8100, "Spotify.exe", 4.4, 420, "Run"),
+        p(9200, "notepad.exe", 0.0, 18, "Sleep"),
+    ];
+    // The demo's own row is protected by name in the real build only via
+    // PID; mark it with this process's PID so the badge shows in demo.
+    for row in &mut v {
+        if row.name == "plugged-tui.exe" {
+            row.pid = std::process::id();
+        }
+    }
+    v
+}

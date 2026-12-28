@@ -52,7 +52,7 @@ cargo build --release
 | Key | Action |
 |---|---|
 | `↑↓` / `j k` | move |
-| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Board · Log |
+| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Board · Log |
 | `b` / `B` | bus filter (All, System, Memory, USB, PCIe, …) |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
@@ -62,6 +62,8 @@ cargo build --release
 | `E` | safe eject selected removable drive |
 | `c` | in Leftovers: copy the remove command |
 | `f` / `s` | in Fleet: set shared folder / share this computer's report |
+| `K` / `Del` | in Apps: end task (asks first; system processes protected) |
+| `t` / `o` | in Apps: grouped/each process, cycle sort CPU/memory/name/PID |
 | `Shift+J/K` | scroll detail panel |
 | `?` | help |
 | `q` | quit |
@@ -87,6 +89,13 @@ cargo build --release
   computer's report (rewritten on every scan while on). The folder +
   share switch are saved in upstream Plugged's own `settings.json`,
   so the GPUI app and this TUI share one Fleet setup.
+- **Apps** — running apps grouped by program (Chrome × 24) with CPU %
+  and memory, refreshed every second; `t` switches to every process,
+  `o` cycles the sort. `K`/`Del` ends the selected task after a
+  confirmation; system-critical processes and Plugged TUI itself are
+  protected, and a PID is only ended when its start time still
+  matches the confirmed row. This view goes beyond upstream's
+  read-only rule, deliberately and with the confirmation as the gate.
 - **Board** — motherboard, CPU, chipset uplink, slots, PCIe lane sources.
 - **Log** — connect / disconnect / dropout / speed-change events this
   session, plus probe notes.
@@ -101,6 +110,7 @@ plugged-tui issues
 plugged-tui ports
 plugged-tui leftovers [--ids]   # --ids also shows remove commands
 plugged-tui fleet [DIR]         # worst first
+plugged-tui apps [--each]       # running apps by CPU
 plugged-tui report --json --to DIR   # write <host>.json into a Fleet folder
 plugged-tui summary
 plugged-tui report [--md|--json|--csv]

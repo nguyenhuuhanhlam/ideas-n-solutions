@@ -130,7 +130,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_status(frame, app, rows[3]);
     frame.render_widget(
         Paragraph::new(
-            " ↑↓ move · Tab view · b bus · / find · r rescan · x report · c copy · f fleet · s share · E eject · ? help · q quit",
+            " ↑↓ move · Tab view · b bus · / find · r rescan · x report · c copy · K end task · E eject · ? help · q quit",
         )
         .style(st(DIM)),
         rows[4],
@@ -141,6 +141,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     if app.confirm_eject {
         draw_eject_confirm(frame, app, area);
+    }
+    if app.confirm_kill.is_some() {
+        draw_kill_confirm(frame, app, area);
     }
 }
 
@@ -219,7 +222,7 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
             },
         ));
     }
-    if matches!(app.view, View::Leftovers | View::Fleet) {
+    if matches!(app.view, View::Leftovers | View::Fleet | View::Apps) {
         spans.push(Span::styled(
             "  (bus filter does not apply here)",
             st(FAINT),
@@ -309,6 +312,7 @@ fn draw_body(frame: &mut Frame, app: &App, area: Rect) {
         View::Ports => draw_ports(frame, app, area),
         View::Leftovers => draw_leftovers(frame, app, area),
         View::Fleet => draw_fleet(frame, app, area),
+        View::Apps => draw_apps(frame, app, area),
         View::Board => draw_board(frame, app, area),
         View::Log => draw_log(frame, app, area),
     }
@@ -1345,6 +1349,180 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
+fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    let rows = app.app_rows();
+    let name_w = inner_w.saturating_sub(5 + 9 + 11 + 12).max(16);
+    let (visible, offset) = window(list_area, app.selected + 1, false);
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {} {}",
+            pad("APP", name_w),
+            pad("CPU %", 8),
+            pad("MEMORY", 10),
+            if app.procs_grouped {
+                "PROCESSES"
+            } else {
+                "PID"
+            }
+        ),
+        st(FAINT),
+    ))];
+    for (i, row) in rows
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(visible.saturating_sub(1))
+    {
+        let selected = i == app.selected;
+        let text_style = if selected { reversed() } else { st(FG) };
+        let dim_style = if selected { reversed() } else { st(DIM) };
+        let count = if row.pids.len() > 1 {
+            format!("× {}", row.pids.len())
+        } else {
+            row.pids[0].to_string()
+        };
+        let lock = if row.protected.is_some() { "■" } else { " " };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(
+                format!("{lock} "),
+                if selected { reversed() } else { st(FAINT) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&row.name, name_w)),
+                if selected { reversed() } else { bold(FG) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&format!("{:.1}", row.cpu), 8)),
+                if selected {
+                    reversed()
+                } else if row.cpu >= 50.0 {
+                    bold(BRIGHT)
+                } else {
+                    st(FG)
+                },
+            ),
+            Span::styled(
+                format!("{} ", pad(&crate::apps::fmt_mem(row.mem), 10)),
+                dim_style,
+            ),
+            Span::styled(pad(&count, 11), dim_style),
+        ]));
+    }
+    if rows.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  READING PROCESSES…",
+            bold(BRIGHT),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(
+                " APPS RUNNING ({}) · {} · SORT {} ",
+                app.procs.len(),
+                if app.procs_grouped {
+                    "GROUPED"
+                } else {
+                    "EACH PROCESS"
+                },
+                app.procs_sort.label()
+            )))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(row) = app.selected_app() {
+        detail.push(Line::from(Span::styled(row.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(""));
+        fact(&mut detail, "CPU", format!("{:.1} % of one core", row.cpu));
+        fact(&mut detail, "Memory", crate::apps::fmt_mem(row.mem));
+        fact(&mut detail, "Status", row.status.clone());
+        fact(
+            &mut detail,
+            "Processes",
+            row.pids
+                .iter()
+                .map(|p| p.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+        if let Some(parent) = row.parent {
+            fact(&mut detail, "Parent PID", parent.to_string());
+        }
+        if let Some(exe) = &row.exe {
+            fact(&mut detail, "Program", exe.clone());
+        }
+        detail.push(Line::from(""));
+        if let Some(why) = row.protected {
+            detail.push(Line::from(Span::styled(
+                format!("■ Protected ({why}) — End task is disabled for it."),
+                st(DIM),
+            )));
+        } else {
+            detail.push(Line::from(Span::styled(
+                "K / Del ends this task (asks first).",
+                bold(FG),
+            )));
+            detail.push(Line::from(Span::styled(
+                "Unsaved work in it will be lost.",
+                st(DIM),
+            )));
+        }
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled(
+            "t grouped/each · o sort · / find · r refresh",
+            st(FAINT),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" APP ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn draw_kill_confirm(frame: &mut Frame, app: &App, area: Rect) {
+    let Some((name, targets)) = &app.confirm_kill else {
+        return;
+    };
+    let rect = centered(area, 62, 9);
+    frame.render_widget(Clear, rect);
+    let text = vec![
+        Line::from(Span::styled(format!("End task: {name}?"), bold(BRIGHT))),
+        Line::from(""),
+        Line::from(Span::styled(
+            format!(
+                "{} process(es) will be terminated. Unsaved work will be lost.",
+                targets.len()
+            ),
+            st(FG),
+        )),
+        Line::from(""),
+        Line::from(Span::styled("  [Y] END TASK        [N] CANCEL", bold(FG))),
+    ];
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Double)
+                    .border_style(st(FG))
+                    .title(Span::styled(" END TASK ", bold(BRIGHT)))
+                    .style(st(FG)),
+            )
+            .style(st(FG))
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: false }),
+        rect,
+    );
+}
+
 fn centered(area: Rect, w: u16, h: u16) -> Rect {
     let w = w.min(area.width.saturating_sub(4));
     let h = h.min(area.height.saturating_sub(4));
@@ -1357,19 +1535,20 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
 }
 
 fn draw_help(frame: &mut Frame, area: Rect) {
-    let rect = centered(area, 76, 24);
+    let rect = centered(area, 80, 25);
     frame.render_widget(Clear, rect);
     let text = vec![
         Line::from(Span::styled("KEYS", bold(BRIGHT))),
         Line::from(""),
         Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
-        Line::from("  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Board Log"),
+        Line::from("  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Board Log"),
         Line::from("  b / B         bus filter      /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
         Line::from("  Enter         issue → device  x           export report .md"),
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
+        Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
         Line::from("  ?             this help"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),
@@ -1517,6 +1696,20 @@ mod tests {
         assert!(text.contains("DESKTOP-DEMO"), "{text}");
         assert!(text.contains("problems"), "{text}");
         assert!(text.contains("NAS-DEMO"), "{text}");
+    }
+
+    #[test]
+    fn apps_frame() {
+        let mut app = demo_app();
+        app.refresh_apps();
+        app.view = View::Apps;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("APPS RUNNING"), "{text}");
+        assert!(text.contains("chrome.exe"), "{text}");
+        assert!(
+            text.contains("End task") || text.contains("ends this task"),
+            "{text}"
+        );
     }
 
     #[test]

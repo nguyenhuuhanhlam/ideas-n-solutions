@@ -18,6 +18,7 @@ pub enum View {
     Ports,
     Leftovers,
     Fleet,
+    Apps,
     Board,
     Log,
 }
@@ -33,12 +34,13 @@ pub enum LeftoverRow {
 }
 
 impl View {
-    pub const ALL: [View; 7] = [
+    pub const ALL: [View; 8] = [
         View::Devices,
         View::Issues,
         View::Ports,
         View::Leftovers,
         View::Fleet,
+        View::Apps,
         View::Board,
         View::Log,
     ];
@@ -50,6 +52,7 @@ impl View {
             View::Ports => "PORTS",
             View::Leftovers => "LEFTOVERS",
             View::Fleet => "FLEET",
+            View::Apps => "APPS",
             View::Board => "BOARD",
             View::Log => "LOG",
         }
@@ -168,6 +171,15 @@ pub struct App {
     pub fleet_reload: bool,
     /// Some while the user types a Fleet folder path.
     pub fleet_input: Option<String>,
+    /// Running apps (processes). Refreshed every second while the Apps
+    /// view shows; `sys` is kept so CPU % has a previous sample.
+    pub procs: Vec<crate::apps::ProcRow>,
+    pub procs_grouped: bool,
+    pub procs_sort: crate::apps::ProcSort,
+    pub procs_at: Option<std::time::Instant>,
+    sys: sysinfo::System,
+    /// End-task confirmation: (app name, [(pid, start_time), …]).
+    pub confirm_kill: Option<(String, Vec<(u32, u64)>)>,
     tracker: DropoutTracker,
     pub log_lines: Vec<String>,
     pub tick: u64,
@@ -212,6 +224,12 @@ impl App {
             fleet_loading: false,
             fleet_reload: false,
             fleet_input: None,
+            procs: Vec::new(),
+            procs_grouped: true,
+            procs_sort: crate::apps::ProcSort::Cpu,
+            procs_at: None,
+            sys: sysinfo::System::new(),
+            confirm_kill: None,
             tracker: DropoutTracker::default(),
             log_lines: Vec::new(),
             tick: 0,
@@ -435,6 +453,7 @@ impl App {
             View::Ports => self.filtered_ports().len(),
             View::Leftovers => self.filtered_leftovers().len(),
             View::Fleet => self.filtered_fleet().len(),
+            View::Apps => self.app_rows().len(),
             View::Board | View::Log => 0,
         }
     }
@@ -705,6 +724,86 @@ impl App {
         }
     }
 
+    /// Read running processes now. First read takes two samples so CPU
+    /// percentages are real; later reads reuse the previous sample.
+    pub fn refresh_apps(&mut self) {
+        let keep = self.selected_app().map(|r| (r.name, r.pids));
+        self.procs = if self.demo {
+            crate::demo::processes()
+        } else if self.procs_at.is_none() {
+            crate::apps::refresh_with_cpu(&mut self.sys)
+        } else {
+            crate::apps::refresh(&mut self.sys)
+        };
+        self.procs_at = Some(std::time::Instant::now());
+        // Keep the selection on the same app across refreshes.
+        if let Some((name, pids)) = keep {
+            if let Some(i) = self
+                .app_rows()
+                .iter()
+                .position(|r| r.name == name && r.pids.iter().any(|p| pids.contains(p)))
+            {
+                self.selected = i;
+            }
+        }
+        self.clamp_selection();
+    }
+
+    pub fn app_rows(&self) -> Vec<crate::apps::AppRow> {
+        crate::apps::rows(
+            &self.procs,
+            self.procs_grouped,
+            self.procs_sort,
+            &self.query,
+        )
+    }
+
+    pub fn selected_app(&self) -> Option<crate::apps::AppRow> {
+        self.app_rows().into_iter().nth(self.selected)
+    }
+
+    /// Ask before ending the selected app; protected rows refuse here.
+    pub fn request_end_task(&mut self) {
+        let Some(row) = self.selected_app() else {
+            return;
+        };
+        if let Some(why) = row.protected {
+            self.status = format!("{} is protected ({why}) — not ending it", row.name);
+            return;
+        }
+        let targets: Vec<(u32, u64)> = self
+            .procs
+            .iter()
+            .filter(|p| row.pids.contains(&p.pid))
+            .map(|p| (p.pid, p.start_time))
+            .collect();
+        self.confirm_kill = Some((row.name, targets));
+    }
+
+    pub fn do_end_task(&mut self) {
+        let Some((name, targets)) = self.confirm_kill.take() else {
+            return;
+        };
+        if self.demo {
+            self.status = format!("Demo: would end {name} ({} processes)", targets.len());
+            return;
+        }
+        let (ended, failed) = crate::apps::end_tasks(&mut self.sys, &targets);
+        self.status = if failed == 0 {
+            format!("Ended {name} ({ended} processes)")
+        } else {
+            format!(
+                "Ended {ended} of {} {name} processes ({failed} refused/gone)",
+                targets.len()
+            )
+        };
+        self.log_lines.push(format!(
+            "{}  END TASK  {name} · {ended} ended, {failed} refused",
+            clock()
+        ));
+        self.refresh_apps();
+    }
+
     /// (devices, full speed, slow, problems, free ports)
     pub fn kpis(&self) -> (usize, usize, usize, usize, usize) {
         let devices = self.snap.connected().count();
@@ -844,6 +943,27 @@ mod tests {
         assert_eq!(hosts.len(), 2);
         assert!(hosts.iter().all(|h| h.devices > 0));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apps_demo_rows() {
+        let mut app = demo_app();
+        app.refresh_apps();
+        app.view = View::Apps;
+        let rows = app.app_rows();
+        assert_eq!(rows[0].name, "chrome.exe");
+        assert_eq!(rows[0].pids.len(), 4);
+        app.procs_grouped = false;
+        assert_eq!(app.app_rows().len(), app.procs.len());
+        // Protected rows refuse end task.
+        app.query = "svchost".into();
+        app.selected = 0;
+        app.request_end_task();
+        assert!(app.confirm_kill.is_none());
+        app.query = "notepad".into();
+        app.selected = 0;
+        app.request_end_task();
+        assert!(app.confirm_kill.is_some());
     }
 
     #[test]
