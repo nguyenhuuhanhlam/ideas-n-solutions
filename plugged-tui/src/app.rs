@@ -186,7 +186,7 @@ pub struct App {
     /// Open ports + interaction log (logged once per app+endpoint,
     /// counted). Refreshed every 2 s while the Net view shows.
     pub net_log: crate::net::InteractionLog,
-    pub net_listen_only: bool,
+    pub net_filter: crate::net::NetFilter,
     pub net_sort: crate::net::NetSort,
     pub net_at: Option<std::time::Instant>,
     net_round: u64,
@@ -241,7 +241,7 @@ impl App {
             sys: sysinfo::System::new(),
             confirm_kill: None,
             net_log: crate::net::InteractionLog::default(),
-            net_listen_only: false,
+            net_filter: crate::net::NetFilter::All,
             net_sort: crate::net::NetSort::Count,
             net_at: None,
             net_round: 0,
@@ -854,12 +854,7 @@ impl App {
     }
 
     pub fn net_rows(&self) -> Vec<crate::net::NetEntry> {
-        crate::net::rows(
-            &self.net_log,
-            self.net_listen_only,
-            self.net_sort,
-            &self.query,
-        )
+        crate::net::rows(&self.net_log, self.net_filter, self.net_sort, &self.query)
     }
 
     pub fn selected_net(&self) -> Option<crate::net::NetEntry> {

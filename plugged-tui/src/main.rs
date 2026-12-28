@@ -43,7 +43,7 @@ USAGE
   plugged-tui summary          counts only
   plugged-tui fleet [DIR]      every computer in the Fleet folder, worst first
   plugged-tui apps             running apps by CPU (grouped; --each for processes)
-  plugged-tui net              open ports and connections by app
+  plugged-tui net [--out|--listen]  open ports and connections by app
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
   plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|net|board|log]
@@ -298,6 +298,11 @@ fn print_plain(args: &[&str], demo: bool) {
             }
         }
         "net" => {
+            if args.contains(&"--out") {
+                app.net_filter = crate::net::NetFilter::OutgoingOnly;
+            } else if args.contains(&"--listen") {
+                app.net_filter = crate::net::NetFilter::ListenOnly;
+            }
             app.refresh_net();
             for row in app.net_rows() {
                 println!(
@@ -720,7 +725,7 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         }
         KeyCode::Char('l') if app.view == View::Net => {
             let keep = app.selected_net().map(|e| (e.app, e.endpoint));
-            app.net_listen_only = !app.net_listen_only;
+            app.net_filter = app.net_filter.next();
             app.selected = 0;
             if let Some((name, endpoint)) = keep {
                 if let Some(i) = app
@@ -731,10 +736,10 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                     app.selected = i;
                 }
             }
-            app.status = if app.net_listen_only {
-                "Open ports only".into()
-            } else {
-                "All connections".into()
+            app.status = match app.net_filter {
+                crate::net::NetFilter::All => "All connections".into(),
+                crate::net::NetFilter::ListenOnly => "Open ports only".into(),
+                crate::net::NetFilter::OutgoingOnly => "Outgoing connections only".into(),
             };
         }
         KeyCode::Char('o') if app.view == View::Net => {

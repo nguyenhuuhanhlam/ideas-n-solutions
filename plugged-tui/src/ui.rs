@@ -1610,11 +1610,7 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
             .block(block(format!(
                 " OPEN PORTS & CONNECTIONS · {} LISTENING · {} ",
                 open_ports,
-                if app.net_listen_only {
-                    "LISTEN ONLY"
-                } else {
-                    "ALL"
-                }
+                app.net_filter.label()
             )))
             .style(st(FG)),
         list_area,
@@ -1665,7 +1661,7 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
         )));
         detail.push(Line::from(""));
         detail.push(Line::from(Span::styled(
-            "l listen only · o sort · / find · r refresh",
+            "l all/listen/outgoing · o sort · / find · r refresh",
             st(FAINT),
         )));
     }
@@ -1708,7 +1704,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
         Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
-        Line::from("  l / o         listen only / sort (Net view)"),
+        Line::from("  l / o         all/listen/outgoing / sort (Net view)"),
         Line::from("  ?             this help"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),

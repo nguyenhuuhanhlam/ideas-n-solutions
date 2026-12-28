@@ -187,12 +187,40 @@ impl NetSort {
     }
 }
 
-pub fn rows(log: &InteractionLog, listen_only: bool, sort: NetSort, query: &str) -> Vec<NetEntry> {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NetFilter {
+    All,
+    ListenOnly,
+    OutgoingOnly,
+}
+
+impl NetFilter {
+    pub fn next(self) -> NetFilter {
+        match self {
+            NetFilter::All => NetFilter::ListenOnly,
+            NetFilter::ListenOnly => NetFilter::OutgoingOnly,
+            NetFilter::OutgoingOnly => NetFilter::All,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            NetFilter::All => "ALL",
+            NetFilter::ListenOnly => "LISTEN ONLY",
+            NetFilter::OutgoingOnly => "OUTGOING ONLY",
+        }
+    }
+}
+
+pub fn rows(log: &InteractionLog, filter: NetFilter, sort: NetSort, query: &str) -> Vec<NetEntry> {
     let q = query.to_lowercase();
     let mut out: Vec<NetEntry> = log
         .entries()
         .into_iter()
-        .filter(|e| !listen_only || e.listening)
+        .filter(|e| match filter {
+            NetFilter::All => true,
+            NetFilter::ListenOnly => e.listening,
+            NetFilter::OutgoingOnly => !e.listening,
+        })
         .filter(|e| {
             q.is_empty()
                 || e.app.to_lowercase().contains(&q)
@@ -254,7 +282,7 @@ mod tests {
             conn(8080, "0.0.0.0", 0, "LISTEN", 20),
         ];
         log.observe(&snap2, &names, "10:00:04");
-        let rows = rows(&log, false, NetSort::Count, "");
+        let rows = rows(&log, NetFilter::All, NetSort::Count, "");
         assert_eq!(rows.len(), 2, "one line per app+endpoint");
         assert_eq!(rows[0].app, "chrome.exe");
         assert_eq!(rows[0].count, 2, "two interactions, one log line");
@@ -265,10 +293,16 @@ mod tests {
         assert!(rows[1].listening);
         // Connection closes: entry stays as the log, now = 0.
         log.observe(&snap2[1..], &names, "10:00:06");
-        let rows = super::rows(&log, false, NetSort::Count, "");
+        let rows = super::rows(&log, NetFilter::All, NetSort::Count, "");
         assert_eq!(rows[0].count, 2);
         assert_eq!(rows[0].now, 0);
-        assert_eq!(super::rows(&log, true, NetSort::Count, "").len(), 1);
+        assert_eq!(
+            super::rows(&log, NetFilter::ListenOnly, NetSort::Count, "").len(),
+            1
+        );
+        let out = super::rows(&log, NetFilter::OutgoingOnly, NetSort::Count, "");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].app, "chrome.exe");
     }
 
     #[test]
