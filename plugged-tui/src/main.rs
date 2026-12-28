@@ -496,6 +496,10 @@ fn event_loop(
 ) -> std::io::Result<()> {
     loop {
         terminal.draw(|f| ui::draw(f, app))?;
+        // The find/fleet inputs draw their own block cursor; keep the
+        // hardware cursor hidden so it does not sit at the top-left
+        // (visible on macOS Terminal after command keys).
+        terminal.hide_cursor().ok();
         if !app.scanned {
             app.rescan(if app.demo { "DEMO" } else { "SCAN" });
             continue;
@@ -705,8 +709,13 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         KeyCode::Char('K') if app.view == View::Apps => app.request_end_task(),
         KeyCode::Delete if app.view == View::Apps => app.request_end_task(),
         KeyCode::Char('t') if app.view == View::Apps => {
+            let keep = app.selected_app().map(|r| r.name);
             app.procs_grouped = !app.procs_grouped;
-            app.selected = 0;
+            if let Some(name) = keep {
+                if let Some(i) = app.app_rows().iter().position(|r| r.name == name) {
+                    app.selected = i;
+                }
+            }
             app.status = if app.procs_grouped {
                 "Apps grouped by program".into()
             } else {
@@ -714,8 +723,18 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
             };
         }
         KeyCode::Char('l') if app.view == View::Net => {
+            let keep = app.selected_net().map(|e| (e.app, e.endpoint));
             app.net_listen_only = !app.net_listen_only;
             app.selected = 0;
+            if let Some((name, endpoint)) = keep {
+                if let Some(i) = app
+                    .net_rows()
+                    .iter()
+                    .position(|e| e.app == name && e.endpoint == endpoint)
+                {
+                    app.selected = i;
+                }
+            }
             app.status = if app.net_listen_only {
                 "Open ports only".into()
             } else {
@@ -723,13 +742,27 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
             };
         }
         KeyCode::Char('o') if app.view == View::Net => {
+            let keep = app.selected_net().map(|e| (e.app, e.endpoint));
             app.net_sort = app.net_sort.next();
-            app.selected = 0;
+            if let Some((name, endpoint)) = keep {
+                if let Some(i) = app
+                    .net_rows()
+                    .iter()
+                    .position(|e| e.app == name && e.endpoint == endpoint)
+                {
+                    app.selected = i;
+                }
+            }
             app.status = format!("Sort by {}", app.net_sort.label());
         }
         KeyCode::Char('o') if app.view == View::Apps => {
+            let keep = app.selected_app().map(|r| r.name);
             app.procs_sort = app.procs_sort.next();
-            app.selected = 0;
+            if let Some(name) = keep {
+                if let Some(i) = app.app_rows().iter().position(|r| r.name == name) {
+                    app.selected = i;
+                }
+            }
             app.status = format!("Sort by {}", app.procs_sort.label());
         }
         KeyCode::Char('K') => app.detail_scroll = app.detail_scroll.saturating_sub(3),
