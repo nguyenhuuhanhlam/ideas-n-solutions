@@ -235,45 +235,44 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
-    let line = if let Some(input) = &app.fleet_input {
-        let cursor = if (app.tick / 5) % 2 == 0 { "█" } else { " " };
-        Line::from(vec![
-            Span::styled(" FLEET FOLDER ", bold(BRIGHT)),
-            Span::styled(input.clone(), bold(BRIGHT)),
-            Span::styled(cursor, bold(BRIGHT)),
-            Span::styled("   Enter save · Esc cancel", st(DIM)),
-        ])
+    // Command line format:  note (current state) : [command]
+    // The bracketed part is where typing happens; the hardware cursor
+    // parks inside it, near the bottom of the app.
+    let (note, state, command): (String, String, String) = if let Some(input) = &app.fleet_input {
+        (
+            "Fleet folder".into(),
+            "Enter save · Esc cancel".into(),
+            input.clone(),
+        )
     } else if app.searching {
-        // Block cursor blinking like Terminal Whisper (~1.06 s period).
-        let cursor = if (app.tick / 5) % 2 == 0 { "█" } else { " " };
-        Line::from(vec![
-            Span::styled(" FIND /", bold(BRIGHT)),
-            Span::styled(app.query.clone(), bold(BRIGHT)),
-            Span::styled(cursor, bold(BRIGHT)),
-            Span::styled(
-                "   bus:usb is:slow speed:<5g · Enter done · Esc clear",
-                st(DIM),
-            ),
-        ])
+        (
+            "Find".into(),
+            "bus:usb is:slow speed:<5g · Enter done · Esc clear".into(),
+            format!("/{}", app.query),
+        )
     } else if !app.query.is_empty() {
-        Line::from(vec![
-            Span::styled(format!(" FILTER /{}", app.query), bold(BRIGHT)),
-            Span::styled("   Esc clears", st(DIM)),
-        ])
+        (
+            "Filter".into(),
+            format!("/{} · Esc clears", app.query),
+            String::new(),
+        )
     } else {
-        Line::from(Span::styled(format!(" {}", app.status), st(DIM)))
+        (
+            app.status.clone(),
+            app.view.label().to_string(),
+            String::new(),
+        )
     };
-    // Park the hardware cursor at the end of the status/find line near
-    // the bottom, where input happens — not at the top-left corner.
-    let cursor_x = if let Some(input) = &app.fleet_input {
-        14 + UnicodeWidthStr::width(input.as_str())
-    } else if app.searching {
-        7 + UnicodeWidthStr::width(app.query.as_str())
-    } else if !app.query.is_empty() {
-        9 + UnicodeWidthStr::width(app.query.as_str())
-    } else {
-        1 + UnicodeWidthStr::width(app.status.as_str())
-    };
+    let prefix = format!(" {note} ({state}) : [");
+    let cursor_x =
+        UnicodeWidthStr::width(prefix.as_str()) + UnicodeWidthStr::width(command.as_str());
+    let line = Line::from(vec![
+        Span::styled(format!(" {note} "), st(DIM)),
+        Span::styled(format!("({state})"), st(FAINT)),
+        Span::styled(" : [", bold(BRIGHT)),
+        Span::styled(command, bold(BRIGHT)),
+        Span::styled("]", bold(BRIGHT)),
+    ]);
     let x = area
         .x
         .saturating_add((cursor_x as u16).min(area.width.saturating_sub(1)));
