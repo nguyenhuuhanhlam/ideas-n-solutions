@@ -54,6 +54,15 @@ FILTER   bus:usb  kind:storage  is:slow  is:problem  speed:<5g
 ";
 
 fn main() -> std::process::ExitCode {
+    // Die quietly on broken pipe (plugged-tui apps | head) instead of
+    // panicking in println!.
+    #[cfg(unix)]
+    unsafe {
+        extern "C" {
+            fn signal(signum: i32, handler: usize) -> usize;
+        }
+        signal(13, 0); // SIGPIPE -> SIG_DFL
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let demo = args.iter().any(|a| a == "--demo");
     let plain: Vec<&str> = args
