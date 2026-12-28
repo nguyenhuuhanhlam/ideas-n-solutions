@@ -1,0 +1,22 @@
+{
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "^5.8.3",
+    "vite": "^8.3.4"
+  },
+  "name": "sequence-diagram",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite --host 127.0.0.1 --port 5184",
+    "preview": "vite preview --host 127.0.0.1 --port 5184"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
