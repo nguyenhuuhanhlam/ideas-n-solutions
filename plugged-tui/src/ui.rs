@@ -1,0 +1,1528 @@
+//! ratatui rendering. Every glyph is phosphor green, exactly like
+//! Terminal Whisper: hierarchy comes from green brightness only
+//! (#33ff66 body, brighter for emphasis, dimmer for metadata).
+//! Problems are reversed video, slow links are bright — no other hue.
+
+use crate::app::{clock, fleet_age, now_unix, App, LeftoverRow, View};
+use plugged_core::leftovers::Care;
+use plugged_core::{Bus, Device, Limit, Severity};
+use ratatui::{
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    Frame,
+};
+use unicode_width::UnicodeWidthChar;
+
+pub const BG: Color = Color::Rgb(0x01, 0x0d, 0x05);
+pub const FG: Color = Color::Rgb(0x33, 0xff, 0x66);
+pub const BRIGHT: Color = Color::Rgb(0x8d, 0xff, 0xab);
+pub const DIM: Color = Color::Rgb(0x1e, 0x9e, 0x4a);
+pub const FAINT: Color = Color::Rgb(0x0f, 0x5c, 0x2a);
+
+fn st(color: Color) -> Style {
+    Style::default().fg(color).bg(BG)
+}
+fn bold(color: Color) -> Style {
+    st(color).add_modifier(Modifier::BOLD)
+}
+fn reversed() -> Style {
+    Style::default().fg(BG).bg(FG).add_modifier(Modifier::BOLD)
+}
+
+fn width(s: &str) -> usize {
+    s.chars()
+        .map(|c| UnicodeWidthChar::width(c).unwrap_or(0))
+        .sum()
+}
+
+fn trunc(s: &str, max: usize) -> String {
+    if width(s) <= max {
+        return s.to_string();
+    }
+    let mut out = String::new();
+    let mut w = 0;
+    for c in s.chars() {
+        let cw = UnicodeWidthChar::width(c).unwrap_or(0);
+        if w + cw > max.saturating_sub(1) {
+            break;
+        }
+        out.push(c);
+        w += cw;
+    }
+    out.push('…');
+    out
+}
+
+fn pad(s: &str, to: usize) -> String {
+    let s = trunc(s, to);
+    let w = width(&s);
+    if w >= to {
+        s
+    } else {
+        format!("{s}{}", " ".repeat(to - w))
+    }
+}
+
+fn block(title: String) -> Block<'static> {
+    Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Plain)
+        .border_style(st(DIM))
+        .title(Span::styled(title, bold(FG)))
+        .style(st(FG))
+}
+
+pub fn draw(frame: &mut Frame, app: &App) {
+    let area = frame.area();
+    frame.render_widget(Paragraph::new("").style(st(FG)), area);
+
+    let outer = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Double)
+        .border_style(st(FG))
+        .title(Span::styled(" PLUGGED TUI ", bold(BRIGHT)))
+        .title(
+            Line::from(Span::styled(
+                format!(" {} · {} · SCAN {} ", app.host, clock(), app.last_scan),
+                st(DIM),
+            ))
+            .alignment(Alignment::Right),
+        )
+        .style(st(FG));
+    let inner = outer.inner(area);
+    frame.render_widget(outer, area);
+    if inner.width < 40 || inner.height < 10 {
+        frame.render_widget(
+            Paragraph::new("TERMINAL TOO SMALL")
+                .style(bold(BRIGHT))
+                .alignment(Alignment::Center),
+            inner,
+        );
+        return;
+    }
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3), // KPI strip
+            Constraint::Length(2), // views row + bus filter row
+            Constraint::Min(5),    // body
+            Constraint::Length(1), // find box / status
+            Constraint::Length(1), // keys
+        ])
+        .split(inner);
+
+    draw_kpis(frame, app, rows[0]);
+    draw_tabs(frame, app, rows[1]);
+    if app.scanned {
+        draw_body(frame, app, rows[2]);
+    } else {
+        let dots = ".".repeat((app.tick / 4 % 4) as usize);
+        frame.render_widget(
+            Paragraph::new(format!("SCANNING HARDWARE{dots}"))
+                .style(bold(BRIGHT))
+                .alignment(Alignment::Center),
+            rows[2],
+        );
+    }
+    draw_status(frame, app, rows[3]);
+    frame.render_widget(
+        Paragraph::new(
+            " ↑↓ move · Tab view · b bus · / find · r rescan · x report · c copy · f fleet · s share · E eject · ? help · q quit",
+        )
+        .style(st(DIM)),
+        rows[4],
+    );
+
+    if app.help {
+        draw_help(frame, area);
+    }
+    if app.confirm_eject {
+        draw_eject_confirm(frame, app, area);
+    }
+}
+
+fn draw_kpis(frame: &mut Frame, app: &App, area: Rect) {
+    let (devices, full, slow, problems, free) = app.kpis();
+    let cells = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Ratio(1, 5); 5])
+        .split(area);
+    let items: [(&str, usize, bool); 5] = [
+        ("DEVICES", devices, false),
+        ("FULL SPEED", full, false),
+        ("SLOW LINKS", slow, slow > 0),
+        ("PROBLEMS", problems, problems > 0),
+        ("FREE PORTS", free, false),
+    ];
+    for (cell, (label, value, alarm)) in cells.iter().zip(items) {
+        let value_style = if alarm { reversed() } else { bold(BRIGHT) };
+        let text = Line::from(vec![
+            Span::styled(format!(" {label} "), st(DIM)),
+            Span::styled(format!(" {value} "), value_style),
+        ]);
+        frame.render_widget(
+            Paragraph::new(text)
+                .block(block(String::new()))
+                .alignment(Alignment::Center),
+            *cell,
+        );
+    }
+}
+
+fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(1), Constraint::Length(1)])
+        .split(area);
+    let mut spans: Vec<Span> = Vec::new();
+    for view in View::ALL {
+        let label = match view {
+            View::Issues => format!(" {}({}) ", view.label(), app.issues.len()),
+            View::Leftovers if app.leftovers.is_some() => {
+                format!(" {}({}) ", view.label(), app.leftovers_total())
+            }
+            View::Fleet if app.fleet.is_some() => {
+                format!(" {}({}) ", view.label(), app.fleet.as_ref().unwrap().len())
+            }
+            _ => format!(" {} ", view.label()),
+        };
+        spans.push(Span::styled(
+            label,
+            if view == app.view {
+                reversed()
+            } else {
+                st(DIM)
+            },
+        ));
+        spans.push(Span::styled(" ", st(FG)));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(st(FG)), rows[0]);
+
+    let mut spans: Vec<Span> = vec![Span::styled(" BUS ", st(FAINT))];
+    let buses: Vec<Option<Bus>> = std::iter::once(None)
+        .chain(Bus::ALL.into_iter().map(Some))
+        .collect();
+    for bus in buses {
+        let label = match bus {
+            None => " ALL ".to_string(),
+            Some(b) => format!(" {} ", b.label().to_uppercase()),
+        };
+        spans.push(Span::styled(
+            label,
+            if bus == app.bus {
+                bold(BRIGHT)
+            } else {
+                st(FAINT)
+            },
+        ));
+    }
+    if matches!(app.view, View::Leftovers | View::Fleet) {
+        spans.push(Span::styled(
+            "  (bus filter does not apply here)",
+            st(FAINT),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(st(FG)), rows[1]);
+}
+
+fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
+    let line = if let Some(input) = &app.fleet_input {
+        let cursor = if (app.tick / 5) % 2 == 0 { "█" } else { " " };
+        Line::from(vec![
+            Span::styled(" FLEET FOLDER ", bold(BRIGHT)),
+            Span::styled(input.clone(), bold(BRIGHT)),
+            Span::styled(cursor, bold(BRIGHT)),
+            Span::styled("   Enter save · Esc cancel", st(DIM)),
+        ])
+    } else if app.searching {
+        // Block cursor blinking like Terminal Whisper (~1.06 s period).
+        let cursor = if (app.tick / 5) % 2 == 0 { "█" } else { " " };
+        Line::from(vec![
+            Span::styled(" FIND /", bold(BRIGHT)),
+            Span::styled(app.query.clone(), bold(BRIGHT)),
+            Span::styled(cursor, bold(BRIGHT)),
+            Span::styled(
+                "   bus:usb is:slow speed:<5g · Enter done · Esc clear",
+                st(DIM),
+            ),
+        ])
+    } else if !app.query.is_empty() {
+        Line::from(vec![
+            Span::styled(format!(" FILTER /{}", app.query), bold(BRIGHT)),
+            Span::styled("   Esc clears", st(DIM)),
+        ])
+    } else {
+        Line::from(Span::styled(format!(" {}", app.status), st(DIM)))
+    };
+    frame.render_widget(Paragraph::new(line).style(st(FG)), area);
+}
+
+/// Split the body into list + detail, stacking on narrow terminals.
+fn split_body(area: Rect) -> (Rect, Rect) {
+    if area.width >= 96 {
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(57), Constraint::Percentage(43)])
+            .split(area);
+        (cols[0], cols[1])
+    } else {
+        let rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+            .split(area);
+        (rows[0], rows[1])
+    }
+}
+
+/// Rows visible in a bordered list area, and the scroll offset that
+/// keeps `selected` on screen.
+fn window(area: Rect, selected: usize, header: bool) -> (usize, usize) {
+    let visible = (area.height.saturating_sub(2) as usize).saturating_sub(usize::from(header));
+    let visible = visible.max(1);
+    let offset = if selected >= visible {
+        selected + 1 - visible
+    } else {
+        0
+    };
+    (visible, offset)
+}
+
+fn status_glyph(d: &Device) -> (&'static str, Style) {
+    if !d.has_driver || d.problem != 0 {
+        ("!", reversed())
+    } else if d.is_slow() {
+        ("▲", bold(BRIGHT))
+    } else if !d.connected {
+        ("○", st(FAINT))
+    } else {
+        ("●", st(DIM))
+    }
+}
+
+fn draw_body(frame: &mut Frame, app: &App, area: Rect) {
+    match app.view {
+        View::Devices => draw_devices(frame, app, area),
+        View::Issues => draw_issues(frame, app, area),
+        View::Ports => draw_ports(frame, app, area),
+        View::Leftovers => draw_leftovers(frame, app, area),
+        View::Fleet => draw_fleet(frame, app, area),
+        View::Board => draw_board(frame, app, area),
+        View::Log => draw_log(frame, app, area),
+    }
+}
+
+fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let devices = app.filtered_devices();
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    // marker+glyph (4) · bus (13) · running (15) · capable (rest)
+    let name_w = inner_w.saturating_sub(5 + 13 + 15 + 13).max(12);
+
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {} {}",
+            pad("DEVICE", name_w),
+            pad("BUS", 12),
+            pad("RUNNING", 14),
+            "CAPABLE"
+        ),
+        st(FAINT),
+    ))];
+    let (visible, offset) = window(list_area, app.selected, true);
+    for (i, d) in devices.iter().enumerate().skip(offset).take(visible) {
+        let selected = i == app.selected;
+        let (glyph, glyph_style) = status_glyph(d);
+        let running = d.running.map(|s| s.short()).unwrap_or_else(|| "—".into());
+        let capable = d.capable.map(|s| s.short()).unwrap_or_else(|| "—".into());
+        let name_style = if selected {
+            reversed()
+        } else if d.is_slow() || d.problem != 0 || !d.has_driver {
+            bold(FG)
+        } else if d.connected {
+            st(FG)
+        } else {
+            st(FAINT)
+        };
+        let rest_style = if selected { reversed() } else { st(DIM) };
+        lines.push(Line::from(vec![
+            Span::styled(
+                if selected { " ▶ " } else { "   " },
+                if selected { reversed() } else { st(FG) },
+            ),
+            Span::styled(
+                format!("{glyph} "),
+                if selected { reversed() } else { glyph_style },
+            ),
+            Span::styled(format!("{} ", pad(&d.name, name_w)), name_style),
+            Span::styled(format!("{} ", pad(&d.bus_short(), 12)), rest_style),
+            Span::styled(
+                format!("{} ", pad(&running, 14)),
+                if d.is_slow() && !selected {
+                    bold(BRIGHT)
+                } else {
+                    rest_style
+                },
+            ),
+            Span::styled(
+                pad(&capable, inner_w.saturating_sub(5 + name_w + 13 + 15)),
+                rest_style,
+            ),
+        ]));
+    }
+    if devices.is_empty() {
+        lines.push(Line::from(Span::styled("    NO DEVICES MATCH", st(DIM))));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(" DEVICES ({}) ", devices.len())))
+            .style(st(FG)),
+        list_area,
+    );
+
+    match app.selected_device() {
+        Some(d) => draw_device_detail(frame, app, d, detail_area),
+        None => frame.render_widget(
+            Paragraph::new("")
+                .block(block(" DETAIL ".into()))
+                .style(st(FG)),
+            detail_area,
+        ),
+    }
+}
+
+fn fact(lines: &mut Vec<Line>, key: &str, value: String) {
+    lines.push(Line::from(vec![
+        Span::styled(format!("{:<14}", trunc(key, 14)), st(DIM)),
+        Span::styled(value, st(FG)),
+    ]));
+}
+
+fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(Span::styled(d.name.clone(), bold(BRIGHT))));
+    lines.push(Line::from(Span::styled(
+        format!("{} · {}", d.kind.group(), d.bus_label),
+        st(DIM),
+    )));
+    lines.push(Line::from(""));
+
+    // Status sentence.
+    let status = if !d.has_driver {
+        ("NO DRIVER".to_string(), reversed())
+    } else if d.problem != 0 {
+        (format!("PROBLEM CODE {}", d.problem), reversed())
+    } else if !d.connected {
+        ("NOT CONNECTED".to_string(), st(FAINT))
+    } else if d.is_slow() {
+        ("▲ RUNNING BELOW ITS BEST".to_string(), bold(BRIGHT))
+    } else if d.running.is_some() && d.capable.is_some() {
+        ("● FULL SPEED".to_string(), bold(FG))
+    } else {
+        ("● CONNECTED".to_string(), st(FG))
+    };
+    lines.push(Line::from(Span::styled(status.0, status.1)));
+
+    if let (Some(r), Some(c)) = (d.running, d.capable) {
+        let ratio = if c.mbps() > 0 {
+            (r.mbps() as f64 / c.mbps() as f64).min(1.0)
+        } else {
+            0.0
+        };
+        let filled = (ratio * 20.0).round() as usize;
+        let bar = format!("{}{}", "█".repeat(filled), "░".repeat(20 - filled));
+        lines.push(Line::from(vec![
+            Span::styled("LINK ", st(DIM)),
+            Span::styled(bar, if d.is_slow() { bold(BRIGHT) } else { st(FG) }),
+            Span::styled(format!(" {} / {}", r.short(), c.short()), st(FG)),
+        ]));
+        lines.push(Line::from(Span::styled(
+            format!("     {} · capable {}", r.standard(), c.standard()),
+            st(FAINT),
+        )));
+    }
+    if let Some(limit) = d.limit {
+        let why = match limit {
+            Limit::Port => "Limited by the port or slot it is in.",
+            Limit::Hub => "Limited by a hub between it and the port.",
+            Limit::CableOrAdapter => {
+                "The port can do more — the cable or an adapter is the likely limit."
+            }
+            Limit::Unknown => "Running below its best; the limiting part is not clear.",
+        };
+        lines.push(Line::from(Span::styled(why, bold(FG))));
+    }
+    lines.push(Line::from(""));
+
+    for issue in app.issues.iter().filter(|i| i.device == d.id) {
+        let style = match issue.severity {
+            Severity::Bad => reversed(),
+            Severity::Warn => bold(BRIGHT),
+            Severity::Info => st(DIM),
+        };
+        lines.push(Line::from(Span::styled(
+            format!(" {} ", issue.title),
+            style,
+        )));
+        lines.push(Line::from(Span::styled(issue.advice.clone(), st(FG))));
+        lines.push(Line::from(""));
+    }
+    for note in plugged_core::notes(d) {
+        lines.push(Line::from(Span::styled(note, st(DIM))));
+    }
+    if !plugged_core::notes(d).is_empty() {
+        lines.push(Line::from(""));
+    }
+
+    if let Some(p) = d.port.as_deref().and_then(|p| app.snap.port(p)) {
+        fact(&mut lines, "Port", p.name.clone());
+        if !p.spec.is_empty() {
+            fact(&mut lines, "Port spec", p.spec.clone());
+        }
+    }
+    if let Some(slot) = &d.slot {
+        fact(&mut lines, "Slot", slot.clone());
+    }
+    if let Some(src) = d.lanes_from {
+        fact(&mut lines, "Lanes from", src.label().to_string());
+    }
+    if let Some(place) = d.placement {
+        fact(&mut lines, "Placement", place.label().to_string());
+    }
+    if let Some(m) = &d.manufacturer {
+        fact(&mut lines, "Maker", m.clone());
+    }
+    if let (Some(v), Some(p)) = (d.vendor_id, d.product_id) {
+        fact(&mut lines, "USB ID", format!("{v:04x}:{p:04x}"));
+    }
+    if let Some(b) = d.battery {
+        fact(&mut lines, "Battery", format!("{b}%"));
+    }
+    if let Some(ma) = d.power_ma {
+        fact(&mut lines, "Power", format!("{ma} mA"));
+    }
+    if let Some(hz) = d.polling_hz {
+        fact(&mut lines, "Polling", format!("{hz} Hz"));
+    }
+    if d.removable {
+        fact(
+            &mut lines,
+            "Removable",
+            if d.eject.is_some() {
+                "yes · E = safe eject".into()
+            } else {
+                "yes".into()
+            },
+        );
+    }
+    if let Some(part) = &d.problem_part {
+        fact(&mut lines, "Problem part", part.clone());
+    }
+    for (k, v) in &d.extra {
+        fact(&mut lines, k, v.clone());
+    }
+    if let Some(link) = &d.link {
+        fact(&mut lines, "Interface", link.interface.clone());
+        fact(&mut lines, "Link", link.summary());
+        if link.rx_errors + link.tx_errors > 0 {
+            fact(
+                &mut lines,
+                "Errors",
+                format!("rx {} · tx {}", link.rx_errors, link.tx_errors),
+            );
+        }
+    }
+    if let Some(h) = &d.health {
+        fact(&mut lines, "Health", format!("{:?}", h.status));
+        if let Some(t) = h.temperature_c {
+            fact(&mut lines, "Temperature", format!("{t} °C"));
+        }
+        if let Some(w) = h.wear_pct {
+            fact(&mut lines, "Wear", format!("{w}% of rated endurance"));
+        }
+        if let Some(hours) = h.power_on_hours {
+            fact(&mut lines, "Power-on", format!("{hours} h"));
+        }
+        if let Some(note) = &h.note {
+            lines.push(Line::from(Span::styled(note.clone(), st(DIM))));
+        }
+    }
+    if let Some(driver) = &d.driver {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled("DRIVER", st(FAINT))));
+        if let Some(v) = &driver.version {
+            fact(&mut lines, "Version", v.clone());
+        }
+        if let Some(v) = &driver.provider {
+            fact(&mut lines, "Provider", v.clone());
+        }
+        if let Some(v) = &driver.date {
+            fact(&mut lines, "Date", v.clone());
+        }
+        if let Some(v) = &driver.inf {
+            fact(&mut lines, "INF", v.clone());
+        }
+        if let Some(v) = &driver.service {
+            fact(&mut lines, "Service", v.clone());
+        }
+    }
+    if !d.raw.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            format!("RAW PROPERTIES ({}) · Shift+J/K scrolls", d.raw.len()),
+            st(FAINT),
+        )));
+        for (k, v) in &d.raw {
+            fact(&mut lines, k, v.clone());
+        }
+    }
+
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(" DETAIL ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        area,
+    );
+}
+
+fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let issues = app.filtered_issues();
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    let (visible, offset) = window(list_area, app.selected, false);
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, issue) in issues.iter().enumerate().skip(offset).take(visible) {
+        let selected = i == app.selected;
+        let (glyph, glyph_style) = match issue.severity {
+            Severity::Bad => ("!", reversed()),
+            Severity::Warn => ("▲", bold(BRIGHT)),
+            Severity::Info => ("·", st(DIM)),
+        };
+        let text_style = if selected { reversed() } else { st(FG) };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(
+                format!("{glyph} "),
+                if selected { reversed() } else { glyph_style },
+            ),
+            Span::styled(
+                pad(
+                    &format!("[{}] {}", issue.kind.label(), issue.title),
+                    inner_w.saturating_sub(5),
+                ),
+                text_style,
+            ),
+        ]));
+    }
+    if issues.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "   ● NOTHING WRONG — every link at full speed",
+            bold(FG),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(" ISSUES ({}) ", issues.len())))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(issue) = issues.get(app.selected) {
+        detail.push(Line::from(Span::styled(issue.title.clone(), bold(BRIGHT))));
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled("WHAT TO TRY", st(FAINT))));
+        detail.push(Line::from(Span::styled(issue.advice.clone(), st(FG))));
+        detail.push(Line::from(""));
+        if let Some(d) = app.snap.device(&issue.device) {
+            fact(&mut detail, "Device", d.name.clone());
+            fact(&mut detail, "Bus", d.bus_label.clone());
+            if let (Some(r), Some(c)) = (d.running, d.capable) {
+                fact(
+                    &mut detail,
+                    "Link",
+                    format!("{} / {}", r.short(), c.short()),
+                );
+            }
+        }
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled("Enter opens the device", st(DIM))));
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" ISSUE ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let ports = app.filtered_ports();
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    let name_w = inner_w.saturating_sub(5 + 12 + 16).max(14);
+    let (visible, offset) = window(list_area, app.selected, true);
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {}",
+            pad("PORT", name_w),
+            pad("STATE", 11),
+            "SPEC"
+        ),
+        st(FAINT),
+    ))];
+    for (i, p) in ports.iter().enumerate().skip(offset).take(visible) {
+        let selected = i == app.selected;
+        let free = app.port_free(p);
+        let text_style = if selected { reversed() } else { st(FG) };
+        let state_style = if selected {
+            reversed()
+        } else if free {
+            bold(BRIGHT)
+        } else {
+            st(DIM)
+        };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(format!("{} ", if free { "○" } else { "●" }), state_style),
+            Span::styled(format!("{} ", pad(&p.name, name_w)), text_style),
+            Span::styled(
+                format!("{} ", pad(if free { "FREE" } else { "IN USE" }, 11)),
+                state_style,
+            ),
+            Span::styled(
+                pad(&p.spec, 15),
+                if selected { reversed() } else { st(DIM) },
+            ),
+        ]));
+    }
+    if ports.is_empty() {
+        lines.push(Line::from(Span::styled("    NO PORTS REPORTED", st(DIM))));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(" PORTS ({}) ", ports.len())))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(p) = ports.get(app.selected) {
+        detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(""));
+        fact(&mut detail, "Bus", p.bus.label().to_string());
+        if let Some(c) = p.capable {
+            fact(
+                &mut detail,
+                "Capable",
+                format!("{} · {}", c.short(), c.standard()),
+            );
+        }
+        if !p.spec.is_empty() {
+            fact(&mut detail, "Spec", p.spec.clone());
+        }
+        fact(
+            &mut detail,
+            "State",
+            if app.port_free(p) {
+                "FREE".into()
+            } else {
+                "IN USE".into()
+            },
+        );
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled("PLUGGED IN HERE", st(FAINT))));
+        let here: Vec<&Device> = app.snap.on_port(&p.id).collect();
+        if here.is_empty() {
+            detail.push(Line::from(Span::styled("nothing", st(DIM))));
+        }
+        for d in here {
+            let speed = d
+                .running
+                .map(|s| format!(" · {}", s.short()))
+                .unwrap_or_default();
+            detail.push(Line::from(Span::styled(
+                format!("● {}{speed}", d.name),
+                st(FG),
+            )));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" PORT ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
+    let mut lines: Vec<Line> = Vec::new();
+    match &app.snap.board {
+        Some(board) => {
+            lines.push(Line::from(Span::styled(
+                format!("{} {}", board.maker, board.model),
+                bold(BRIGHT),
+            )));
+            lines.push(Line::from(""));
+            fact(&mut lines, "CPU", board.cpu.clone());
+            if let Some(chipset) = &board.chipset {
+                let link = board
+                    .chipset_link
+                    .map(|s| format!(" · uplink {}", s.short()))
+                    .unwrap_or_default();
+                fact(&mut lines, "Chipset", format!("{chipset}{link}"));
+            }
+            if let Some(slots) = app.snap.memory_slots {
+                let used = app
+                    .snap
+                    .connected()
+                    .filter(|d| d.bus == Bus::Memory)
+                    .count();
+                fact(
+                    &mut lines,
+                    "Memory slots",
+                    format!("{used} of {slots} used"),
+                );
+            }
+            fact(
+                &mut lines,
+                "Form",
+                if board.portable {
+                    "portable".into()
+                } else {
+                    "desktop board".into()
+                },
+            );
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "{} {} {} {}",
+                    pad("SLOT", 14),
+                    pad("KIND", 8),
+                    pad("LANES", 8),
+                    "STATE · LANES FROM"
+                ),
+                st(FAINT),
+            )));
+            for slot in &board.slots {
+                let kind = format!("{:?}", slot.kind).to_uppercase();
+                let state = if slot.in_use { "IN USE" } else { "FREE" };
+                let from = slot
+                    .lanes_from
+                    .map(|s| format!(" · {}", s.label()))
+                    .unwrap_or_default();
+                lines.push(Line::from(vec![
+                    Span::styled(format!("{} ", pad(&slot.name, 13)), st(FG)),
+                    Span::styled(format!("{} ", pad(&kind, 7)), st(DIM)),
+                    Span::styled(format!("{} ", pad(&format!("x{}", slot.width), 7)), st(FG)),
+                    Span::styled(
+                        format!("{state}{from}"),
+                        if slot.in_use { st(DIM) } else { bold(BRIGHT) },
+                    ),
+                ]));
+            }
+            if !board.headers.is_empty() {
+                lines.push(Line::from(""));
+                lines.push(Line::from(Span::styled("HEADERS", st(FAINT))));
+                for h in &board.headers {
+                    lines.push(Line::from(Span::styled(format!("· {h}"), st(DIM))));
+                }
+            }
+        }
+        None => {
+            lines.push(Line::from(Span::styled(
+                "The firmware did not report board details.",
+                st(DIM),
+            )));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("PCIe LANE SOURCES", st(FAINT))));
+    for d in app.snap.connected().filter(|d| d.lanes_from.is_some()) {
+        let speed = d
+            .running
+            .map(|s| format!(" · {}", s.short()))
+            .unwrap_or_default();
+        lines.push(Line::from(Span::styled(
+            format!(
+                "{} {} — {}{speed}",
+                pad(d.lanes_from.map(|s| s.label()).unwrap_or(""), 8),
+                d.slot.as_deref().unwrap_or(""),
+                d.name
+            ),
+            st(FG),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(" BOARD ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        area,
+    );
+}
+
+fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
+    let mut lines: Vec<Line> = Vec::new();
+    for note in &app.snap.notes {
+        lines.push(Line::from(Span::styled(format!("NOTE · {note}"), st(DIM))));
+    }
+    if !app.snap.notes.is_empty() {
+        lines.push(Line::from(""));
+    }
+    if app.log_lines.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "No connect / disconnect / speed-change events yet this session.",
+            st(DIM),
+        )));
+        lines.push(Line::from(Span::styled(
+            "Plug something in or out — the watcher rescans live.",
+            st(DIM),
+        )));
+    }
+    let visible = area.height.saturating_sub(2) as usize;
+    let start = app.log_lines.len().saturating_sub(visible.max(1));
+    for line in app.log_lines.iter().skip(start) {
+        lines.push(Line::from(Span::styled(line.clone(), st(FG))));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(" LOG ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false }),
+        area,
+    );
+}
+
+fn care_badge(care: Care) -> (&'static str, Style) {
+    match care {
+        Care::Safe => ("SAFE", bold(BRIGHT)),
+        Care::Careful => ("CAREFUL", bold(FG)),
+        Care::Leave => ("LEAVE", st(FAINT)),
+    }
+}
+
+fn care_help(care: Care) -> &'static str {
+    match care {
+        Care::Safe => "Safe to remove: Windows sets it up again if it comes back.",
+        Care::Careful => {
+            "Careful: removing it can lose a setting (fixed IP, drive letter, COM port, pairing)."
+        }
+        Care::Leave => "Leave it alone: part of the computer or of Windows.",
+    }
+}
+
+fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+
+    if app.leftovers.is_none() {
+        let dots = ".".repeat((app.tick / 4 % 4) as usize);
+        let msg = if app.leftovers_loading {
+            format!("READING WHAT WINDOWS REMEMBERS{dots}")
+        } else {
+            "PRESS r TO READ LEFTOVERS".to_string()
+        };
+        frame.render_widget(
+            Paragraph::new(msg)
+                .block(block(" LEFTOVERS ".into()))
+                .style(bold(BRIGHT))
+                .alignment(Alignment::Center),
+            list_area,
+        );
+        frame.render_widget(
+            Paragraph::new(
+                "Devices Windows remembers that aren't connected, paired Bluetooth that isn't connected, and old driver packages.\n\nPlugged never removes anything: each row shows the command to run yourself.",
+            )
+            .block(block(" DETAIL ".into()))
+            .style(st(DIM))
+            .wrap(Wrap { trim: false }),
+            detail_area,
+        );
+        return;
+    }
+
+    let l = app.leftovers.as_ref().unwrap();
+    let rows = app.filtered_leftovers();
+
+    // Display lines: section headers interleaved with selectable rows.
+    enum Disp {
+        Header(String),
+        Row(usize),
+    }
+    let mut disp: Vec<Disp> = Vec::new();
+    let mut last_section = "";
+    for (i, row) in rows.iter().enumerate() {
+        let section = match row {
+            LeftoverRow::Ghost(_) => "DEVICES NOT CONNECTED",
+            LeftoverRow::Paired(_) => "BLUETOOTH PAIRED, NOT CONNECTED",
+            LeftoverRow::Package(_) => "DRIVER PACKAGES",
+        };
+        if section != last_section {
+            disp.push(Disp::Header(section.to_string()));
+            last_section = section;
+        }
+        disp.push(Disp::Row(i));
+    }
+    let selected_disp = disp
+        .iter()
+        .position(|d| matches!(d, Disp::Row(i) if *i == app.selected))
+        .unwrap_or(0);
+    let (visible, offset) = window(list_area, selected_disp, false);
+
+    let name_w = inner_w.saturating_sub(5 + 10 + 16).max(14);
+    let mut lines: Vec<Line> = Vec::new();
+    for d in disp.iter().skip(offset).take(visible) {
+        match d {
+            Disp::Header(text) => {
+                lines.push(Line::from(Span::styled(format!("  {text}"), st(FAINT))))
+            }
+            Disp::Row(i) => {
+                let row = rows[*i];
+                let selected = *i == app.selected;
+                let (badge, badge_style) = care_badge(app.leftover_care(row));
+                let (name, kind) = match row {
+                    LeftoverRow::Ghost(g) => (l.ghosts[g].name.clone(), l.ghosts[g].class.clone()),
+                    LeftoverRow::Paired(p) => (
+                        l.paired[p].name.clone(),
+                        l.paired[p]
+                            .kind
+                            .clone()
+                            .unwrap_or_else(|| "Bluetooth".into()),
+                    ),
+                    LeftoverRow::Package(p) => (
+                        format!(
+                            "{} · {}",
+                            l.packages[p].inf,
+                            l.packages[p].provider.as_deref().unwrap_or("Unknown maker")
+                        ),
+                        l.packages[p].usage(),
+                    ),
+                };
+                let text_style = if selected { reversed() } else { st(FG) };
+                lines.push(Line::from(vec![
+                    Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+                    Span::styled(
+                        format!("{} ", pad(badge, 8)),
+                        if selected { reversed() } else { badge_style },
+                    ),
+                    Span::styled(format!("{} ", pad(&name, name_w)), text_style),
+                    Span::styled(
+                        pad(&kind, inner_w.saturating_sub(5 + 9 + name_w + 1)),
+                        if selected { reversed() } else { st(DIM) },
+                    ),
+                ]));
+            }
+        }
+    }
+    if rows.is_empty() {
+        let msg = if cfg!(windows) || app.demo {
+            "   ● NOTHING LEFT OVER"
+        } else {
+            "   Only Windows keeps devices and drivers that aren't connected."
+        };
+        lines.push(Line::from(Span::styled(msg, bold(FG))));
+    }
+    for note in &l.notes {
+        lines.push(Line::from(Span::styled(
+            format!("  NOTE · {note}"),
+            st(DIM),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(" LEFTOVERS ({}) ", rows.len())))
+            .style(st(FG)),
+        list_area,
+    );
+
+    // Detail panel.
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(row) = app.selected_leftover() {
+        let care = app.leftover_care(row);
+        let (badge, badge_style) = care_badge(care);
+        match row {
+            LeftoverRow::Ghost(g) => {
+                let g = &l.ghosts[g];
+                detail.push(Line::from(Span::styled(g.name.clone(), bold(BRIGHT))));
+                detail.push(Line::from(Span::styled(
+                    "Device Windows remembers, not connected",
+                    st(DIM),
+                )));
+                detail.push(Line::from(""));
+                detail.push(Line::from(Span::styled(format!(" {badge} "), badge_style)));
+                detail.push(Line::from(Span::styled(care_help(care), st(FG))));
+                detail.push(Line::from(""));
+                fact(&mut detail, "Class", g.class.clone());
+                if let Some(seen) = &g.last_seen {
+                    fact(&mut detail, "Last seen", seen.clone());
+                }
+            }
+            LeftoverRow::Paired(p) => {
+                let p = &l.paired[p];
+                detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+                detail.push(Line::from(Span::styled(
+                    "Paired Bluetooth, not connected",
+                    st(DIM),
+                )));
+                detail.push(Line::from(""));
+                detail.push(Line::from(Span::styled(format!(" {badge} "), badge_style)));
+                detail.push(Line::from(Span::styled(care_help(care), st(FG))));
+                detail.push(Line::from(""));
+                if let Some(kind) = &p.kind {
+                    fact(&mut detail, "Kind", kind.clone());
+                }
+                fact(&mut detail, "Address", p.address.clone());
+                if let Some(seen) = &p.last_connected {
+                    fact(&mut detail, "Last connected", seen.clone());
+                }
+                detail.push(Line::from(""));
+                detail.push(Line::from(Span::styled(
+                    "Remove it in Settings › Bluetooth & devices.",
+                    st(FG),
+                )));
+            }
+            LeftoverRow::Package(p) => {
+                let p = &l.packages[p];
+                detail.push(Line::from(Span::styled(
+                    format!(
+                        "{} · {}",
+                        p.inf,
+                        p.provider.as_deref().unwrap_or("Unknown maker")
+                    ),
+                    bold(BRIGHT),
+                )));
+                detail.push(Line::from(Span::styled("Driver package", st(DIM))));
+                detail.push(Line::from(""));
+                detail.push(Line::from(Span::styled(format!(" {badge} "), badge_style)));
+                detail.push(Line::from(Span::styled(care_help(care), st(FG))));
+                detail.push(Line::from(""));
+                if let Some(class) = &p.class {
+                    fact(&mut detail, "Class", class.clone());
+                }
+                if let Some(version) = &p.version {
+                    fact(&mut detail, "Version", version.clone());
+                }
+                if let Some(date) = &p.date {
+                    fact(&mut detail, "Date", date.clone());
+                }
+                fact(&mut detail, "Usage", p.usage());
+            }
+        }
+        if let Some(cmd) = app.selected_leftover_command() {
+            detail.push(Line::from(""));
+            detail.push(Line::from(Span::styled(
+                "REMOVE IT YOURSELF (admin terminal)",
+                st(FAINT),
+            )));
+            detail.push(Line::from(Span::styled(cmd, bold(FG))));
+            detail.push(Line::from(Span::styled(
+                "c copies the command. Plugged never removes anything.",
+                st(DIM),
+            )));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" LEFTOVER ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+
+    if app.fleet_dir.is_none() && !app.demo {
+        let text = vec![
+            Line::from(Span::styled(
+                "MANY COMPUTERS, ONE VIEW — NO SERVER",
+                bold(BRIGHT),
+            )),
+            Line::from(""),
+            Line::from("Pick a folder every computer can reach: a network"),
+            Line::from("share, NFS, Syncthing, a synced drive folder."),
+            Line::from(""),
+            Line::from("Each computer writes its report there as <host>.json;"),
+            Line::from("this view reads them all, worst first."),
+            Line::from(""),
+            Line::from(Span::styled("Press f and type the folder path.", bold(FG))),
+            Line::from(Span::styled(
+                "Then s shares this computer's report there.",
+                st(DIM),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                "Nothing is sent anywhere by Plugged itself. The folder",
+                st(DIM),
+            )),
+            Line::from(Span::styled(
+                "is saved in Plugged's settings.json, shared with the",
+                st(DIM),
+            )),
+            Line::from(Span::styled("upstream app.", st(DIM))),
+        ];
+        frame.render_widget(
+            Paragraph::new(text)
+                .block(block(" FLEET ".into()))
+                .style(st(FG))
+                .wrap(Wrap { trim: false }),
+            list_area,
+        );
+        frame.render_widget(
+            Paragraph::new(
+                "On another computer, either open Plugged TUI, set the same folder and turn sharing on with s — or run once:\n\n  plugged-tui report --json --to <folder>",
+            )
+            .block(block(" DETAIL ".into()))
+            .style(st(DIM))
+            .wrap(Wrap { trim: false }),
+            detail_area,
+        );
+        return;
+    }
+
+    let hosts = app.filtered_fleet();
+    let dir_line = if app.demo {
+        "DEMO FOLDER".to_string()
+    } else {
+        app.fleet_dir.clone().unwrap_or_default()
+    };
+    let share = if app.fleet_share {
+        "SHARE ON"
+    } else {
+        "SHARE OFF"
+    };
+    let mut lines: Vec<Line> = vec![Line::from(vec![
+        Span::styled(
+            format!("  {} ", trunc(&dir_line, inner_w.saturating_sub(16))),
+            st(FAINT),
+        ),
+        Span::styled(
+            share,
+            if app.fleet_share {
+                bold(BRIGHT)
+            } else {
+                st(DIM)
+            },
+        ),
+    ])];
+    if app.fleet.is_none() {
+        let dots = ".".repeat((app.tick / 4 % 4) as usize);
+        lines.push(Line::from(Span::styled(
+            format!("  READING REPORTS{dots}"),
+            bold(BRIGHT),
+        )));
+    }
+    let host_w = inner_w.saturating_sub(5 + 15 + 13 + 13).max(14);
+    let (visible, offset) = window(list_area, app.selected + 1, false);
+    for (i, h) in hosts
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(visible.saturating_sub(1))
+    {
+        let selected = i == app.selected;
+        let bad = h.count(Severity::Bad);
+        let warn = h.count(Severity::Warn);
+        let stale = now_unix().saturating_sub(h.generated_at) > 2 * 86_400;
+        let (glyph, glyph_style, status) = if bad > 0 {
+            ("!", reversed(), format!("{bad} problems"))
+        } else if warn > 0 {
+            ("▲", bold(BRIGHT), format!("{warn} warnings"))
+        } else {
+            ("●", st(DIM), "OK".to_string())
+        };
+        let text_style = if selected { reversed() } else { st(FG) };
+        let dim_style = if selected { reversed() } else { st(DIM) };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(
+                format!("{glyph} "),
+                if selected { reversed() } else { glyph_style },
+            ),
+            Span::styled(
+                format!("{} ", pad(&h.host, host_w)),
+                if selected { reversed() } else { bold(FG) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&status, 14)),
+                if selected {
+                    reversed()
+                } else if bad + warn > 0 {
+                    bold(BRIGHT)
+                } else {
+                    st(DIM)
+                },
+            ),
+            Span::styled(
+                format!("{} ", pad(&format!("{} devices", h.devices), 12)),
+                dim_style,
+            ),
+            Span::styled(
+                pad(&fleet_age(h.generated_at), 12),
+                if selected {
+                    reversed()
+                } else if stale {
+                    bold(BRIGHT)
+                } else {
+                    st(FAINT)
+                },
+            ),
+        ]));
+    }
+    if app.fleet.is_some() && hosts.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "  NO REPORTS IN THIS FOLDER YET",
+            bold(FG),
+        )));
+        lines.push(Line::from(Span::styled(
+            "  s shares this computer's report here.",
+            st(DIM),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(
+                " FLEET ({}) ",
+                app.fleet.as_ref().map_or(0, |f| f.len())
+            )))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(h) = app.selected_host() {
+        detail.push(Line::from(Span::styled(h.host.clone(), bold(BRIGHT))));
+        if h.host == app.host {
+            detail.push(Line::from(Span::styled("this computer", st(DIM))));
+        }
+        detail.push(Line::from(""));
+        fact(&mut detail, "Devices", h.devices.to_string());
+        fact(&mut detail, "Reported", fleet_age(h.generated_at));
+        if !h.plugged.is_empty() {
+            fact(&mut detail, "Plugged", h.plugged.clone());
+        }
+        detail.push(Line::from(""));
+        if h.issues.is_empty() {
+            detail.push(Line::from(Span::styled(
+                "● No issues — every link at full speed.",
+                bold(FG),
+            )));
+        }
+        for issue in &h.issues {
+            let style = match issue.severity {
+                Severity::Bad => reversed(),
+                Severity::Warn => bold(BRIGHT),
+                Severity::Info => st(DIM),
+            };
+            detail.push(Line::from(Span::styled(
+                format!(" [{}] {} ", issue.kind.label(), issue.title),
+                style,
+            )));
+            detail.push(Line::from(Span::styled(issue.advice.clone(), st(FG))));
+            detail.push(Line::from(""));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" COMPUTER ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn centered(area: Rect, w: u16, h: u16) -> Rect {
+    let w = w.min(area.width.saturating_sub(4));
+    let h = h.min(area.height.saturating_sub(4));
+    Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+fn draw_help(frame: &mut Frame, area: Rect) {
+    let rect = centered(area, 76, 24);
+    frame.render_widget(Clear, rect);
+    let text = vec![
+        Line::from(Span::styled("KEYS", bold(BRIGHT))),
+        Line::from(""),
+        Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
+        Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
+        Line::from("  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Board Log"),
+        Line::from("  b / B         bus filter      /           find box"),
+        Line::from("  r / F5        rescan now      h           show hidden"),
+        Line::from("  Enter         issue → device  x           export report .md"),
+        Line::from("  E             safe eject      c           copy remove command"),
+        Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
+        Line::from("  ?             this help"),
+        Line::from("  q / Esc       quit / clear"),
+        Line::from(""),
+        Line::from(Span::styled("FIND SYNTAX", bold(BRIGHT))),
+        Line::from(""),
+        Line::from("  bus:usb  kind:storage  is:slow  is:problem"),
+        Line::from("  is:removable  is:off  speed:<5g  -bus:bluetooth"),
+        Line::from("  plain words match name, maker, IDs, issue text"),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Read-only, like upstream Plugged: the only action is",
+            st(DIM),
+        )),
+        Line::from(Span::styled(
+            "safe eject, through the OS's own eject.",
+            st(DIM),
+        )),
+    ];
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Double)
+                    .border_style(st(FG))
+                    .title(Span::styled(" HELP ", bold(BRIGHT)))
+                    .style(st(FG)),
+            )
+            .style(st(FG)),
+        rect,
+    );
+}
+
+fn draw_eject_confirm(frame: &mut Frame, app: &App, area: Rect) {
+    let rect = centered(area, 56, 7);
+    frame.render_widget(Clear, rect);
+    let name = app
+        .selected_device()
+        .map(|d| d.name.clone())
+        .unwrap_or_default();
+    let text = vec![
+        Line::from(Span::styled(format!("Safe-eject {name}?"), bold(BRIGHT))),
+        Line::from(""),
+        Line::from(Span::styled("  [Y] EJECT        [N] CANCEL", st(FG))),
+    ];
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Double)
+                    .border_style(st(FG))
+                    .title(Span::styled(" SAFE EJECT ", bold(BRIGHT)))
+                    .style(st(FG)),
+            )
+            .style(st(FG))
+            .alignment(Alignment::Center),
+        rect,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    fn render(app: &App, w: u16, h: u16) -> (String, Vec<Color>) {
+        let backend = TestBackend::new(w, h);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let mut text = String::new();
+        let mut colors = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let cell = &buffer[(x, y)];
+                text.push_str(cell.symbol());
+                colors.push(cell.fg);
+            }
+            text.push('\n');
+        }
+        (text, colors)
+    }
+
+    fn demo_app() -> App {
+        let mut app = App::new(true);
+        app.rescan("DEMO");
+        app
+    }
+
+    #[test]
+    fn devices_frame_is_phosphor_only() {
+        let app = demo_app();
+        let (text, colors) = render(&app, 132, 38);
+        assert!(text.contains("PLUGGED TUI"), "{text}");
+        assert!(text.contains("DEVICES"), "{text}");
+        assert!(text.contains("Samsung SSD 990 PRO"), "{text}");
+        assert!(
+            text.contains("FULL SPEED") || text.contains("SLOW"),
+            "{text}"
+        );
+        for color in colors {
+            if let Color::Rgb(r, g, b) = color {
+                assert!(g >= r && g >= b, "non-phosphor fg rgb({r},{g},{b})");
+            }
+        }
+    }
+
+    #[test]
+    fn issues_and_board_frames() {
+        let mut app = demo_app();
+        app.view = View::Issues;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("ISSUES"), "{text}");
+        assert!(text.contains("WHAT TO TRY"), "{text}");
+        app.view = View::Board;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("B850"), "{text}");
+        assert!(text.contains("PCIE1"), "{text}");
+        app.view = View::Ports;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("FREE"), "{text}");
+    }
+
+    #[test]
+    fn leftovers_frame() {
+        let mut app = demo_app();
+        app.load_leftovers_sync();
+        app.view = View::Leftovers;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("LEFTOVERS"), "{text}");
+        assert!(text.contains("DEVICES NOT CONNECTED"), "{text}");
+        assert!(text.contains("SAFE"), "{text}");
+        assert!(text.contains("pnputil /remove-device"), "{text}");
+        assert!(text.contains("DRIVER PACKAGES"), "{text}");
+    }
+
+    #[test]
+    fn fleet_frame() {
+        let mut app = demo_app();
+        app.load_fleet_sync();
+        app.view = View::Fleet;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("FLEET"), "{text}");
+        assert!(text.contains("DESKTOP-DEMO"), "{text}");
+        assert!(text.contains("problems"), "{text}");
+        assert!(text.contains("NAS-DEMO"), "{text}");
+    }
+
+    #[test]
+    fn small_terminal_does_not_panic() {
+        let app = demo_app();
+        let _ = render(&app, 50, 14);
+        let _ = render(&app, 30, 8);
+    }
+}

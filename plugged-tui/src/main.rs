@@ -1,0 +1,691 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! PLUGGED TUI — Plugged (TriptoAfsin/plugged) rewritten as a phosphor
+//! terminal UI, in the style of Terminal Whisper.
+//!
+//! The hardware reading and issue rules are upstream's own crates
+//! (plugged-probe, plugged-core, pinned in Cargo.toml); the GPUI window
+//! is replaced by ratatui. Read-only like upstream: the only action is
+//! safe eject, through the OS's own eject.
+
+mod app;
+mod demo;
+mod ui;
+
+use app::{App, View};
+use crossterm::{
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    execute,
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use plugged_core::Bus;
+use ratatui::{backend::CrosstermBackend, Terminal};
+use std::io::Stdout;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+const HELP: &str = "\
+PLUGGED TUI — see what's plugged in, how it's connected, and whether
+it runs at full speed. Phosphor terminal edition of Plugged
+(https://github.com/TriptoAfsin/plugged).
+
+USAGE
+  plugged-tui                  open the TUI
+  plugged-tui --demo           TUI with demo data
+  plugged-tui list [filter]    devices as a plain table
+  plugged-tui issues           slow links, problems, what to try
+  plugged-tui ports            ports, free ones first
+  plugged-tui leftovers [--ids]  ghosts, paired Bluetooth, driver packages
+                               (--ids also shows remove commands)
+  plugged-tui summary          counts only
+  plugged-tui fleet [DIR]      every computer in the Fleet folder, worst first
+  plugged-tui report [--md|--json|--csv] [--to DIR]
+                               --to writes <host>.json into a Fleet folder
+  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|board|log]
+              [--bus usb] [--query bus:usb] [--demo]
+                               print one TUI frame as text
+  plugged-tui --help | --version
+
+FILTER   bus:usb  kind:storage  is:slow  is:problem  speed:<5g
+         -bus:bluetooth  or plain words (name, maker, IDs)
+";
+
+fn main() -> std::process::ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let demo = args.iter().any(|a| a == "--demo");
+    let plain: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| *a != "--demo")
+        .collect();
+
+    match plain.first().copied() {
+        Some("--help" | "-h" | "help") => {
+            print!("{HELP}");
+            std::process::ExitCode::SUCCESS
+        }
+        Some("--version" | "-V" | "version") => {
+            println!("plugged-tui {}", env!("CARGO_PKG_VERSION"));
+            std::process::ExitCode::SUCCESS
+        }
+        Some("list" | "issues" | "ports" | "leftovers" | "fleet" | "summary" | "report") => {
+            print_plain(&plain, demo);
+            std::process::ExitCode::SUCCESS
+        }
+        Some("--frame") => {
+            print_frame(&plain, demo);
+            std::process::ExitCode::SUCCESS
+        }
+        None => run_tui(demo),
+        Some(other) => {
+            eprintln!("unknown command: {other}\n\n{HELP}");
+            std::process::ExitCode::from(2)
+        }
+    }
+}
+
+fn scanned_app(demo: bool) -> App {
+    let mut app = App::new(demo);
+    app.rescan(if demo { "DEMO" } else { "SCAN" });
+    app
+}
+
+fn print_plain(args: &[&str], demo: bool) {
+    let mut app = scanned_app(demo);
+    match args[0] {
+        "summary" => {
+            let (devices, full, slow, problems, free) = app.kpis();
+            println!("host        {}", app.host);
+            println!("devices     {devices}");
+            println!("full speed  {full}");
+            println!("slow links  {slow}");
+            println!("problems    {problems}");
+            println!("free ports  {free}");
+        }
+        "list" => {
+            let filter: Vec<&str> = args[1..]
+                .iter()
+                .copied()
+                .filter(|a| *a != "--all")
+                .collect();
+            app.show_hidden = args.contains(&"--all");
+            app.query = filter.join(" ");
+            for d in app.filtered_devices() {
+                let mark = if !d.has_driver || d.problem != 0 {
+                    "!"
+                } else if d.is_slow() {
+                    "▲"
+                } else {
+                    "●"
+                };
+                println!(
+                    "{mark} {:<44} {:<14} {:<16} {}",
+                    d.name.chars().take(44).collect::<String>(),
+                    d.bus_short(),
+                    d.running.map(|s| s.short()).unwrap_or_else(|| "—".into()),
+                    d.capable.map(|s| s.short()).unwrap_or_else(|| "—".into()),
+                );
+            }
+        }
+        "issues" => {
+            if app.issues.is_empty() {
+                println!("● nothing wrong — every link at full speed");
+            }
+            for issue in &app.issues {
+                println!("[{}] {}", issue.kind.label(), issue.title);
+                println!("    {}", issue.advice);
+            }
+        }
+        "ports" => {
+            for p in app.filtered_ports() {
+                println!(
+                    "{} {:<36} {:<28} {}",
+                    if app.port_free(p) {
+                        "○ FREE  "
+                    } else {
+                        "● IN USE"
+                    },
+                    p.name,
+                    p.spec,
+                    p.capable.map(|s| s.short()).unwrap_or_default(),
+                );
+            }
+        }
+        "leftovers" => {
+            app.load_leftovers_sync();
+            let l = app.leftovers.as_ref().unwrap();
+            if !cfg!(windows) && !demo {
+                println!("Nothing to list: only Windows keeps devices and drivers that aren't connected.");
+                return;
+            }
+            let ids = args.contains(&"--ids");
+            println!("Devices that aren't connected: {}", l.ghosts.len());
+            for g in &l.ghosts {
+                println!(
+                    "  {:<8} {:<40} {:<14}{}",
+                    format!("{:?}", g.care).to_lowercase(),
+                    g.name.chars().take(40).collect::<String>(),
+                    g.class.chars().take(14).collect::<String>(),
+                    g.last_seen
+                        .as_deref()
+                        .map(|d| format!(" last seen {d}"))
+                        .unwrap_or_default()
+                );
+                if ids {
+                    println!(
+                        "           {}",
+                        plugged_core::leftovers::remove_command(&g.instance_id)
+                    );
+                }
+            }
+            println!(
+                "Bluetooth pairings that aren't connected: {}",
+                l.paired.len()
+            );
+            for p in &l.paired {
+                println!(
+                    "  {:<8} {:<40} {:<14}{}",
+                    format!("{:?}", p.care).to_lowercase(),
+                    p.name.chars().take(40).collect::<String>(),
+                    p.kind.as_deref().unwrap_or("Bluetooth"),
+                    p.last_connected
+                        .as_deref()
+                        .map(|d| format!(" last connected {d}"))
+                        .unwrap_or_default()
+                );
+            }
+            println!("Driver packages: {}", l.packages.len());
+            for p in &l.packages {
+                println!(
+                    "  {:<8} {:<12} {:<28} {}",
+                    format!("{:?}", p.care()).to_lowercase(),
+                    p.inf,
+                    p.provider.as_deref().unwrap_or("Unknown maker"),
+                    p.usage()
+                );
+                if ids {
+                    println!(
+                        "           {}",
+                        plugged_core::leftovers::delete_command(&p.inf)
+                    );
+                }
+            }
+            for note in &l.notes {
+                println!("note: {note}");
+            }
+            println!(
+                "\nPlugged never removes anything. Remove commands: plugged-tui leftovers --ids"
+            );
+            println!("(instance IDs can contain serial numbers). Bluetooth: Settings > Bluetooth & devices.");
+        }
+        "fleet" => {
+            if let Some(dir) = args.get(1) {
+                app.fleet_dir = Some(dir.to_string());
+            }
+            match &app.fleet_dir {
+                None if !demo => {
+                    println!("No Fleet folder set. Pass one: plugged-tui fleet <folder>");
+                    println!("or set it in the TUI (Fleet view, press f).");
+                }
+                _ => {
+                    app.load_fleet_sync();
+                    let hosts = app.fleet.as_ref().unwrap();
+                    if hosts.is_empty() {
+                        println!("No reports in the Fleet folder yet.");
+                    }
+                    for h in hosts {
+                        let bad = h.count(plugged_core::Severity::Bad);
+                        let warn = h.count(plugged_core::Severity::Warn);
+                        let mark = if bad > 0 {
+                            "!"
+                        } else if warn > 0 {
+                            "▲"
+                        } else {
+                            "●"
+                        };
+                        println!(
+                            "{mark} {:<28} {:<14} {:<12} {}",
+                            h.host,
+                            if bad > 0 {
+                                format!("{bad} problems")
+                            } else if warn > 0 {
+                                format!("{warn} warnings")
+                            } else {
+                                "OK".into()
+                            },
+                            format!("{} devices", h.devices),
+                            app::fleet_age(h.generated_at)
+                        );
+                        for issue in &h.issues {
+                            println!("    [{}] {}", issue.kind.label(), issue.title);
+                        }
+                    }
+                }
+            }
+        }
+        "report" => {
+            let to = args
+                .iter()
+                .position(|a| *a == "--to")
+                .and_then(|i| args.get(i + 1));
+            if args.contains(&"--to") && to.is_none() {
+                eprintln!("--to needs a folder: plugged-tui report --json --to DIR");
+                return;
+            }
+            if let Some(dir) = to {
+                let meta = plugged_core::fleet::Meta {
+                    host: plugged_probe::host_name(),
+                    generated_at: app::now_unix(),
+                    plugged: env!("CARGO_PKG_VERSION").to_string(),
+                };
+                let json = plugged_core::fleet::report_json(&app.snap, &app.issues, &meta);
+                let path =
+                    std::path::Path::new(dir).join(plugged_core::fleet::file_name(&meta.host));
+                let tmp = path.with_extension("json.tmp");
+                match std::fs::write(&tmp, json).and_then(|()| std::fs::rename(&tmp, &path)) {
+                    Ok(()) => println!("{}", path.display()),
+                    Err(e) => eprintln!("Couldn't write {}: {e}", path.display()),
+                }
+                return;
+            }
+            let text = if args.contains(&"--json") {
+                let meta = plugged_core::fleet::Meta {
+                    host: plugged_probe::host_name(),
+                    generated_at: app::now_unix(),
+                    plugged: env!("CARGO_PKG_VERSION").to_string(),
+                };
+                plugged_core::fleet::report_json(&app.snap, &app.issues, &meta)
+            } else if args.contains(&"--csv") {
+                plugged_core::report::csv(&app.snap)
+            } else {
+                plugged_core::report::markdown(&app.snap, &app.issues)
+            };
+            print!("{text}");
+            if !text.ends_with('\n') {
+                println!();
+            }
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// Render one frame to stdout as text — for screenshots and checks.
+fn print_frame(args: &[&str], demo: bool) {
+    let (mut w, mut h) = (132u16, 38u16);
+    let mut app = scanned_app(demo);
+    let mut i = 1;
+    while i < args.len() {
+        match args[i] {
+            "--view" if i + 1 < args.len() => {
+                if let Some(view) = View::parse(args[i + 1]) {
+                    app.view = view;
+                }
+                i += 2;
+            }
+            "--bus" if i + 1 < args.len() => {
+                app.bus = Bus::ALL
+                    .into_iter()
+                    .find(|b| b.label().eq_ignore_ascii_case(args[i + 1]));
+                i += 2;
+            }
+            "--query" if i + 1 < args.len() => {
+                app.query = args[i + 1].to_string();
+                i += 2;
+            }
+            "--fleet-dir" if i + 1 < args.len() => {
+                app.fleet_dir = Some(args[i + 1].to_string());
+                i += 2;
+            }
+            size => {
+                if let Some((a, b)) = size.split_once('x') {
+                    if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
+                        w = a;
+                        h = b;
+                    }
+                }
+                i += 1;
+            }
+        }
+    }
+    if app.view == View::Leftovers {
+        app.load_leftovers_sync();
+    }
+    if app.view == View::Fleet {
+        app.load_fleet_sync();
+    }
+    app.clamp_selection();
+    let backend = ratatui::backend::TestBackend::new(w, h);
+    let mut terminal = Terminal::new(backend).expect("test backend");
+    terminal.draw(|f| ui::draw(f, &app)).expect("draw");
+    let buffer = terminal.backend().buffer().clone();
+    let ansi = args.contains(&"--ansi");
+    for y in 0..h {
+        let mut line = String::new();
+        for x in 0..w {
+            let cell = &buffer[(x, y)];
+            if ansi {
+                if let (
+                    ratatui::style::Color::Rgb(r, g, b),
+                    ratatui::style::Color::Rgb(br, bg, bb),
+                ) = (cell.fg, cell.bg)
+                {
+                    line.push_str(&format!("\x1b[38;2;{r};{g};{b};48;2;{br};{bg};{bb}m"));
+                }
+            }
+            line.push_str(cell.symbol());
+        }
+        if ansi {
+            line.push_str("\x1b[0m");
+            println!("{line}");
+        } else {
+            println!("{}", line.trim_end());
+        }
+    }
+}
+
+fn run_tui(demo: bool) -> std::process::ExitCode {
+    let mut app = App::new(demo);
+
+    // Live updates: the OS tells us when something is plugged in or out.
+    let (tx, rx) = mpsc::channel::<()>();
+    let _watcher = if demo {
+        None
+    } else {
+        plugged_probe::watch(move || {
+            let _ = tx.send(());
+        })
+    };
+    let mut pending_rescan: Option<Instant> = None;
+
+    enable_raw_mode().expect("raw mode");
+    let mut stdout = std::io::stdout();
+    execute!(stdout, EnterAlternateScreen).expect("alternate screen");
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend).expect("terminal");
+
+    let (ltx, lrx) = mpsc::channel::<plugged_core::Leftovers>();
+    let (ftx, frx) = mpsc::channel::<Vec<plugged_core::fleet::Host>>();
+    let result = event_loop(
+        &mut terminal,
+        &mut app,
+        &rx,
+        &ltx,
+        &lrx,
+        &ftx,
+        &frx,
+        &mut pending_rescan,
+    );
+
+    disable_raw_mode().ok();
+    execute!(terminal.backend_mut(), LeaveAlternateScreen).ok();
+    terminal.show_cursor().ok();
+
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("plugged-tui: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn event_loop(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    app: &mut App,
+    rx: &mpsc::Receiver<()>,
+    ltx: &mpsc::Sender<plugged_core::Leftovers>,
+    lrx: &mpsc::Receiver<plugged_core::Leftovers>,
+    ftx: &mpsc::Sender<Vec<plugged_core::fleet::Host>>,
+    frx: &mpsc::Receiver<Vec<plugged_core::fleet::Host>>,
+    pending_rescan: &mut Option<Instant>,
+) -> std::io::Result<()> {
+    loop {
+        terminal.draw(|f| ui::draw(f, app))?;
+        if !app.scanned {
+            app.rescan(if app.demo { "DEMO" } else { "SCAN" });
+            continue;
+        }
+        // Leftovers load off the UI thread, first time the view opens
+        // and when r asks for a reload there.
+        if let Ok(l) = lrx.try_recv() {
+            let total = l.ghosts.len() + l.paired.len() + l.packages.len();
+            app.leftovers = Some(l);
+            app.leftovers_loading = false;
+            app.status = format!("LEFTOVERS · {total} items");
+            app.clamp_selection();
+        }
+        if app.view == View::Leftovers
+            && !app.leftovers_loading
+            && (app.leftovers.is_none() || app.leftovers_reload)
+        {
+            app.leftovers_reload = false;
+            if app.demo {
+                app.load_leftovers_sync();
+            } else {
+                app.leftovers_loading = true;
+                let tx = ltx.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(plugged_probe::leftovers());
+                });
+            }
+            continue;
+        }
+        // Fleet reads its folder off the UI thread, when the view shows
+        // and when r asks for a reload there.
+        if let Ok(hosts) = frx.try_recv() {
+            app.status = format!("FLEET · {} computers", hosts.len());
+            app.fleet = Some(hosts);
+            app.fleet_loading = false;
+            app.clamp_selection();
+        }
+        if app.view == View::Fleet
+            && !app.fleet_loading
+            && (app.fleet.is_none() || app.fleet_reload)
+            && (app.demo || app.fleet_dir.is_some())
+        {
+            app.fleet_reload = false;
+            if app.demo {
+                app.load_fleet_sync();
+            } else {
+                app.fleet_loading = true;
+                let tx = ftx.clone();
+                let dir = app.fleet_dir.clone().unwrap_or_default();
+                std::thread::spawn(move || {
+                    let _ = tx.send(app::read_fleet_dir(&dir));
+                });
+            }
+            continue;
+        }
+        if rx.try_recv().is_ok() {
+            // Debounce: one plug can fire several OS notifications.
+            *pending_rescan = Some(Instant::now() + Duration::from_millis(400));
+            while rx.try_recv().is_ok() {}
+        }
+        if pending_rescan.is_some_and(|t| Instant::now() >= t) {
+            *pending_rescan = None;
+            app.rescan("LIVE");
+            continue;
+        }
+        app.tick += 1;
+        if !event::poll(Duration::from_millis(100))? {
+            continue;
+        }
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind == KeyEventKind::Release {
+            continue;
+        }
+        if handle_key(app, key.code, key.modifiers) {
+            return Ok(());
+        }
+        if let Some(cmd) = app.pending_copy.take() {
+            execute!(
+                terminal.backend_mut(),
+                crossterm::clipboard::CopyToClipboard::to_clipboard_from(cmd.as_str())
+            )
+            .ok();
+        }
+    }
+}
+
+/// Returns true when the app should quit.
+fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
+    if modifiers.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('c') {
+        return true;
+    }
+    if app.confirm_eject {
+        match code {
+            KeyCode::Char('y' | 'Y') => {
+                app.confirm_eject = false;
+                app.eject_selected();
+                app.rescan("EJECT");
+            }
+            _ => app.confirm_eject = false,
+        }
+        return false;
+    }
+    if app.help {
+        app.help = false;
+        return false;
+    }
+    if app.fleet_input.is_some() {
+        match code {
+            KeyCode::Esc => app.fleet_input = None,
+            KeyCode::Enter => {
+                let dir = app.fleet_input.take().unwrap_or_default();
+                let dir = dir.trim().trim_matches('"').to_string();
+                if std::path::Path::new(&dir).is_dir() {
+                    app.set_fleet_dir(dir);
+                } else {
+                    app.status = format!("Fleet folder does not exist: {dir}");
+                    app.fleet_input = Some(dir);
+                }
+            }
+            KeyCode::Backspace => {
+                if let Some(input) = &mut app.fleet_input {
+                    input.pop();
+                }
+            }
+            KeyCode::Char(c) if !modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(input) = &mut app.fleet_input {
+                    input.push(c);
+                }
+            }
+            _ => {}
+        }
+        return false;
+    }
+    if app.searching {
+        match code {
+            KeyCode::Esc => {
+                app.query.clear();
+                app.searching = false;
+                app.selected = 0;
+            }
+            KeyCode::Enter => app.searching = false,
+            KeyCode::Backspace => {
+                app.query.pop();
+                app.selected = 0;
+            }
+            KeyCode::Up => app.move_selection(-1),
+            KeyCode::Down => app.move_selection(1),
+            KeyCode::Char(c) if !modifiers.contains(KeyModifiers::CONTROL) => {
+                app.query.push(c);
+                app.selected = 0;
+                app.detail_scroll = 0;
+            }
+            _ => {}
+        }
+        app.clamp_selection();
+        return false;
+    }
+
+    match code {
+        KeyCode::Char('q') => return true,
+        KeyCode::Esc => {
+            if app.query.is_empty() {
+                return true;
+            }
+            app.query.clear();
+            app.selected = 0;
+        }
+        KeyCode::Up | KeyCode::Char('k') => app.move_selection(-1),
+        KeyCode::Down | KeyCode::Char('j') => app.move_selection(1),
+        KeyCode::PageUp => app.move_selection(-10),
+        KeyCode::PageDown => app.move_selection(10),
+        KeyCode::Home | KeyCode::Char('g') => {
+            app.selected = 0;
+            app.detail_scroll = 0;
+        }
+        KeyCode::End | KeyCode::Char('G') => {
+            app.selected = app.list_len().saturating_sub(1);
+            app.detail_scroll = 0;
+        }
+        KeyCode::Char('J') => app.detail_scroll = app.detail_scroll.saturating_add(3),
+        KeyCode::Char('K') => app.detail_scroll = app.detail_scroll.saturating_sub(3),
+        KeyCode::Tab => {
+            app.view = app.view.next();
+            app.selected = 0;
+            app.detail_scroll = 0;
+        }
+        KeyCode::BackTab => {
+            app.view = app.view.prev();
+            app.selected = 0;
+            app.detail_scroll = 0;
+        }
+        KeyCode::Char('b') => app.cycle_bus(true),
+        KeyCode::Char('B') => app.cycle_bus(false),
+        KeyCode::Char('/') => app.searching = true,
+        KeyCode::Char('r') | KeyCode::F(5) => {
+            if app.view == View::Leftovers {
+                app.leftovers_reload = true;
+            } else if app.view == View::Fleet {
+                app.fleet_reload = true;
+            } else {
+                app.rescan("RESCAN");
+            }
+        }
+        KeyCode::Char('f') if app.view == View::Fleet => {
+            app.fleet_input = Some(app.fleet_dir.clone().unwrap_or_default());
+        }
+        KeyCode::Char('s') if app.view == View::Fleet => {
+            if app.fleet_dir.is_none() && !app.demo {
+                app.status = "Set the Fleet folder first (f)".into();
+            } else {
+                app.toggle_fleet_share();
+            }
+        }
+        KeyCode::Char('c') => match app.selected_leftover_command() {
+            Some(cmd) if app.view == View::Leftovers => {
+                app.status = format!("Copied: {cmd}");
+                app.pending_copy = Some(cmd);
+            }
+            _ if app.view == View::Leftovers => {
+                app.status =
+                    "Bluetooth pairings are removed in Settings > Bluetooth & devices".into();
+            }
+            _ => {}
+        },
+        KeyCode::Char('h') => {
+            app.show_hidden = !app.show_hidden;
+            app.status = if app.show_hidden {
+                "Showing hidden / software devices".into()
+            } else {
+                "Hiding hidden / software devices".into()
+            };
+            app.clamp_selection();
+        }
+        KeyCode::Char('x') => app.export_report(),
+        KeyCode::Char('E') => match app.selected_device().and_then(|d| d.eject.as_ref()) {
+            Some(_) => app.confirm_eject = true,
+            None => {
+                app.status = "Selected device cannot be ejected".into();
+            }
+        },
+        KeyCode::Char('?') => app.help = true,
+        KeyCode::Enter if app.view == View::Issues => app.jump_to_selected_issue_device(),
+        _ => {}
+    }
+    false
+}

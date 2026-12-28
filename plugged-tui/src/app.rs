@@ -1,0 +1,860 @@
+//! App state: the latest snapshot, the issue list derived from it, and
+//! where the user is looking (view, bus filter, find box, selection).
+
+use plugged_core::events::{self, EventKind};
+use plugged_core::fleet::{self, Host};
+use plugged_core::leftovers::{delete_command, remove_command, Care};
+use plugged_core::query::Query;
+use plugged_core::{
+    issues as compute_issues, Bus, Device, DropoutTracker, History, Issue, Leftovers, Port,
+    Severity, Snapshot,
+};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    Devices,
+    Issues,
+    Ports,
+    Leftovers,
+    Fleet,
+    Board,
+    Log,
+}
+
+/// One row of the Leftovers view: a ghost device, a paired Bluetooth
+/// device that isn't connected, or a driver package. Indices point into
+/// the matching vec of `Leftovers`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LeftoverRow {
+    Ghost(usize),
+    Paired(usize),
+    Package(usize),
+}
+
+impl View {
+    pub const ALL: [View; 7] = [
+        View::Devices,
+        View::Issues,
+        View::Ports,
+        View::Leftovers,
+        View::Fleet,
+        View::Board,
+        View::Log,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            View::Devices => "DEVICES",
+            View::Issues => "ISSUES",
+            View::Ports => "PORTS",
+            View::Leftovers => "LEFTOVERS",
+            View::Fleet => "FLEET",
+            View::Board => "BOARD",
+            View::Log => "LOG",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<View> {
+        View::ALL
+            .into_iter()
+            .find(|v| v.label().eq_ignore_ascii_case(s))
+    }
+
+    pub fn next(self) -> View {
+        let i = View::ALL.iter().position(|v| *v == self).unwrap_or(0);
+        View::ALL[(i + 1) % View::ALL.len()]
+    }
+
+    pub fn prev(self) -> View {
+        let i = View::ALL.iter().position(|v| *v == self).unwrap_or(0);
+        View::ALL[(i + View::ALL.len() - 1) % View::ALL.len()]
+    }
+}
+
+pub fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+pub fn clock() -> String {
+    let (h, m, s) = plugged_probe::local_clock();
+    format!("{h:02}:{m:02}:{s:02}")
+}
+
+/// Start of today (unix seconds), for "dropouts today".
+fn today_start(now: u64) -> u64 {
+    let (h, m, s) = plugged_probe::local_clock();
+    now.saturating_sub(u64::from(h) * 3600 + u64::from(m) * 60 + u64::from(s))
+}
+
+fn settings_path() -> Option<std::path::PathBuf> {
+    plugged_core::paths::settings_dir().map(|d| d.join("settings.json"))
+}
+
+/// Every Plugged report in a Fleet folder, worst first. Files that are
+/// not reports, and files over 16 MB, are skipped (upstream's rules).
+pub fn read_fleet_dir(dir: &str) -> Vec<Host> {
+    let mut hosts: Vec<Host> = std::fs::read_dir(dir)
+        .map(|it| {
+            it.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+                .filter(|e| e.metadata().is_ok_and(|m| m.len() < 16 << 20))
+                .filter_map(|e| {
+                    let stem = e
+                        .path()
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let text = std::fs::read_to_string(e.path()).ok()?;
+                    fleet::parse(&text, &stem)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    fleet::sort(&mut hosts);
+    hosts
+}
+
+/// "just now", "5 min ago", "3 h ago", "2 days ago".
+pub fn fleet_age(at: u64) -> String {
+    if at == 0 {
+        return "unknown time".into();
+    }
+    let s = now_unix().saturating_sub(at);
+    match s {
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", s / 60),
+        3600..=86_399 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86_400),
+    }
+}
+
+pub struct App {
+    pub snap: Snapshot,
+    pub issues: Vec<Issue>,
+    pub view: View,
+    /// None = every bus.
+    pub bus: Option<Bus>,
+    pub query: String,
+    pub searching: bool,
+    pub show_hidden: bool,
+    pub selected: usize,
+    pub detail_scroll: u16,
+    pub status: String,
+    pub host: String,
+    pub last_scan: String,
+    pub demo: bool,
+    pub help: bool,
+    pub confirm_eject: bool,
+    pub history: History,
+    /// Loaded lazily the first time the Leftovers view opens (it reads
+    /// every device Windows ever saw, so it is slower than a snapshot).
+    pub leftovers: Option<Leftovers>,
+    pub leftovers_loading: bool,
+    pub leftovers_reload: bool,
+    /// A remove command the event loop should put on the clipboard.
+    pub pending_copy: Option<String>,
+    /// Fleet (F44): the shared folder, whether this computer puts its
+    /// report there, and the hosts read from it. The folder + share
+    /// switch live in upstream Plugged's own settings.json, so the GPUI
+    /// app and this TUI share one Fleet setup.
+    pub fleet_dir: Option<String>,
+    pub fleet_share: bool,
+    pub fleet: Option<Vec<Host>>,
+    pub fleet_loading: bool,
+    pub fleet_reload: bool,
+    /// Some while the user types a Fleet folder path.
+    pub fleet_input: Option<String>,
+    tracker: DropoutTracker,
+    pub log_lines: Vec<String>,
+    pub tick: u64,
+    pub scanned: bool,
+}
+
+impl App {
+    pub fn new(demo: bool) -> App {
+        let mut app = App {
+            snap: Snapshot::default(),
+            issues: Vec::new(),
+            view: View::Devices,
+            bus: None,
+            query: String::new(),
+            searching: false,
+            show_hidden: false,
+            selected: 0,
+            detail_scroll: 0,
+            status: "SCANNING HARDWARE…".into(),
+            host: if demo {
+                "DEMO".into()
+            } else {
+                let h = plugged_probe::host_name();
+                if h.is_empty() {
+                    "THIS COMPUTER".into()
+                } else {
+                    h
+                }
+            },
+            last_scan: "--:--:--".into(),
+            demo,
+            help: false,
+            confirm_eject: false,
+            history: History::default(),
+            leftovers: None,
+            leftovers_loading: false,
+            leftovers_reload: false,
+            pending_copy: None,
+            fleet_dir: None,
+            fleet_share: false,
+            fleet: None,
+            fleet_loading: false,
+            fleet_reload: false,
+            fleet_input: None,
+            tracker: DropoutTracker::default(),
+            log_lines: Vec::new(),
+            tick: 0,
+            scanned: false,
+        };
+        app.load_fleet_settings();
+        app
+    }
+
+    /// Fleet settings from upstream Plugged's settings.json (same file,
+    /// same keys), or $PLUGGED_FLEET_DIR when set.
+    pub fn load_fleet_settings(&mut self) {
+        if self.demo {
+            return;
+        }
+        if let Ok(dir) = std::env::var("PLUGGED_FLEET_DIR") {
+            if !dir.is_empty() {
+                self.fleet_dir = Some(dir);
+            }
+        }
+        let Some(path) = settings_path() else { return };
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return;
+        };
+        if self.fleet_dir.is_none() {
+            self.fleet_dir = v
+                .get("fleet_dir")
+                .and_then(|x| x.as_str())
+                .filter(|d| !d.is_empty())
+                .map(str::to_string);
+        }
+        self.fleet_share = v
+            .get("fleet_share")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
+    }
+
+    /// Write fleet_dir / fleet_share back, preserving every other key
+    /// upstream Plugged keeps in settings.json.
+    pub fn save_fleet_settings(&self) {
+        if self.demo {
+            return;
+        }
+        let Some(path) = settings_path() else { return };
+        let mut v = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .filter(|v| v.is_object())
+            .unwrap_or_else(|| serde_json::json!({}));
+        v["fleet_dir"] = match &self.fleet_dir {
+            Some(d) => serde_json::Value::String(d.clone()),
+            None => serde_json::Value::Null,
+        };
+        v["fleet_share"] = serde_json::Value::Bool(self.fleet_share);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default());
+    }
+
+    /// Read the hardware (or the demo data) and fold it into the state:
+    /// diff events, dropout tracking, issue rules.
+    pub fn rescan(&mut self, reason: &str) {
+        let snap = if self.demo {
+            crate::demo::snapshot()
+        } else {
+            plugged_probe::snapshot()
+        };
+        self.apply(snap, reason);
+    }
+
+    fn apply(&mut self, snap: Snapshot, reason: &str) {
+        let now = now_unix();
+        if self.scanned {
+            for e in events::diff(&self.snap, &snap, now) {
+                self.log_lines.push(format!(
+                    "{} {:<12} {} — {}",
+                    clock(),
+                    e.kind.label().to_uppercase(),
+                    e.name,
+                    e.detail
+                ));
+            }
+        }
+        let dropped = self.tracker.observe(&snap, now, &mut self.history.dropouts);
+        for id in &dropped {
+            let e = events::dropout_event(&snap, id, &self.history.dropouts, now);
+            self.log_lines.push(format!(
+                "{} {:<12} {} — {}",
+                clock(),
+                EventKind::Dropout.label().to_uppercase(),
+                e.name,
+                e.detail
+            ));
+        }
+        self.snap = snap;
+        self.issues = compute_issues(&self.snap, &self.history.dropouts, today_start(now));
+        self.issues.sort_by_key(|i| match i.severity {
+            Severity::Bad => 0,
+            Severity::Warn => 1,
+            Severity::Info => 2,
+        });
+        self.last_scan = clock();
+        self.scanned = true;
+        self.status = format!(
+            "{reason} · {} devices · {} issues",
+            self.snap.connected().count(),
+            self.issues.len()
+        );
+        if self.fleet_share && !self.demo {
+            self.share_fleet_report();
+        }
+        if self.log_lines.len() > 500 {
+            let excess = self.log_lines.len() - 500;
+            self.log_lines.drain(..excess);
+        }
+        self.clamp_selection();
+    }
+
+    fn haystack(&self, d: &Device) -> String {
+        let mut s = format!(
+            "{} {} {} {} {:?}",
+            d.name,
+            d.kind.group(),
+            d.bus_label,
+            d.bus.label(),
+            d.kind
+        );
+        if let Some(p) = d.port.as_deref().and_then(|p| self.snap.port(p)) {
+            s.push(' ');
+            s.push_str(&p.name);
+        }
+        if let Some(m) = &d.manufacturer {
+            s.push(' ');
+            s.push_str(m);
+        }
+        if let (Some(v), Some(p)) = (d.vendor_id, d.product_id) {
+            s.push_str(&format!(" {v:04x} {p:04x} {v:04x}:{p:04x}"));
+        }
+        for (_, v) in &d.extra {
+            s.push(' ');
+            s.push_str(v);
+        }
+        for i in self.issues.iter().filter(|i| i.device == d.id) {
+            s.push(' ');
+            s.push_str(&i.title);
+        }
+        s.to_lowercase()
+    }
+
+    /// Devices the current bus filter + find box keep, grouped by bus.
+    pub fn filtered_devices(&self) -> Vec<&Device> {
+        let q = Query::parse(&self.query);
+        let mut out: Vec<&Device> = self
+            .snap
+            .devices
+            .iter()
+            .filter(|d| self.show_hidden || !d.hidden)
+            .filter(|d| self.bus.is_none_or(|b| d.bus == b))
+            .filter(|d| q.keys_match(d))
+            .filter(|d| {
+                q.words.is_empty() || {
+                    let h = self.haystack(d);
+                    q.words.iter().all(|w| h.contains(w.as_str()))
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            a.bus
+                .cmp(&b.bus)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        out
+    }
+
+    pub fn filtered_issues(&self) -> Vec<&Issue> {
+        let q = self.query.to_lowercase();
+        self.issues
+            .iter()
+            .filter(|i| {
+                q.is_empty()
+                    || i.title.to_lowercase().contains(&q)
+                    || i.advice.to_lowercase().contains(&q)
+            })
+            .collect()
+    }
+
+    /// Free ports first, then the rest, each by name.
+    pub fn filtered_ports(&self) -> Vec<&Port> {
+        let q = self.query.to_lowercase();
+        let mut out: Vec<&Port> = self
+            .snap
+            .ports
+            .iter()
+            .filter(|p| self.bus.is_none_or(|b| p.bus == b))
+            .filter(|p| {
+                q.is_empty()
+                    || p.name.to_lowercase().contains(&q)
+                    || p.spec.to_lowercase().contains(&q)
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            self.port_free(b)
+                .cmp(&self.port_free(a))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        out
+    }
+
+    pub fn port_free(&self, p: &Port) -> bool {
+        p.user_visible && self.snap.on_port(&p.id).next().is_none()
+    }
+
+    pub fn list_len(&self) -> usize {
+        match self.view {
+            View::Devices => self.filtered_devices().len(),
+            View::Issues => self.filtered_issues().len(),
+            View::Ports => self.filtered_ports().len(),
+            View::Leftovers => self.filtered_leftovers().len(),
+            View::Fleet => self.filtered_fleet().len(),
+            View::Board | View::Log => 0,
+        }
+    }
+
+    pub fn clamp_selection(&mut self) {
+        let len = self.list_len();
+        if len == 0 {
+            self.selected = 0;
+        } else if self.selected >= len {
+            self.selected = len - 1;
+        }
+    }
+
+    pub fn move_selection(&mut self, delta: isize) {
+        let len = self.list_len();
+        if len == 0 {
+            return;
+        }
+        let cur = self.selected as isize;
+        self.selected = (cur + delta).clamp(0, len as isize - 1) as usize;
+        self.detail_scroll = 0;
+    }
+
+    pub fn selected_device(&self) -> Option<&Device> {
+        match self.view {
+            View::Devices => self.filtered_devices().get(self.selected).copied(),
+            View::Issues => self
+                .filtered_issues()
+                .get(self.selected)
+                .and_then(|i| self.snap.device(&i.device)),
+            _ => None,
+        }
+    }
+
+    /// Enter on an issue: open that device in the Devices view.
+    pub fn jump_to_selected_issue_device(&mut self) {
+        let issues = self.filtered_issues();
+        let Some(issue) = issues.get(self.selected) else {
+            return;
+        };
+        let id = issue.device.clone();
+        self.view = View::Devices;
+        self.bus = None;
+        self.query.clear();
+        if let Some(pos) = self.filtered_devices().iter().position(|d| d.id == id) {
+            self.selected = pos;
+        }
+        self.detail_scroll = 0;
+    }
+
+    pub fn cycle_bus(&mut self, forward: bool) {
+        let all: Vec<Option<Bus>> = std::iter::once(None)
+            .chain(Bus::ALL.into_iter().map(Some))
+            .collect();
+        let i = all.iter().position(|b| *b == self.bus).unwrap_or(0);
+        let n = all.len();
+        self.bus = all[if forward {
+            (i + 1) % n
+        } else {
+            (i + n - 1) % n
+        }];
+        self.selected = 0;
+        self.detail_scroll = 0;
+    }
+
+    /// Read leftovers now (plain commands and frame dumps; the TUI loads
+    /// them on a background thread instead).
+    pub fn load_leftovers_sync(&mut self) {
+        self.leftovers = Some(if self.demo {
+            crate::demo::leftovers()
+        } else {
+            plugged_probe::leftovers()
+        });
+        self.leftovers_loading = false;
+        self.leftovers_reload = false;
+        self.clamp_selection();
+    }
+
+    pub fn leftovers_total(&self) -> usize {
+        self.leftovers
+            .as_ref()
+            .map_or(0, |l| l.ghosts.len() + l.paired.len() + l.packages.len())
+    }
+
+    /// Leftovers the find box keeps, grouped ghost / paired / package,
+    /// safest to remove first inside each group.
+    pub fn filtered_leftovers(&self) -> Vec<LeftoverRow> {
+        let Some(l) = &self.leftovers else {
+            return Vec::new();
+        };
+        let q = self.query.to_lowercase();
+        let hit = |text: String| q.is_empty() || text.to_lowercase().contains(&q);
+        let mut ghosts: Vec<usize> = l
+            .ghosts
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| hit(format!("{} {} {:?}", g.name, g.class, g.care)))
+            .map(|(i, _)| i)
+            .collect();
+        ghosts.sort_by(|a, b| {
+            l.ghosts[*a]
+                .care
+                .cmp(&l.ghosts[*b].care)
+                .then_with(|| l.ghosts[*a].name.cmp(&l.ghosts[*b].name))
+        });
+        let mut paired: Vec<usize> = l
+            .paired
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                hit(format!(
+                    "{} {} {:?}",
+                    p.name,
+                    p.kind.as_deref().unwrap_or("Bluetooth"),
+                    p.care
+                ))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        paired.sort_by(|a, b| {
+            l.paired[*a]
+                .care
+                .cmp(&l.paired[*b].care)
+                .then_with(|| l.paired[*a].name.cmp(&l.paired[*b].name))
+        });
+        let mut packages: Vec<usize> = l
+            .packages
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                hit(format!(
+                    "{} {} {} {:?}",
+                    p.inf,
+                    p.provider.as_deref().unwrap_or(""),
+                    p.class.as_deref().unwrap_or(""),
+                    p.care()
+                ))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        packages.sort_by(|a, b| {
+            l.packages[*a]
+                .care()
+                .cmp(&l.packages[*b].care())
+                .then_with(|| l.packages[*a].inf.cmp(&l.packages[*b].inf))
+        });
+        ghosts
+            .into_iter()
+            .map(LeftoverRow::Ghost)
+            .chain(paired.into_iter().map(LeftoverRow::Paired))
+            .chain(packages.into_iter().map(LeftoverRow::Package))
+            .collect()
+    }
+
+    pub fn selected_leftover(&self) -> Option<LeftoverRow> {
+        self.filtered_leftovers().get(self.selected).copied()
+    }
+
+    /// The pnputil command that removes the selected leftover, if there
+    /// is one. Plugged never runs it — the user copies and runs it.
+    pub fn selected_leftover_command(&self) -> Option<String> {
+        let l = self.leftovers.as_ref()?;
+        match self.selected_leftover()? {
+            LeftoverRow::Ghost(i) => Some(remove_command(&l.ghosts[i].instance_id)),
+            LeftoverRow::Package(i) => Some(delete_command(&l.packages[i].inf)),
+            LeftoverRow::Paired(_) => None,
+        }
+    }
+
+    /// Care level of a leftover row, for the badge.
+    pub fn leftover_care(&self, row: LeftoverRow) -> Care {
+        let Some(l) = &self.leftovers else {
+            return Care::Leave;
+        };
+        match row {
+            LeftoverRow::Ghost(i) => l.ghosts[i].care,
+            LeftoverRow::Paired(i) => l.paired[i].care,
+            LeftoverRow::Package(i) => l.packages[i].care(),
+        }
+    }
+
+    /// Read every host report in the Fleet folder now (plain commands
+    /// and frame dumps; the TUI reads it on a background thread).
+    pub fn load_fleet_sync(&mut self) {
+        self.fleet = Some(if self.demo {
+            crate::demo::fleet()
+        } else {
+            self.fleet_dir
+                .as_deref()
+                .map(read_fleet_dir)
+                .unwrap_or_default()
+        });
+        self.fleet_loading = false;
+        self.fleet_reload = false;
+        self.clamp_selection();
+    }
+
+    pub fn filtered_fleet(&self) -> Vec<&Host> {
+        let q = self.query.to_lowercase();
+        self.fleet
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .filter(|h| {
+                q.is_empty()
+                    || h.host.to_lowercase().contains(&q)
+                    || h.issues.iter().any(|i| i.title.to_lowercase().contains(&q))
+            })
+            .collect()
+    }
+
+    pub fn selected_host(&self) -> Option<&Host> {
+        self.filtered_fleet().get(self.selected).copied()
+    }
+
+    /// Put this computer's report in the Fleet folder (atomic rename,
+    /// on a thread: the folder may be a slow network share).
+    pub fn share_fleet_report(&self) {
+        let Some(dir) = self.fleet_dir.clone() else {
+            return;
+        };
+        let host = {
+            let h = plugged_probe::host_name();
+            if h.is_empty() {
+                self.host.clone()
+            } else {
+                h
+            }
+        };
+        let meta = fleet::Meta {
+            host: host.clone(),
+            generated_at: now_unix(),
+            plugged: env!("CARGO_PKG_VERSION").to_string(),
+        };
+        let json = fleet::report_json(&self.snap, &self.issues, &meta);
+        std::thread::spawn(move || {
+            let path = std::path::Path::new(&dir).join(fleet::file_name(&host));
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        });
+    }
+
+    pub fn set_fleet_dir(&mut self, dir: String) {
+        self.fleet_dir = Some(dir);
+        self.fleet = None;
+        self.fleet_reload = true;
+        self.selected = 0;
+        self.save_fleet_settings();
+        if self.fleet_share && !self.demo {
+            self.share_fleet_report();
+        }
+        self.status = "Fleet folder saved".into();
+    }
+
+    pub fn toggle_fleet_share(&mut self) {
+        self.fleet_share = !self.fleet_share;
+        self.save_fleet_settings();
+        if self.fleet_share {
+            if !self.demo {
+                self.share_fleet_report();
+            }
+            self.fleet_reload = true;
+            self.status = "Sharing this computer's report in the Fleet folder".into();
+        } else {
+            self.status = "Not sharing this computer's report".into();
+        }
+    }
+
+    /// (devices, full speed, slow, problems, free ports)
+    pub fn kpis(&self) -> (usize, usize, usize, usize, usize) {
+        let devices = self.snap.connected().count();
+        let mut full = 0;
+        let mut slow = 0;
+        for d in self.snap.connected() {
+            if d.is_slow() {
+                slow += 1;
+            } else if d.running.is_some() && d.capable.is_some() {
+                full += 1;
+            }
+        }
+        let problems = self
+            .issues
+            .iter()
+            .filter(|i| i.severity != Severity::Info)
+            .count();
+        let free = self.snap.ports.iter().filter(|p| self.port_free(p)).count();
+        (devices, full, slow, problems, free)
+    }
+
+    pub fn eject_selected(&mut self) {
+        let Some(d) = self.selected_device() else {
+            return;
+        };
+        let (name, target, id) = (d.name.clone(), d.eject.clone(), d.id.clone());
+        let Some(target) = target else {
+            self.status = format!("{name} cannot be ejected");
+            return;
+        };
+        if self.demo {
+            self.status = format!("DEMO · would eject {name}");
+            return;
+        }
+        self.tracker.ejected(&id);
+        match plugged_probe::eject(&target) {
+            Ok(()) => self.status = format!("Ejected {name}"),
+            Err(e) => self.status = format!("Eject failed: {e}"),
+        }
+    }
+
+    pub fn export_report(&mut self) {
+        let text = plugged_core::report::markdown(&self.snap, &self.issues);
+        match std::fs::write("plugged-report.md", text) {
+            Ok(()) => self.status = "Report written: plugged-report.md".into(),
+            Err(e) => self.status = format!("Report failed: {e}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plugged_core::DropoutLog;
+
+    fn demo_app() -> App {
+        let mut app = App::new(true);
+        app.rescan("DEMO");
+        app
+    }
+
+    #[test]
+    fn demo_has_slow_and_problem_devices() {
+        let app = demo_app();
+        let (devices, _full, slow, problems, free) = app.kpis();
+        assert!(devices >= 10, "devices={devices}");
+        assert!(slow >= 2, "slow={slow}");
+        assert!(problems >= 2, "problems={problems}");
+        assert_eq!(free, 2);
+        assert!(!app.issues.is_empty());
+    }
+
+    #[test]
+    fn query_syntax_filters() {
+        let mut app = demo_app();
+        app.query = "bus:usb is:slow".into();
+        let names: Vec<&str> = app
+            .filtered_devices()
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect();
+        assert_eq!(names, ["SanDisk Extreme Portable SSD"]);
+        app.query = "samsung".into();
+        assert_eq!(app.filtered_devices().len(), 1);
+    }
+
+    #[test]
+    fn leftovers_demo_rows_and_command() {
+        let mut app = demo_app();
+        app.load_leftovers_sync();
+        assert_eq!(app.leftovers_total(), 9);
+        let rows = app.filtered_leftovers();
+        assert_eq!(rows.len(), 9);
+        // Safest first inside the ghost group.
+        assert_eq!(app.leftover_care(rows[0]), Care::Safe);
+        app.view = View::Leftovers;
+        app.selected = 0;
+        let cmd = app.selected_leftover_command().unwrap();
+        assert!(cmd.starts_with("pnputil /remove-device"), "{cmd}");
+        app.query = "oem".into();
+        assert_eq!(app.filtered_leftovers().len(), 3);
+    }
+
+    #[test]
+    fn fleet_demo_worst_first() {
+        let mut app = demo_app();
+        app.load_fleet_sync();
+        let hosts = app.filtered_fleet();
+        assert_eq!(hosts.len(), 4);
+        assert_eq!(hosts[0].host, "DESKTOP-DEMO");
+        assert!(hosts[0].count(Severity::Bad) > 0);
+        assert_eq!(app.selected_host().unwrap().host, "DESKTOP-DEMO");
+    }
+
+    #[test]
+    fn fleet_folder_round_trip() {
+        let dir = std::env::temp_dir().join(format!("plugged-tui-fleet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let snap = crate::demo::snapshot();
+        let issues = compute_issues(&snap, &DropoutLog::default(), 0);
+        for host in ["alpha-box", "beta-box"] {
+            let meta = fleet::Meta {
+                host: host.into(),
+                generated_at: now_unix(),
+                plugged: "0.1.0".into(),
+            };
+            std::fs::write(
+                dir.join(fleet::file_name(host)),
+                fleet::report_json(&snap, &issues, &meta),
+            )
+            .unwrap();
+        }
+        std::fs::write(dir.join("notes.json"), "not a report").unwrap();
+        std::fs::write(dir.join("readme.txt"), "ignored").unwrap();
+        let hosts = read_fleet_dir(dir.to_str().unwrap());
+        assert_eq!(hosts.len(), 2);
+        assert!(hosts.iter().all(|h| h.devices > 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bus_cycle_and_jump() {
+        let mut app = demo_app();
+        app.cycle_bus(true);
+        assert_eq!(app.bus, Some(Bus::System));
+        app.view = View::Issues;
+        app.selected = 0;
+        app.jump_to_selected_issue_device();
+        assert_eq!(app.view, View::Devices);
+        assert!(app.selected_device().is_some());
+    }
+}
