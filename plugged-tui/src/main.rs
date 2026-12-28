@@ -762,6 +762,18 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
             app.status = format!("Sort by {}", app.procs_sort.label());
         }
         KeyCode::Char('K') => app.detail_scroll = app.detail_scroll.saturating_sub(3),
+        KeyCode::Char('P') => {
+            app.view = View::Apps;
+            app.selected = 0;
+            app.detail_scroll = 0;
+            app.refresh_apps();
+        }
+        KeyCode::Char('N') => {
+            app.view = View::Net;
+            app.selected = 0;
+            app.detail_scroll = 0;
+            app.refresh_net();
+        }
         KeyCode::Tab => {
             app.view = app.view.next();
             app.selected = 0;
