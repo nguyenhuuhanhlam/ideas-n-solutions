@@ -53,6 +53,7 @@ cargo build --release
 |---|---|
 | `↑↓` / `j k` | move |
 | `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Net · Board · Log |
+| `Shift+P` / `Shift+N` | jump straight to Apps / Net |
 | `b` / `B` | bus filter (All, System, Memory, USB, PCIe, …) |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
