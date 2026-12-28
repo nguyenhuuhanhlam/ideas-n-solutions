@@ -235,8 +235,8 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
-    // Command line format:  note (current state) : [command]
-    // The bracketed part is where typing happens; the hardware cursor
+    // Command line format:  note (current state) : command
+    // Typing happens after the colon; the hardware cursor
     // parks inside it, near the bottom of the app.
     let (note, state, command): (String, String, String) = if let Some(input) = &app.fleet_input {
         (
@@ -263,15 +263,14 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
             String::new(),
         )
     };
-    let prefix = format!(" {note} ({state}) : [");
+    let prefix = format!(" {note} ({state}) : ");
     let cursor_x =
         UnicodeWidthStr::width(prefix.as_str()) + UnicodeWidthStr::width(command.as_str());
     let line = Line::from(vec![
         Span::styled(format!(" {note} "), st(DIM)),
         Span::styled(format!("({state})"), st(FAINT)),
-        Span::styled(" : [", bold(BRIGHT)),
+        Span::styled(" : ", bold(BRIGHT)),
         Span::styled(command, bold(BRIGHT)),
-        Span::styled("]", bold(BRIGHT)),
     ]);
     let x = area
         .x
