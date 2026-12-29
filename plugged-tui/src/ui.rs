@@ -130,7 +130,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_status(frame, app, rows[3]);
     frame.render_widget(
         Paragraph::new(
-            " ↑↓ move · Tab view · 1-9 sub · b cycle sub · / find · r rescan · x report · c copy · K end task · E eject · ? help · q quit",
+            " ↑↓ move · Tab view · 1-9 sub · / find · r rescan · R printers · Enter rename · K end task · E eject · ? help · q quit",
         )
         .style(st(DIM)),
         rows[4],
@@ -144,6 +144,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     if app.confirm_kill.is_some() {
         draw_kill_confirm(frame, app, area);
+    }
+    if app.confirm_rename.is_some() {
+        draw_rename_confirm(frame, app, area);
     }
 }
 
@@ -186,6 +189,13 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
             View::Issues => format!(" {}({}) ", view.label(), app.issues.len()),
             View::Leftovers if app.leftovers.is_some() => {
                 format!(" {}({}) ", view.label(), app.leftovers_total())
+            }
+            View::Printers if app.printers.is_some() => {
+                format!(
+                    " {}({}) ",
+                    view.label(),
+                    app.printers.as_ref().unwrap().len()
+                )
             }
             View::Fleet if app.fleet.is_some() => {
                 format!(" {}({}) ", view.label(), app.fleet.as_ref().unwrap().len())
@@ -250,31 +260,38 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     // Command line format:  note (current state) : command
     // Typing happens after the colon; the hardware cursor
     // parks inside it, near the bottom of the app.
-    let (note, state, command): (String, String, String) = if let Some(input) = &app.fleet_input {
-        (
-            "Fleet folder".into(),
-            "Enter save · Esc cancel".into(),
-            input.clone(),
-        )
-    } else if app.searching {
-        (
-            "Find".into(),
-            "bus:usb is:slow speed:<5g · Enter done · Esc clear".into(),
-            format!("/{}", app.query),
-        )
-    } else if !app.query.is_empty() {
-        (
-            "Filter".into(),
-            format!("/{} · Esc clears", app.query),
-            String::new(),
-        )
-    } else {
-        (
-            app.status.clone(),
-            app.view.label().to_string(),
-            String::new(),
-        )
-    };
+    let (note, state, command): (String, String, String) =
+        if let Some((old, input)) = &app.printer_rename {
+            (
+                format!("Rename {old}"),
+                "Enter confirm · Esc cancel".into(),
+                input.clone(),
+            )
+        } else if let Some(input) = &app.fleet_input {
+            (
+                "Fleet folder".into(),
+                "Enter save · Esc cancel".into(),
+                input.clone(),
+            )
+        } else if app.searching {
+            (
+                "Find".into(),
+                "bus:usb is:slow speed:<5g · Enter done · Esc clear".into(),
+                format!("/{}", app.query),
+            )
+        } else if !app.query.is_empty() {
+            (
+                "Filter".into(),
+                format!("/{} · Esc clears", app.query),
+                String::new(),
+            )
+        } else {
+            (
+                app.status.clone(),
+                app.view.label().to_string(),
+                String::new(),
+            )
+        };
     let prefix = format!(" {note} ({state}) : ");
     let cursor_x =
         UnicodeWidthStr::width(prefix.as_str()) + UnicodeWidthStr::width(command.as_str());
@@ -338,6 +355,7 @@ fn draw_body(frame: &mut Frame, app: &App, area: Rect) {
         View::Devices => draw_devices(frame, app, area),
         View::Issues => draw_issues(frame, app, area),
         View::Ports => draw_ports(frame, app, area),
+        View::Printers => draw_printers(frame, app, area),
         View::Leftovers => draw_leftovers(frame, app, area),
         View::Fleet => draw_fleet(frame, app, area),
         View::Apps => draw_apps(frame, app, area),
@@ -793,6 +811,156 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
             .wrap(Wrap { trim: false })
             .scroll((app.detail_scroll, 0)),
         detail_area,
+    );
+}
+
+fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
+    use crate::printers::PrinterState;
+    let (list_area, detail_area) = split_body(area);
+    let printers = app.filtered_printers();
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    // marker+glyph (4) · state (10) · driver (rest split)
+    let name_w = inner_w.saturating_sub(5 + 11 + 26).max(14);
+    let (visible, offset) = window(list_area, app.selected, true);
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {}",
+            pad("PRINTER", name_w),
+            pad("STATE", 10),
+            "DRIVER"
+        ),
+        st(FAINT),
+    ))];
+    for (i, p) in printers.iter().enumerate().skip(offset).take(visible) {
+        let selected = i == app.selected;
+        let text_style = if selected { reversed() } else { st(FG) };
+        let state_style = if selected {
+            reversed()
+        } else {
+            match p.state {
+                PrinterState::Ready => bold(BRIGHT),
+                PrinterState::Error => reversed(),
+                _ => st(DIM),
+            }
+        };
+        let glyph = match p.state {
+            PrinterState::Ready => "●",
+            PrinterState::Error => "!",
+            _ => "○",
+        };
+        let star = if p.is_default { "*" } else { " " };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(format!("{glyph}{star}"), state_style),
+            Span::styled(format!("{} ", pad(&p.name, name_w)), text_style),
+            Span::styled(format!("{} ", pad(p.state.label(), 10)), state_style),
+            Span::styled(
+                pad(&p.driver_label(), 25),
+                if selected { reversed() } else { st(DIM) },
+            ),
+        ]));
+    }
+    if printers.is_empty() {
+        lines.push(Line::from(Span::styled(
+            if app.printers.is_none() {
+                "    READING PRINTERS…"
+            } else {
+                "    NO PRINTERS FOUND"
+            },
+            st(DIM),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block(format!(" PRINTERS ({}) ", printers.len())))
+            .style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(p) = printers.get(app.selected) {
+        detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(""));
+        fact(&mut detail, "Driver", p.driver_label());
+        fact(&mut detail, "Port", p.port.clone());
+        fact(
+            &mut detail,
+            "State",
+            if p.status_detail.is_empty() {
+                p.state.label().to_string()
+            } else {
+                format!("{} · {}", p.state.label(), p.status_detail)
+            },
+        );
+        fact(
+            &mut detail,
+            "Default",
+            if p.is_default { "yes" } else { "no" }.into(),
+        );
+        fact(
+            &mut detail,
+            "Shared",
+            if p.shared {
+                if p.share_name.is_empty() {
+                    "yes".into()
+                } else {
+                    format!("yes · {}", p.share_name)
+                }
+            } else {
+                "no".into()
+            },
+        );
+        if !p.location.is_empty() {
+            fact(&mut detail, "Location", p.location.clone());
+        }
+        if !p.comment.is_empty() {
+            fact(&mut detail, "Comment", p.comment.clone());
+        }
+        fact(&mut detail, "Jobs", p.jobs.to_string());
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled(
+            "Enter renames this printer (asks first).",
+            st(DIM),
+        )));
+        detail.push(Line::from(Span::styled("* = default printer", st(FAINT))));
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" PRINTER ".into()))
+            .style(st(FG))
+            .wrap(Wrap { trim: false })
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
+fn draw_rename_confirm(frame: &mut Frame, app: &App, area: Rect) {
+    let Some((old, new)) = &app.confirm_rename else {
+        return;
+    };
+    let rect = centered(area, 64, 8);
+    frame.render_widget(Clear, rect);
+    let text = vec![
+        Line::from(Span::styled("Rename printer?", bold(BRIGHT))),
+        Line::from(""),
+        Line::from(Span::styled(format!("{old}"), st(DIM))),
+        Line::from(Span::styled(format!("→ {new}"), bold(BRIGHT))),
+        Line::from(""),
+        Line::from(Span::styled("  [Y] RENAME        [N] CANCEL", st(FG))),
+    ];
+    frame.render_widget(
+        Paragraph::new(text)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Double)
+                    .border_style(st(FG))
+                    .title(Span::styled(" RENAME PRINTER ", bold(BRIGHT)))
+                    .style(st(FG)),
+            )
+            .style(st(FG))
+            .alignment(Alignment::Center),
+        rect,
     );
 }
 
@@ -1721,13 +1889,14 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
         Line::from(
-            "  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Net Board Log",
+            "  Tab / Shift+Tab  view: Devices Issues Ports Printers Leftovers Fleet Apps Net Board Log",
         ),
-        Line::from("  Shift+P / Shift+N  jump to Apps / Net"),
+        Line::from("  Shift+P / Shift+N / Shift+R  jump to Apps / Net / Printers"),
         Line::from("  1-9           sub-item of this view (row under the tabs)"),
         Line::from("  b / B         cycle sub-item  /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
-        Line::from("  Enter         issue → device  x           export report .md"),
+        Line::from("  Enter         issue → device / rename printer (Printers view)"),
+        Line::from("  x             export report .md"),
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
         Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
@@ -1742,11 +1911,11 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from("  plain words match name, maker, IDs, issue text"),
         Line::from(""),
         Line::from(Span::styled(
-            "Read-only, like upstream Plugged: the only action is",
+            "Actions ask first: safe eject, End task, printer rename",
             st(DIM),
         )),
         Line::from(Span::styled(
-            "safe eject, through the OS's own eject.",
+            "(rename needs administrator rights on Windows).",
             st(DIM),
         )),
     ];

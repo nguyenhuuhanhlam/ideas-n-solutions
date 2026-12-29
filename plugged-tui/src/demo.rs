@@ -570,3 +570,49 @@ pub fn process_names() -> std::collections::HashMap<u32, String> {
     .map(|(p, n)| (p, n.to_string()))
     .collect()
 }
+
+pub fn printers() -> Vec<crate::printers::Printer> {
+    use crate::printers::{Printer, PrinterState};
+    let base = |name: &str, driver: &str, port: &str, state: PrinterState| Printer {
+        name: name.into(),
+        driver: driver.into(),
+        driver_version: None,
+        port: port.into(),
+        state,
+        status_detail: String::new(),
+        is_default: false,
+        shared: false,
+        share_name: String::new(),
+        location: String::new(),
+        comment: String::new(),
+        jobs: 0,
+    };
+    let mut office = base(
+        "RICOH MP C6503 PCL 6",
+        "RICOH MP C6503 PCL 6",
+        "192.168.1.249",
+        PrinterState::Ready,
+    );
+    office.driver_version = Some("v3".into());
+    office.is_default = true;
+    office.shared = true;
+    office.share_name = "RICOH-C6503".into();
+    office.location = "Office, floor 2".into();
+    office.comment = "PCL6 Driver (For Windows)".into();
+    let mut pdf = base(
+        "Microsoft Print to PDF",
+        "Microsoft Print To PDF",
+        "PORTPROMPT:",
+        PrinterState::Ready,
+    );
+    pdf.driver_version = Some("v4".into());
+    let mut plotter = base(
+        "HP DesignJet HPGL2",
+        "HP DesignJet HPGL2",
+        "192.168.1.220_2",
+        PrinterState::Offline,
+    );
+    plotter.driver_version = Some("v3".into());
+    plotter.status_detail = "offline".into();
+    vec![office, pdf, plotter]
+}

@@ -52,15 +52,16 @@ cargo build --release
 | Key | Action |
 |---|---|
 | `↑↓` / `j k` | move |
-| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Net · Board · Log |
-| `Shift+P` / `Shift+N` | jump straight to Apps / Net |
+| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Printers · Leftovers · Fleet · Apps · Net · Board · Log |
+| `Shift+P` / `Shift+N` / `Shift+R` | jump straight to Apps / Net / Printers |
 | `1`–`9` | sub-item of the current view (row under the tabs; each view remembers its own) |
 | `b` / `B` | cycle the current view's sub-item |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
 
 Sub-items per view: Devices `ALL USB PCIe NVMe RAM Bluetooth Display
 Network System` · Issues `ALL SLOW LINKS PROBLEMS WARNINGS` · Ports
-`ALL FREE OCCUPIED USB-C USB-A` · Leftovers `ALL GHOST DEVICES
+`ALL FREE OCCUPIED USB-C USB-A` · Printers `ALL READY OFFLINE DEFAULT
+SHARED` · Leftovers `ALL GHOST DEVICES
 BLUETOOTH PAIRED DRIVER PACKAGES` (with counts) · Fleet `ALL MACHINES
 PROBLEMS FIRST ONLINE` · Apps `ALL USER APPS SYSTEM BACKGROUND` · Net
 `ALL LISTEN OUTGOING UDP` · Board `ALL BOTTLENECKS` · Log `ALL EVENTS
@@ -68,7 +69,7 @@ ERRORS`. A view with no sub-items would show `---` so the layout never
 jumps. Digits type normally in the find box / Fleet folder input.
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
 | `h` | show hidden / software devices |
-| `Enter` | on an issue: open that device |
+| `Enter` | on an issue: open that device; in Printers: rename printer (asks first) |
 | `x` | export `plugged-report.md` |
 | `E` | safe eject selected removable drive |
 | `c` | in Leftovers: copy the remove command |
@@ -88,6 +89,14 @@ jumps. Digits type normally in the find box / Fleet folder input.
 - **Issues** — every slow link / problem / network / health issue with
   one sentence on what to try.
 - **Ports** — free ports first, what is plugged in where.
+- **Printers** — every printer queue on this computer with its driver
+  (name + v3/v4 model version on Windows), port, state
+  (READY / OFFLINE / ERROR), default marker (`*`), shared, location,
+  comment and queued jobs. Windows reads the spooler directly
+  (EnumPrinters); macOS/Linux read CUPS (`lpstat`). `Enter` renames
+  the selected printer after a confirmation showing old → new;
+  renaming needs administrator rights on Windows and is not
+  supported for CUPS queues.
 - **Leftovers** (Windows) — devices Windows remembers that aren't
   connected, paired Bluetooth that isn't connected, and driver
   packages, each marked SAFE / CAREFUL / LEAVE with the `pnputil`
@@ -126,6 +135,7 @@ KPI strip on top: devices, full speed, slow links, problems, free ports.
 plugged-tui list [filter] [--all]
 plugged-tui issues
 plugged-tui ports
+plugged-tui printers [rename <old> <new>]
 plugged-tui leftovers [--ids]   # --ids also shows remove commands
 plugged-tui fleet [DIR]         # worst first
 plugged-tui apps [--each]       # running apps by CPU

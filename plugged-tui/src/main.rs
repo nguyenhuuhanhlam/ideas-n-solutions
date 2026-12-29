@@ -13,6 +13,7 @@ mod app;
 mod apps;
 mod demo;
 mod net;
+mod printers;
 mod ui;
 
 use app::{App, View};
@@ -38,6 +39,7 @@ USAGE
   plugged-tui list [filter]    devices as a plain table
   plugged-tui issues           slow links, problems, what to try
   plugged-tui ports            ports, free ones first
+  plugged-tui printers [rename <old> <new>]  printers, drivers, status
   plugged-tui leftovers [--ids]  ghosts, paired Bluetooth, driver packages
                                (--ids also shows remove commands)
   plugged-tui summary          counts only
@@ -46,7 +48,7 @@ USAGE
   plugged-tui net [--out|--listen]  open ports and connections by app
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
-  plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|net|board|log]
+  plugged-tui --frame [WxH] [--view devices|issues|ports|printers|leftovers|fleet|apps|net|board|log]
               [--bus usb] [--sub 1-9] [--query bus:usb] [--demo]
                                print one TUI frame as text
   plugged-tui --help | --version
@@ -83,8 +85,8 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Some(
-            "list" | "issues" | "ports" | "leftovers" | "fleet" | "apps" | "net" | "summary"
-            | "report",
+            "list" | "issues" | "ports" | "printers" | "leftovers" | "fleet" | "apps" | "net"
+            | "summary" | "report",
         ) => {
             print_plain(&plain, demo);
             std::process::ExitCode::SUCCESS
@@ -110,6 +112,33 @@ fn scanned_app(demo: bool) -> App {
 fn print_plain(args: &[&str], demo: bool) {
     let mut app = scanned_app(demo);
     match args[0] {
+        "printers" => {
+            if args.get(1) == Some(&"rename") {
+                match (args.get(2), args.get(3)) {
+                    (Some(old), Some(new)) => match printers::rename(old, new) {
+                        Ok(()) => println!("Renamed {old} to {new}"),
+                        Err(e) => println!("{e}"),
+                    },
+                    _ => println!("usage: plugged-tui printers rename <old> <new>"),
+                }
+                return;
+            }
+            app.load_printers_sync();
+            app.view = View::Printers;
+            for p in app.filtered_printers() {
+                let mark = if p.is_default { "*" } else { " " };
+                println!(
+                    "{mark} {:<36} {:<10} {:<40} {}",
+                    p.name.chars().take(36).collect::<String>(),
+                    p.state.label(),
+                    p.driver_label().chars().take(40).collect::<String>(),
+                    p.port
+                );
+            }
+            if app.filtered_printers().is_empty() {
+                println!("No printers found on this computer.");
+            }
+        }
         "summary" => {
             let (devices, full, slow, problems, free) = app.kpis();
             println!("host        {}", app.host);
@@ -118,6 +147,11 @@ fn print_plain(args: &[&str], demo: bool) {
             println!("slow links  {slow}");
             println!("problems    {problems}");
             println!("free ports  {free}");
+            app.load_printers_sync();
+            println!(
+                "printers    {}",
+                app.printers.as_ref().map_or(0, |p| p.len())
+            );
         }
         "list" => {
             let filter: Vec<&str> = args[1..]
@@ -434,6 +468,9 @@ fn print_frame(args: &[&str], demo: bool) {
     if app.view == View::Leftovers {
         app.load_leftovers_sync();
     }
+    if app.view == View::Printers {
+        app.load_printers_sync();
+    }
     if app.view == View::Fleet {
         app.load_fleet_sync();
     }
@@ -562,6 +599,14 @@ fn event_loop(
             }
             continue;
         }
+        if app.view == View::Printers && (app.printers.is_none() || app.printers_reload) {
+            app.load_printers_sync();
+            app.status = format!(
+                "PRINTERS · {} on this computer",
+                app.printers.as_ref().map_or(0, |p| p.len())
+            );
+            continue;
+        }
         // Fleet reads its folder off the UI thread, when the view shows
         // and when r asks for a reload there.
         if let Ok(hosts) = frx.try_recv() {
@@ -663,6 +708,31 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
     }
     if app.help {
         app.help = false;
+        return false;
+    }
+    if app.confirm_rename.is_some() {
+        match code {
+            KeyCode::Char('y' | 'Y') | KeyCode::Enter => app.do_printer_rename(),
+            _ => app.confirm_rename = None,
+        }
+        return false;
+    }
+    if app.printer_rename.is_some() {
+        match code {
+            KeyCode::Esc => app.printer_rename = None,
+            KeyCode::Enter => app.submit_printer_rename(),
+            KeyCode::Backspace => {
+                if let Some((_, input)) = &mut app.printer_rename {
+                    input.pop();
+                }
+            }
+            KeyCode::Char(c) if !modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some((_, input)) = &mut app.printer_rename {
+                    input.push(c);
+                }
+            }
+            _ => {}
+        }
         return false;
     }
     if app.fleet_input.is_some() {
@@ -812,6 +882,14 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
             app.detail_scroll = 0;
             app.refresh_apps();
         }
+        KeyCode::Char('R') => {
+            app.view = View::Printers;
+            app.selected = 0;
+            app.detail_scroll = 0;
+            if app.printers.is_none() {
+                app.load_printers_sync();
+            }
+        }
         KeyCode::Char('N') => {
             app.view = View::Net;
             app.selected = 0;
@@ -832,7 +910,9 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         KeyCode::Char('B') => app.cycle_bus(false),
         KeyCode::Char('/') => app.searching = true,
         KeyCode::Char('r') | KeyCode::F(5) => {
-            if app.view == View::Leftovers {
+            if app.view == View::Printers {
+                app.printers_reload = true;
+            } else if app.view == View::Leftovers {
                 app.leftovers_reload = true;
             } else if app.view == View::Fleet {
                 app.fleet_reload = true;
@@ -883,6 +963,7 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         },
         KeyCode::Char('?') => app.help = true,
         KeyCode::Enter if app.view == View::Issues => app.jump_to_selected_issue_device(),
+        KeyCode::Enter if app.view == View::Printers => app.begin_printer_rename(),
         _ => {}
     }
     false

@@ -16,6 +16,7 @@ pub enum View {
     Devices,
     Issues,
     Ports,
+    Printers,
     Leftovers,
     Fleet,
     Apps,
@@ -35,10 +36,11 @@ pub enum LeftoverRow {
 }
 
 impl View {
-    pub const ALL: [View; 9] = [
+    pub const ALL: [View; 10] = [
         View::Devices,
         View::Issues,
         View::Ports,
+        View::Printers,
         View::Leftovers,
         View::Fleet,
         View::Apps,
@@ -52,6 +54,7 @@ impl View {
             View::Devices => "DEVICES",
             View::Issues => "ISSUES",
             View::Ports => "PORTS",
+            View::Printers => "PRINTERS",
             View::Leftovers => "LEFTOVERS",
             View::Fleet => "FLEET",
             View::Apps => "APPS",
@@ -94,6 +97,7 @@ impl View {
             ],
             View::Issues => &["ALL", "SLOW LINKS", "PROBLEMS", "WARNINGS"],
             View::Ports => &["ALL", "FREE", "OCCUPIED", "USB-C", "USB-A"],
+            View::Printers => &["ALL", "READY", "OFFLINE", "DEFAULT", "SHARED"],
             View::Leftovers => &[
                 "ALL",
                 "GHOST DEVICES",
@@ -179,7 +183,7 @@ pub struct App {
     pub issues: Vec<Issue>,
     pub view: View,
     /// Selected sub-item index per view (keys 1-9).
-    pub sub: [usize; 9],
+    pub sub: [usize; 10],
     /// Devices bus filter, derived from the Devices sub-item.
     /// None = every bus.
     pub bus: Option<Bus>,
@@ -222,6 +226,13 @@ pub struct App {
     sys: sysinfo::System,
     /// End-task confirmation: (app name, [(pid, start_time), …]).
     pub confirm_kill: Option<(String, Vec<(u32, u64)>)>,
+    /// Printers on this computer, loaded when the view first opens
+    /// (and on r there). Rename input: (old name, typed name);
+    /// confirmation: (old name, new name).
+    pub printers: Option<Vec<crate::printers::Printer>>,
+    pub printers_reload: bool,
+    pub printer_rename: Option<(String, String)>,
+    pub confirm_rename: Option<(String, String)>,
     /// Open ports + interaction log (logged once per app+endpoint,
     /// counted). Refreshed every 2 s while the Net view shows.
     pub net_log: crate::net::InteractionLog,
@@ -241,7 +252,7 @@ impl App {
             snap: Snapshot::default(),
             issues: Vec::new(),
             view: View::Devices,
-            sub: [0; 9],
+            sub: [0; 10],
             bus: None,
             query: String::new(),
             searching: false,
@@ -280,6 +291,10 @@ impl App {
             procs_at: None,
             sys: sysinfo::System::new(),
             confirm_kill: None,
+            printers: None,
+            printers_reload: false,
+            printer_rename: None,
+            confirm_rename: None,
             net_log: crate::net::InteractionLog::default(),
             net_filter: crate::net::NetFilter::All,
             net_sort: crate::net::NetSort::Count,
@@ -520,6 +535,7 @@ impl App {
             View::Devices => self.filtered_devices().len(),
             View::Issues => self.filtered_issues().len(),
             View::Ports => self.filtered_ports().len(),
+            View::Printers => self.filtered_printers().len(),
             View::Leftovers => self.filtered_leftovers().len(),
             View::Fleet => self.filtered_fleet().len(),
             View::Apps => self.app_rows().len(),
@@ -640,6 +656,118 @@ impl App {
         } else {
             (i + n - 1) % n
         });
+    }
+
+    /// Read printers now (plain commands, frame dumps, first open).
+    pub fn load_printers_sync(&mut self) {
+        self.printers = Some(if self.demo {
+            crate::demo::printers()
+        } else {
+            crate::printers::list()
+        });
+        self.printers_reload = false;
+        self.clamp_selection();
+    }
+
+    pub fn filtered_printers(&self) -> Vec<&crate::printers::Printer> {
+        use crate::printers::PrinterState;
+        let Some(printers) = &self.printers else {
+            return Vec::new();
+        };
+        let q = self.query.to_lowercase();
+        let sub = self.sub_of(View::Printers);
+        printers
+            .iter()
+            .filter(|p| match sub {
+                1 => p.state == PrinterState::Ready,
+                2 => p.state == PrinterState::Offline,
+                3 => p.is_default,
+                4 => p.shared,
+                _ => true,
+            })
+            .filter(|p| {
+                q.is_empty()
+                    || format!(
+                        "{} {} {} {} {}",
+                        p.name, p.driver, p.port, p.location, p.comment
+                    )
+                    .to_lowercase()
+                    .contains(&q)
+            })
+            .collect()
+    }
+
+    pub fn selected_printer(&self) -> Option<&crate::printers::Printer> {
+        self.filtered_printers().get(self.selected).copied()
+    }
+
+    /// Enter in the Printers view: start renaming the selected one.
+    pub fn begin_printer_rename(&mut self) {
+        match self.selected_printer() {
+            Some(p) => {
+                self.printer_rename = Some((p.name.clone(), p.name.clone()));
+            }
+            None => {
+                self.status = "No printer selected".into();
+            }
+        }
+    }
+
+    /// Enter while typing the new name: validate, then ask to confirm.
+    pub fn submit_printer_rename(&mut self) {
+        let Some((old, typed)) = self.printer_rename.take() else {
+            return;
+        };
+        match crate::printers::valid_new_name(&typed) {
+            Err(e) => {
+                self.status = e;
+                self.printer_rename = Some((old, typed));
+            }
+            Ok(new) if new == old => {
+                self.status = "Name unchanged".into();
+            }
+            Ok(new)
+                if self
+                    .printers
+                    .as_ref()
+                    .is_some_and(|ps| ps.iter().any(|p| p.name.eq_ignore_ascii_case(&new))) =>
+            {
+                self.status = format!("A printer named {new} already exists");
+                self.printer_rename = Some((old, typed));
+            }
+            Ok(new) => {
+                self.confirm_rename = Some((old, new));
+            }
+        }
+    }
+
+    /// Confirmed rename. Demo renames in memory; real machines go
+    /// through the OS and the list is re-read either way.
+    pub fn do_printer_rename(&mut self) {
+        let Some((old, new)) = self.confirm_rename.take() else {
+            return;
+        };
+        if self.demo {
+            if let Some(ps) = &mut self.printers {
+                for p in ps.iter_mut().filter(|p| p.name == old) {
+                    p.name = new.clone();
+                }
+            }
+            self.status = format!("Renamed {old} to {new} (demo)");
+            return;
+        }
+        match crate::printers::rename(&old, &new) {
+            Ok(()) => {
+                self.status = format!("Renamed {old} to {new}");
+                self.load_printers_sync();
+                if let Some(i) = self.filtered_printers().iter().position(|p| p.name == new) {
+                    self.selected = i;
+                }
+            }
+            Err(e) => {
+                self.status = e;
+            }
+        }
     }
 
     /// Read leftovers now (plain commands and frame dumps; the TUI loads
@@ -1280,5 +1408,46 @@ mod tests {
         app.jump_to_selected_issue_device();
         assert_eq!(app.view, View::Devices);
         assert!(app.selected_device().is_some());
+    }
+    #[test]
+    fn printers_filter_and_rename_flow() {
+        let mut app = demo_app();
+        app.load_printers_sync();
+        app.view = View::Printers;
+        assert_eq!(app.filtered_printers().len(), 3);
+        app.select_sub(2); // OFFLINE
+        assert_eq!(app.filtered_printers().len(), 1);
+        assert_eq!(app.filtered_printers()[0].name, "HP DesignJet HPGL2");
+        app.select_sub(3); // DEFAULT
+        assert_eq!(app.filtered_printers().len(), 1);
+        assert!(app.filtered_printers()[0].is_default);
+        app.select_sub(4); // SHARED
+        assert_eq!(app.filtered_printers().len(), 1);
+        app.select_sub(0);
+        // Rename: begin -> type -> confirm -> done (demo, in memory)
+        app.selected = 1;
+        app.begin_printer_rename();
+        let (old, _) = app.printer_rename.clone().unwrap();
+        assert_eq!(old, "Microsoft Print to PDF");
+        app.printer_rename = Some((old.clone(), "PDF Printer".into()));
+        app.submit_printer_rename();
+        assert_eq!(app.confirm_rename, Some((old, "PDF Printer".to_string())));
+        app.do_printer_rename();
+        assert!(app
+            .filtered_printers()
+            .iter()
+            .any(|p| p.name == "PDF Printer"));
+        // Duplicate and invalid names stay in the input
+        app.selected = 0;
+        app.begin_printer_rename();
+        let (old, _) = app.printer_rename.clone().unwrap();
+        app.printer_rename = Some((old.clone(), "HP DesignJet HPGL2".into()));
+        app.submit_printer_rename();
+        assert!(app.confirm_rename.is_none());
+        assert!(app.printer_rename.is_some());
+        app.printer_rename = Some((old, "bad\\name".into()));
+        app.submit_printer_rename();
+        assert!(app.confirm_rename.is_none());
+        assert!(app.printer_rename.is_some());
     }
 }
