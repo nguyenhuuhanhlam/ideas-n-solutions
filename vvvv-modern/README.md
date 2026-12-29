@@ -71,9 +71,21 @@ Editor preview dùng renderer này, có cache ảnh texture; nạp thêm
 shadow_text/canvas_cloud/canvas_flowers .v4p. Test ctx giả ghi lệnh
 vẽ: `test/renderer-tests.ts` 22/22.
 
+## Pin động + subpatch
+
+- Pin động: `NodeDef.dynamicInputs` + `pinsOf(node)` sinh pin theo
+  config Input Count; Add/Subtract/Multiply/Group dùng, thu count thì
+  link pin thừa tự gỡ; importer suy count từ chỉ số pin lớn nhất
+  trong file .v4p. Editor vẽ/inspector theo `pinsOf`.
+- Subpatch: `src/subpatch.ts` đóng gói Patch thành NodeDef, giao diện
+  suy ra từ IOBox có Descriptive Name (không link vào = input, có
+  link vào = output), state riêng từng instance, lồng nhau được.
+  Importer nhận `resolveSubpatch(filename)` để nạp subpatch .v4p
+  đệ quy. Registry có subpatch mẫu Pulse (Phase/Amount -> Scale).
+  Test: `test/subpatch-tests.ts` 18/18.
+
 ## Bước tiếp theo (chưa làm)
 
-Subpatch, pin động (Input Count), shader .fx, undo/redo,
-renderer WebGPU.
+Shader .fx, undo/redo, renderer WebGPU, đóng gói subpatch từ editor.
 Quyết định còn mở: mục đích creative coding hay nền tảng tổng quát,
 6 câu hỏi kiểm chứng trong spec §10.

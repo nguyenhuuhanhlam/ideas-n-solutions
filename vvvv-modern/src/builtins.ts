@@ -4,6 +4,7 @@ import { Registry, type NodeDef } from "./engine.ts";
 import { Spread, spreadFrom, singleValue } from "./spread.ts";
 import * as N from "./nodes.ts";
 import { registerExtra } from "./builtins-extra.ts";
+import { createSubpatchDef } from "./subpatch.ts";
 
 type Num = Spread<number>;
 const num = (ctx: { inputs: Record<string, Spread<unknown>> }, name: string): Num =>
@@ -13,29 +14,44 @@ function binaryValue(
   id: string,
   name: string,
   fn: (a: Num, b: Num) => Num,
+  dynamic = false,
 ): NodeDef {
   return {
     id,
     name,
     category: "Value",
     family: "map",
+    dynamicInputs: dynamic
+      ? { configPin: "Input Count", prefix: "Input ", type: "Value", defaultCount: 2, min: 2, max: 64 }
+      : undefined,
     pins: [
       { name: "Input 1", type: "Value", direction: "input", default: [0] },
       { name: "Input 2", type: "Value", direction: "input", default: [0] },
       { name: "Output", type: "Value", direction: "output" },
+      ...(dynamic
+        ? [{ name: "Input Count", type: "Value" as const, direction: "config" as const, default: [2] }]
+        : []),
     ],
-    evaluate: (ctx) => ({ Output: fn(num(ctx, "Input 1"), num(ctx, "Input 2")) }),
+    evaluate: (ctx) => {
+      const inputs = Object.keys(ctx.inputs)
+        .filter((k) => /^Input \d+$/.test(k))
+        .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
+        .map((k) => ctx.inputs[k] as Num);
+      let result = inputs[0] as Num;
+      for (let i = 1; i < inputs.length; i++) result = fn(result, inputs[i] as Num);
+      return { Output: result };
+    },
   };
 }
 
 export function createRegistry(): Registry {
   const registry = new Registry();
 
-  registry.register(binaryValue("add-value", "Add (Value)", N.add));
+  registry.register(binaryValue("add-value", "Add (Value)", N.add, true));
   registry.register(binaryValue("subtract-value", "Subtract (Value)", (a, b) =>
     N.add(a, b.map((x) => -x)),
-  ));
-  registry.register(binaryValue("multiply-value", "Multiply (Value)", N.multiply));
+  true));
+  registry.register(binaryValue("multiply-value", "Multiply (Value)", N.multiply, true));
   registry.register(
     binaryValue("divide-value", "Divide (Value)", (a, b) =>
       a.isNil || b.isNil
@@ -315,5 +331,28 @@ export function createRegistry(): Registry {
   registry.alias("S+H (Animation)", "sample-hold");
   registry.alias("LFO (Animation)", "lfo");
 
-  return registerExtra(registry);
+  registerExtra(registry);
+
+  // Subpatch mẫu: Phase + Amount -> Scale (1 + sin) đóng gói sẵn
+  const pulseInner = {
+    version: 1,
+    nodes: [
+      { id: "phase", def: "iobox-value", x: 0, y: 0, values: { "Descriptive Name": ["Phase"], "Y Input Value": [0] } },
+      { id: "amount", def: "iobox-value", x: 0, y: 80, values: { "Descriptive Name": ["Amount"], "Y Input Value": [0.5] } },
+      { id: "wave", def: "wave-shaper", x: 380, y: 40, values: {} },
+      { id: "scaleMul", def: "multiply-value", x: 560, y: 40, values: {} },
+      { id: "addOne", def: "add-value", x: 740, y: 40, values: { "Input 2": [1] } },
+      { id: "out", def: "iobox-value", x: 920, y: 40, values: { "Descriptive Name": ["Scale"] } },
+    ],
+    links: [
+      { fromNode: "phase", fromPin: "Y Output Value", toNode: "wave", toPin: "Input" },
+      { fromNode: "wave", fromPin: "Output", toNode: "scaleMul", toPin: "Input 1" },
+      { fromNode: "amount", fromPin: "Y Output Value", toNode: "scaleMul", toPin: "Input 2" },
+      { fromNode: "scaleMul", fromPin: "Output", toNode: "addOne", toPin: "Input 1" },
+      { fromNode: "addOne", fromPin: "Output", toNode: "out", toPin: "Y Input Value" },
+    ],
+  };
+  registry.register(createSubpatchDef(registry, "pulse-subpatch", "Pulse (Subpatch)", pulseInner));
+
+  return registry;
 }

@@ -4,6 +4,12 @@
 import { Patch, type Registry, type NodeDef, type PinDef } from "./engine.ts";
 import { spreadFrom } from "./spread.ts";
 import { parsePinValues } from "./nodes.ts";
+import { createSubpatchDef } from "./subpatch.ts";
+
+export interface ImportOptions {
+  /** Trả XML của subpatch theo filename trong patch cha, hoặc null nếu không có. */
+  resolveSubpatch?: (filename: string) => string | null;
+}
 
 export interface ImportReport {
   version: string;
@@ -123,7 +129,7 @@ function placeholderDef(name: string, pins: PinDef[]): NodeDef {
   };
 }
 
-export function importV4p(xml: string, registry: Registry): { patch: Patch; report: ImportReport } {
+export function importV4p(xml: string, registry: Registry, options: ImportOptions = {}): { patch: Patch; report: ImportReport } {
   const raw = parseRaw(xml);
   const patch = new Patch(registry);
   const report: ImportReport = {
@@ -144,10 +150,25 @@ export function importV4p(xml: string, registry: Registry): { patch: Patch; repo
 
   for (const rawNode of raw.nodes) {
     let def = registry.get(rawNode.systemName);
+    if (!def && rawNode.filename && options.resolveSubpatch) {
+      const subXml = options.resolveSubpatch(rawNode.filename);
+      if (subXml) {
+        const base = rawNode.filename.replace(/\\/g, "/").split("/").pop() ?? rawNode.systemName;
+        const subName = rawNode.systemName || base.replace(/\.v4p$/i, "");
+        const subId = "subpatch:" + subName.toLowerCase();
+        def = registry.get(subId);
+        if (!def) {
+          const sub = importV4p(subXml, registry, options);
+          def = registry.upsert(
+            createSubpatchDef(registry, subId, subName, sub.patch.toJSON()),
+          );
+          report.placeholders.push(...sub.report.placeholders);
+        }
+        rawNode.systemName = subName;
+      }
+    }
     if (!def && rawNode.filename) {
-      // Subpatch/shader: tên từ filename, chưa hỗ trợ -> placeholder
       const base = rawNode.filename.replace(/\\/g, "/").split("/").pop() ?? rawNode.systemName;
-      def = undefined;
       rawNode.systemName = rawNode.systemName || base;
     }
     if (!def) {
@@ -217,6 +238,23 @@ export function importV4p(xml: string, registry: Registry): { patch: Patch; repo
         if (numeric.every((v) => typeof v === "number" && !Number.isNaN(v))) values = numeric;
       }
       node.pinValues.set(rawPin.name, spreadFrom(values));
+    }
+  }
+
+  // Pin động: suy Input Count từ chỉ số pin lớn nhất xuất hiện trong file
+  for (const node of patch.nodes.values()) {
+    const dynamic = node.def.dynamicInputs;
+    if (!dynamic) continue;
+    let maxIndex = dynamic.defaultCount;
+    const pattern = new RegExp("^" + dynamic.prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\d+)$");
+    for (const link of raw.links) {
+      if (link.dstnodeid !== node.id) continue;
+      const m = pattern.exec(link.dstpinname ?? "");
+      if (m) maxIndex = Math.max(maxIndex, parseInt(m[1] as string, 10));
+    }
+    const current = node.pinValues.get(dynamic.configPin)?.items[0];
+    if (typeof current !== "number" || current < maxIndex) {
+      node.pinValues.set(dynamic.configPin, spreadFrom([maxIndex]));
     }
   }
 

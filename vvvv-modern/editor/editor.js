@@ -1,7 +1,7 @@
 // Editor Canvas tối thiểu cho VVVV Modern: kéo-thả node, nối dây, palette,
 // inspector, preview drawList. Vanilla JS, không framework, góc vuông.
 
-import { Patch } from "./dist/engine.js";
+import { Patch, pinsOf } from "./dist/engine.js";
 import { createRegistry } from "./dist/builtins.js";
 import { importV4p } from "./dist/importer.js";
 import { CanvasRenderer } from "./dist/renderer-canvas.js";
@@ -25,8 +25,8 @@ const PIN_COLORS = {
   Transform: "#b48ae8", Enum: "#e8a27a", Generic: "#aeb4c0",
 };
 
-const inputPins = (node) => node.def.pins.filter((p) => p.direction === "input");
-const outputPins = (node) => node.def.pins.filter((p) => p.direction === "output");
+const inputPins = (node) => pinsOf(node).filter((p) => p.direction === "input");
+const outputPins = (node) => pinsOf(node).filter((p) => p.direction === "output");
 const nodeHeight = (node) =>
   HEADER_H + Math.max(inputPins(node).length, outputPins(node).length, 1) * ROW_H + 6;
 
@@ -141,8 +141,8 @@ function draw(dragWire) {
     const src = patch.nodes.get(link.fromNode);
     const dst = patch.nodes.get(link.toNode);
     if (!src || !dst) continue;
-    const srcPin = src.def.pins.find((p) => p.name === link.fromPin);
-    const dstPin = dst.def.pins.find((p) => p.name === link.toPin);
+    const srcPin = pinsOf(src).find((p) => p.name === link.fromPin);
+    const dstPin = pinsOf(dst).find((p) => p.name === link.toPin);
     if (!srcPin || !dstPin) continue;
     const a = pinPos(src, srcPin);
     const b = pinPos(dst, dstPin);
@@ -426,7 +426,7 @@ function refreshInspector() {
   inspectorTitle.textContent = node.def.name;
   inspectorId.textContent = `id ${node.id} · ${node.def.category} · ${node.def.family}`;
   inspectorPins.innerHTML = "";
-  for (const pin of node.def.pins) {
+  for (const pin of pinsOf(node)) {
     const row = document.createElement("div");
     row.className = "pin-row";
     const label = document.createElement("label");

@@ -547,16 +547,21 @@ export function registerExtra(registry: Registry): Registry {
   r(def({
     id: "group-canvas", name: "Group (Canvas VVVVjs)", category: "Canvas",
     family: "reshape", nilPolicy: "handle",
+    dynamicInputs: {
+      configPin: "Input Count", prefix: "Layer ", type: "Generic",
+      defaultCount: 2, min: 1, max: 64, defaultValue: [],
+    },
     pins: [
       inp("Layer 1", "Generic", []), inp("Layer 2", "Generic", []),
-      inp("Layer 3", "Generic", []), inp("Layer 4", "Generic", []),
       out("Layer", "Generic"),
+      { name: "Input Count", type: "Value", direction: "config", default: [2] },
     ],
     evaluate: (ctx) => {
       const layers: unknown[] = [];
-      for (const name of ["Layer 1", "Layer 2", "Layer 3", "Layer 4"]) {
-        layers.push(...gen(ctx, name).items);
-      }
+      const names = Object.keys(ctx.inputs)
+        .filter((k) => /^Layer \d+$/.test(k))
+        .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
+      for (const name of names) layers.push(...gen(ctx, name).items);
       return { Layer: spreadFrom(layers) };
     },
   }), ["Group (Canvas VVVVjs)"]);

@@ -44,6 +44,18 @@ export interface EvalContext {
   delta: number;
 }
 
+export interface DynamicInputs {
+  /** Pin config chứa số lượng, VD "Input Count". */
+  configPin: string;
+  /** Tiền tố tên pin sinh ra, VD "Input " -> Input 1, Input 2... */
+  prefix: string;
+  type: PinType;
+  defaultCount: number;
+  min?: number;
+  max?: number;
+  defaultValue?: readonly unknown[];
+}
+
 export interface NodeDef {
   id: string;
   name: string;
@@ -55,6 +67,7 @@ export interface NodeDef {
   alwaysEvaluate?: boolean;
   /** Node phá chu trình (FrameDelay): cạnh vào nó không tạo phụ thuộc trong frame hiện tại. */
   breaksCycle?: boolean;
+  dynamicInputs?: DynamicInputs;
   createState?: () => unknown;
   evaluate: (ctx: EvalContext) => Record<string, Spread<unknown>> | void;
 }
@@ -107,6 +120,32 @@ export interface NodeInstance {
   state: unknown;
   lastInputs: Map<string, Spread<unknown>> | null;
   forceDirty: boolean;
+}
+
+/** Pin hiệu dụng của node, gồm pin động sinh theo config (Input Count). */
+export function pinsOf(node: NodeInstance): PinDef[] {
+  const dynamic = node.def.dynamicInputs;
+  if (!dynamic) return node.def.pins;
+  const raw = node.pinValues.get(dynamic.configPin)?.items[0];
+  const count = Math.min(
+    dynamic.max ?? 64,
+    Math.max(dynamic.min ?? 1, Math.floor(typeof raw === "number" ? raw : dynamic.defaultCount)),
+  );
+  const pattern = new RegExp("^" + dynamic.prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\d+$");
+  const base = node.def.pins.filter((p) => !pattern.test(p.name));
+  const generated: PinDef[] = [];
+  for (let i = 1; i <= count; i++) {
+    generated.push({
+      name: dynamic.prefix + i,
+      type: dynamic.type,
+      direction: "input",
+      default: dynamic.defaultValue ?? [0],
+    });
+  }
+  // Pin động đứng trước output/config
+  const firstNonInput = base.findIndex((p) => p.direction !== "input");
+  if (firstNonInput === -1) return [...base, ...generated];
+  return [...base.slice(0, firstNonInput), ...generated, ...base.slice(firstNonInput)];
 }
 
 export interface Link {
@@ -215,7 +254,7 @@ export class Patch {
   }
 
   private pinDef(node: NodeInstance, pinName: string): PinDef {
-    const pin = node.def.pins.find((p) => p.name === pinName);
+    const pin = pinsOf(node).find((p) => p.name === pinName);
     if (!pin) throw new Error(`node ${node.id} (${node.def.id}) không có pin "${pinName}"`);
     return pin;
   }
@@ -263,6 +302,13 @@ export class Patch {
     const pin = this.pinDef(node, pinName);
     if (pin.direction === "output") throw new Error(`không đặt giá trị cho output: ${pinName}`);
     node.pinValues.set(pinName, spreadFrom(values.slice()));
+    if (node.def.dynamicInputs && pinName === node.def.dynamicInputs.configPin) {
+      const valid = new Set(pinsOf(node).map((p) => p.name));
+      this.links = this.links.filter(
+        (l) => !(l.toNode === nodeId && !valid.has(l.toPin)),
+      );
+      this.topoCache = null;
+    }
     node.forceDirty = true;
     this.emit();
   }
@@ -274,7 +320,7 @@ export class Patch {
       if (link) {
         const src = this.nodes.get(link.fromNode);
         const value = src?.outputs.get(link.fromPin) ?? spreadFrom([]);
-        const srcPin = src?.def.pins.find((p) => p.name === link.fromPin);
+        const srcPin = (src ? pinsOf(src) : []).find((p) => p.name === link.fromPin);
         return srcPin ? convertSpread(value, srcPin.type, pin.type) : value;
       }
     }
@@ -329,7 +375,7 @@ export class Patch {
       const node = this.nodes.get(id) as NodeInstance;
       const inputs: Record<string, Spread<unknown>> = {};
       const config: Record<string, Spread<unknown>> = {};
-      for (const pin of node.def.pins) {
+      for (const pin of pinsOf(node)) {
         if (pin.direction === "input") inputs[pin.name] = this.inputValue(node, pin);
         else if (pin.direction === "config") config[pin.name] = this.inputValue(node, pin);
       }
@@ -354,7 +400,7 @@ export class Patch {
       // Auto-nil (spec §3)
       const nilPolicy = node.def.nilPolicy ?? "propagate";
       if (nilPolicy === "propagate") {
-        const hasNil = node.def.pins.some(
+        const hasNil = pinsOf(node).some(
           (pin) =>
             pin.direction === "input" &&
             pin.cardinality !== "single" &&
@@ -362,7 +408,7 @@ export class Patch {
             inputs[pin.name]?.isNil,
         );
         if (hasNil) {
-          for (const pin of node.def.pins) {
+          for (const pin of pinsOf(node)) {
             if (pin.direction === "output") node.outputs.set(pin.name, spreadFrom([]));
           }
           evaluated.push(id);
@@ -380,7 +426,7 @@ export class Patch {
           delta,
         });
         if (result) {
-          for (const pin of node.def.pins) {
+          for (const pin of pinsOf(node)) {
             if (pin.direction === "output" && result[pin.name]) {
               node.outputs.set(pin.name, result[pin.name] as Spread<unknown>);
             }
@@ -388,7 +434,7 @@ export class Patch {
         }
         evaluated.push(id);
       } catch (err) {
-        for (const pin of node.def.pins) {
+        for (const pin of pinsOf(node)) {
           if (pin.direction === "output") node.outputs.set(pin.name, spreadFrom([]));
         }
         errors.push({ nodeId: id, message: err instanceof Error ? err.message : String(err) });
@@ -398,7 +444,7 @@ export class Patch {
     // Node breaksCycle chụp input sau frame để phát ra frame sau.
     for (const node of this.nodes.values()) {
       if (!node.def.breaksCycle) continue;
-      const inputPin = node.def.pins.find((p) => p.direction === "input");
+      const inputPin = pinsOf(node).find((p) => p.direction === "input");
       if (inputPin) {
         (node.state as { stored: Spread<unknown> }).stored = this.inputValue(node, inputPin);
       }
@@ -406,7 +452,7 @@ export class Patch {
 
     // Bang tự reset sau frame (spec §7)
     for (const node of this.nodes.values()) {
-      for (const pin of node.def.pins) {
+      for (const pin of pinsOf(node)) {
         if (pin.direction !== "output" || !pin.bang) continue;
         const value = node.outputs.get(pin.name);
         if (value && value.items.some((v) => typeof v === "number" && v >= 0.5)) {
