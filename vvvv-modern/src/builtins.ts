@@ -313,17 +313,50 @@ export function createRegistry(): Registry {
     family: "source",
     alwaysEvaluate: true,
     pins: [
-      { name: "Period", type: "Value", direction: "input", cardinality: "single", default: [1] },
-      { name: "Phase", type: "Value", direction: "output" },
+      { name: "Period", type: "Value", direction: "input", default: [1] },
+      { name: "Pause", type: "Value", direction: "input", default: [0] },
+      { name: "Reverse", type: "Value", direction: "input", default: [0] },
+      { name: "Reset", type: "Value", direction: "input", default: [0] },
+      { name: "Phase", type: "Value", direction: "input", default: [0] },
       { name: "Output", type: "Value", direction: "output" },
+      { name: "Cycles", type: "Value", direction: "output" },
     ],
+    createState: () => ({ current: [] as number[], cycles: [] as number[] }),
     evaluate: (ctx) => {
-      const period = singleValue(num(ctx, "Period"), 1) || 1;
-      const phase = ((ctx.time / period) % 1 + 1) % 1;
-      return {
-        Phase: spreadFrom([phase]),
-        Output: spreadFrom([0.5 - 0.5 * Math.cos(phase * Math.PI * 2)]),
-      };
+      // Như gốc: Output là răng cưa 0→1 rồi quay vòng, Phase là offset vào
+      const state = ctx.state as { current: number[]; cycles: number[] };
+      const period = num(ctx, "Period");
+      const pause = num(ctx, "Pause");
+      const reverse = num(ctx, "Reverse");
+      const reset = num(ctx, "Reset");
+      const phase = num(ctx, "Phase");
+      const count = Math.max(period.count, pause.count, reverse.count, reset.count, phase.count, 1);
+      const outputs: number[] = [];
+      const cycles: number[] = [];
+      for (let i = 0; i < count; i++) {
+        if (state.current[i] === undefined) state.current[i] = 0;
+        if (state.cycles[i] === undefined) state.cycles[i] = 0;
+        const p = period.get(i) as number;
+        if ((pause.get(i) as number) <= 0 && p !== 0 && Number.isFinite(p)) {
+          let dv = ctx.delta / p;
+          if ((reverse.get(i) as number) > 0) dv *= -1;
+          state.current[i] = (state.current[i] as number) + dv;
+          if ((state.current[i] as number) < 0) {
+            state.cycles[i] = (state.cycles[i] as number) - Math.ceil(-(state.current[i] as number));
+            state.current[i] = 1 + (state.current[i] as number);
+          }
+          if ((state.current[i] as number) > 1) {
+            state.cycles[i] = (state.cycles[i] as number) + Math.floor(state.current[i] as number);
+          }
+        }
+        if ((reset.get(i) as number) > 0) state.current[i] = 0;
+        outputs.push(((state.current[i] as number) + (phase.get(i) as number)) % 1);
+        cycles.push(state.cycles[i] as number);
+        state.current[i] = (state.current[i] as number) % 1;
+      }
+      state.current.length = count;
+      state.cycles.length = count;
+      return { Output: spreadFrom(outputs), Cycles: spreadFrom(cycles) };
     },
   });
 

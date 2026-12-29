@@ -141,7 +141,7 @@ function demoPatch() {
   add("renderer-canvas", "renderer", 420, 260, { "Background Color": [[0.05, 0.05, 0.07, 1]] });
   patch.connect("count", "Y Output Value", "lin", "Spread Count");
   patch.connect("lin", "Output", "trans", "X");
-  patch.connect("lfo", "Phase", "rot", "Z");
+  patch.connect("lfo", "Output", "rot", "Z");
   patch.connect("scale", "Transform Out", "rot", "Transform In");
   patch.connect("rot", "Transform Out", "trans", "Transform In");
   patch.connect("trans", "Transform Out", "quad", "Transform");

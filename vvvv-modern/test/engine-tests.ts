@@ -169,11 +169,11 @@ const out = (patch: Patch, node: string, pin = "Output"): unknown[] =>
   const patch = new Patch(createRegistry());
   patch.addNode("lfo", { id: "lfo", values: { Period: [2] } });
   patch.addNode("add-value", { id: "add", values: { "Input 2": [0] } });
-  patch.connect("lfo", "Phase", "add", "Input 1");
-  patch.evaluateFrame(0);
-  eq("LFO phase t=0", out(patch, "add"), [0]);
-  const result = patch.evaluateFrame(1);
-  eq("LFO phase t=1, period 2", out(patch, "add"), [0.5]);
+  patch.connect("lfo", "Output", "add", "Input 1");
+  patch.evaluateFrame(0, 0);
+  eq("LFO output t=0", out(patch, "add"), [0]);
+  const result = patch.evaluateFrame(1, 1);
+  eq("LFO output sau 1s, period 2", out(patch, "add"), [0.5]);
   check("downstream của alwaysEvaluate chạy theo", result.evaluated.includes("add"));
 }
 
