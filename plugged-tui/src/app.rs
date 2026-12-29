@@ -22,6 +22,7 @@ pub enum View {
     Fleet,
     Apps,
     Net,
+    Lan,
     Board,
     Log,
 }
@@ -37,7 +38,7 @@ pub enum LeftoverRow {
 }
 
 impl View {
-    pub const ALL: [View; 10] = [
+    pub const ALL: [View; 11] = [
         View::Devices,
         View::Issues,
         View::Ports,
@@ -46,6 +47,7 @@ impl View {
         View::Fleet,
         View::Apps,
         View::Net,
+        View::Lan,
         View::Board,
         View::Log,
     ];
@@ -60,6 +62,7 @@ impl View {
             View::Fleet => "FLEET",
             View::Apps => "APPS",
             View::Net => "NET",
+            View::Lan => "LAN",
             View::Board => "BOARD",
             View::Log => "LOG",
         }
@@ -108,6 +111,7 @@ impl View {
             View::Fleet => &["ALL MACHINES", "PROBLEMS FIRST", "ONLINE"],
             View::Apps => &["ALL", "USER APPS", "SYSTEM", "BACKGROUND"],
             View::Net => &["ALL", "LISTEN", "OUTGOING", "UDP"],
+            View::Lan => &["ALL", "WINDOWS PC", "PRINTERS", "SSH", "WEB"],
             View::Board => &["ALL", "BOTTLENECKS"],
             View::Log => &["ALL", "EVENTS", "ERRORS"],
         }
@@ -241,7 +245,7 @@ pub struct App {
     pub issues: Vec<Issue>,
     pub view: View,
     /// Selected sub-item index per view (keys 1-9).
-    pub sub: [usize; 10],
+    pub sub: [usize; 11],
     /// Devices bus filter, derived from the Devices sub-item.
     /// None = every bus.
     pub bus: Option<Bus>,
@@ -297,6 +301,12 @@ pub struct App {
     pub net_filter: crate::net::NetFilter,
     pub net_sort: crate::net::NetSort,
     pub net_at: Option<std::time::Instant>,
+    /// LAN scan results; scanned on a worker thread when the view
+    /// first opens and on r there. None = not scanned yet.
+    pub lan: Option<Vec<crate::lan::LanHost>>,
+    pub lan_subnets: Vec<String>,
+    pub lan_loading: bool,
+    pub lan_reload: bool,
     net_round: u64,
     tracker: DropoutTracker,
     pub log_lines: Vec<String>,
@@ -315,7 +325,7 @@ impl App {
             snap: Snapshot::default(),
             issues: Vec::new(),
             view: View::Devices,
-            sub: [0; 10],
+            sub: [0; 11],
             bus: None,
             query: String::new(),
             searching: false,
@@ -362,6 +372,10 @@ impl App {
             net_filter: crate::net::NetFilter::All,
             net_sort: crate::net::NetSort::Count,
             net_at: None,
+            lan: None,
+            lan_subnets: Vec::new(),
+            lan_loading: false,
+            lan_reload: false,
             net_round: 0,
             tracker: DropoutTracker::default(),
             log_lines: Vec::new(),
@@ -605,6 +619,7 @@ impl App {
             View::Fleet => self.filtered_fleet().len(),
             View::Apps => self.app_rows().len(),
             View::Net => self.net_rows().len(),
+            View::Lan => self.filtered_lan().len(),
             View::Board | View::Log => 0,
         }
     }
@@ -764,6 +779,56 @@ impl App {
 
     pub fn selected_printer(&self) -> Option<&crate::printers::Printer> {
         self.filtered_printers().get(self.selected).copied()
+    }
+
+    /// Scan the LAN now (plain command, frame dump, demo).
+    pub fn load_lan_sync(&mut self) {
+        if self.demo {
+            self.lan = Some(crate::demo::lan_hosts());
+            self.lan_subnets = vec!["192.168.1.0/24".into()];
+        } else {
+            let subnets = crate::lan::local_subnets();
+            self.lan_subnets = subnets.iter().map(|s| s.label()).collect();
+            self.lan = Some(crate::lan::scan_subnets(&subnets));
+        }
+        self.lan_loading = false;
+        self.lan_reload = false;
+        self.clamp_selection();
+    }
+
+    pub fn filtered_lan(&self) -> Vec<&crate::lan::LanHost> {
+        let Some(hosts) = &self.lan else {
+            return Vec::new();
+        };
+        let q = self.query.to_lowercase();
+        let sub = self.sub_of(View::Lan);
+        hosts
+            .iter()
+            .filter(|h| match sub {
+                1 => h.has(445) || h.has(3389),
+                2 => h.has(9100) || h.has(631),
+                3 => h.has(22),
+                4 => h.has(80) || h.has(443) || h.has(8080),
+                _ => true,
+            })
+            .filter(|h| {
+                q.is_empty()
+                    || format!(
+                        "{} {} {} {} {}",
+                        h.ip,
+                        h.hostname,
+                        h.mac,
+                        h.vendor,
+                        h.kind()
+                    )
+                    .to_lowercase()
+                    .contains(&q)
+            })
+            .collect()
+    }
+
+    pub fn selected_lan(&self) -> Option<&crate::lan::LanHost> {
+        self.filtered_lan().get(self.selected).copied()
     }
 
     /// Enter in the Printers view: start renaming the selected one.

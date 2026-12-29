@@ -52,8 +52,8 @@ cargo build --release
 | Key | Action |
 |---|---|
 | `↑↓` / `j k` | move |
-| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Printers · Leftovers · Fleet · Apps · Net · Board · Log |
-| `Shift+P` / `Shift+N` / `Shift+R` | jump straight to Apps / Net / Printers |
+| `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Printers · Leftovers · Fleet · Apps · Net · LAN · Board · Log |
+| `Shift+P` / `Shift+N` / `Shift+R` / `Shift+L` | jump straight to Apps / Net / Printers / LAN |
 | `1`–`9` | sub-item of the current view (row under the tabs; each view remembers its own) |
 | `b` / `B` | cycle the current view's sub-item |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
@@ -64,7 +64,7 @@ Network System` · Issues `ALL SLOW LINKS PROBLEMS WARNINGS` · Ports
 SHARED` · Leftovers `ALL GHOST DEVICES
 BLUETOOTH PAIRED DRIVER PACKAGES` (with counts) · Fleet `ALL MACHINES
 PROBLEMS FIRST ONLINE` · Apps `ALL USER APPS SYSTEM BACKGROUND` · Net
-`ALL LISTEN OUTGOING UDP` · Board `ALL BOTTLENECKS` · Log `ALL EVENTS
+`ALL LISTEN OUTGOING UDP` · LAN `ALL WINDOWS PC PRINTERS SSH WEB` · Board `ALL BOTTLENECKS` · Log `ALL EVENTS
 ERRORS`. A view with no sub-items would show `---` so the layout never
 jumps. Digits type normally in the find box / Fleet folder input.
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
@@ -72,7 +72,7 @@ jumps. Digits type normally in the find box / Fleet folder input.
 | `Enter` | on an issue: open that device; in Printers: rename printer (asks first) |
 | `x` | export `plugged-report.md` |
 | `E` | safe eject selected removable drive |
-| `c` | in Leftovers: copy the remove command |
+| `c` | in Leftovers: copy the remove command; in LAN: copy the host IP |
 | `f` / `s` | in Fleet: set shared folder / share this computer's report |
 | `K` / `Del` | in Apps: end task (asks first; system processes protected) |
 | `t` / `o` | in Apps: grouped/each process, cycle sort CPU/memory/name/PID |
@@ -131,6 +131,16 @@ jumps. Digits type normally in the find box / Fleet folder input.
   new line appearing. Listening ports are marked `LISTEN :8080`;
   `l` shows open ports only, `o` cycles sort by interactions /
   recent / app. Entries stay in the log after the connection closes.
+- **LAN** — scan the local network for PCs and devices (`Shift+L`).
+  Every address in the local subnet gets one ping, the ARP table is
+  read for MAC addresses, and a short list of ports is probed (SMB,
+  RDP, SSH, HTTP/HTTPS, printer 9100/631, VNC) — so a Windows PC
+  that ignores ping still shows up through SMB/RDP. Each host shows
+  IP, NetBIOS hostname, likely kind (WINDOWS PC / PRINTER / NAS /
+  ROUTER…), ping time and services; the detail panel adds MAC and
+  maker. Sub-items filter Windows PCs / printers / SSH / web hosts,
+  `/` finds by IP or name, `Enter`/`c` copies the IP, `r` rescans.
+  Read-only: one ICMP echo and bare TCP connects per address.
 - **Board** — motherboard, CPU, chipset uplink, slots, PCIe lane sources.
 - **Log** — connect / disconnect / dropout / speed-change events this
   session, plus probe notes.
@@ -148,6 +158,7 @@ plugged-tui leftovers [--ids]   # --ids also shows remove commands
 plugged-tui fleet [DIR]         # worst first
 plugged-tui apps [--each]       # running apps by CPU
 plugged-tui net                 # open ports + connections by app
+plugged-tui lan                 # scan the local network
 plugged-tui report --json --to DIR   # write <host>.json into a Fleet folder
 plugged-tui summary
 plugged-tui report [--md|--json|--csv]

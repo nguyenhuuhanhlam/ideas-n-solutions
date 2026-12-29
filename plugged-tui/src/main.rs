@@ -12,6 +12,7 @@
 mod app;
 mod apps;
 mod demo;
+mod lan;
 mod net;
 mod printers;
 mod ui;
@@ -49,9 +50,10 @@ USAGE
   plugged-tui fleet [DIR]      every computer in the Fleet folder, worst first
   plugged-tui apps             running apps by CPU (grouped; --each for processes)
   plugged-tui net [--out|--listen]  open ports and connections by app
+  plugged-tui lan              scan the local network for PCs and devices
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
-  plugged-tui --frame [WxH] [--view devices|issues|ports|printers|leftovers|fleet|apps|net|board|log]
+  plugged-tui --frame [WxH] [--view devices|issues|ports|printers|leftovers|fleet|apps|net|lan|board|log]
               [--bus usb] [--sub 1-9] [--query bus:usb] [--demo]
                                print one TUI frame as text
   plugged-tui --help | --version
@@ -89,7 +91,7 @@ fn main() -> std::process::ExitCode {
         }
         Some(
             "list" | "issues" | "ports" | "printers" | "leftovers" | "fleet" | "apps" | "net"
-            | "summary" | "report",
+            | "lan" | "summary" | "report",
         ) => {
             print_plain(&plain, demo);
             std::process::ExitCode::SUCCESS
@@ -168,6 +170,54 @@ fn print_plain(args: &[&str], demo: bool) {
             if app.filtered_printers().is_empty() {
                 println!("No printers found on this computer.");
             }
+        }
+        "lan" => {
+            let subnets = if demo {
+                Vec::new()
+            } else {
+                lan::local_subnets()
+            };
+            if !demo {
+                for s in &subnets {
+                    println!("scanning {} (this PC {}) …", s.label(), s.me);
+                }
+                if subnets.is_empty() {
+                    println!("No local network found.");
+                }
+            }
+            app.load_lan_sync();
+            app.view = View::Lan;
+            for h in app.filtered_lan() {
+                println!(
+                    "{} {:<15} {:<20} {:<12} {:<7} {}",
+                    if h.is_self { "*" } else { " " },
+                    h.ip,
+                    if h.hostname.is_empty() {
+                        "—"
+                    } else {
+                        &h.hostname
+                    },
+                    h.kind(),
+                    match h.ping_ms {
+                        Some(v) if v < 1.0 => "<1ms".to_string(),
+                        Some(v) => format!("{v:.0}ms"),
+                        None => "—".to_string(),
+                    },
+                    h.services()
+                );
+                if !h.mac.is_empty() {
+                    println!(
+                        "    mac {}{}",
+                        h.mac,
+                        if h.vendor.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" · {}", h.vendor)
+                        }
+                    );
+                }
+            }
+            println!("{} hosts", app.filtered_lan().len());
         }
         "summary" => {
             let (devices, full, slow, problems, free) = app.kpis();
@@ -512,6 +562,9 @@ fn print_frame(args: &[&str], demo: bool) {
             app.refresh_net();
         }
     }
+    if app.view == View::Lan {
+        app.load_lan_sync();
+    }
     app.clamp_selection();
     let backend = ratatui::backend::TestBackend::new(w, h);
     let mut terminal = Terminal::new(backend).expect("test backend");
@@ -578,6 +631,7 @@ fn run_tui(demo: bool) -> std::process::ExitCode {
 
     let (ltx, lrx) = mpsc::channel::<plugged_core::Leftovers>();
     let (ftx, frx) = mpsc::channel::<Vec<plugged_core::fleet::Host>>();
+    let (ntx, nrx) = mpsc::channel::<(Vec<String>, Vec<lan::LanHost>)>();
     let result = event_loop(
         &mut terminal,
         &mut app,
@@ -586,6 +640,8 @@ fn run_tui(demo: bool) -> std::process::ExitCode {
         &lrx,
         &ftx,
         &frx,
+        &ntx,
+        &nrx,
         &mut pending_rescan,
     );
 
@@ -615,6 +671,8 @@ fn event_loop(
     lrx: &mpsc::Receiver<plugged_core::Leftovers>,
     ftx: &mpsc::Sender<Vec<plugged_core::fleet::Host>>,
     frx: &mpsc::Receiver<Vec<plugged_core::fleet::Host>>,
+    ntx: &mpsc::Sender<(Vec<String>, Vec<lan::LanHost>)>,
+    nrx: &mpsc::Receiver<(Vec<String>, Vec<lan::LanHost>)>,
     pending_rescan: &mut Option<Instant>,
 ) -> std::io::Result<()> {
     let mut mouse_applied = true; // capture enabled in run_tui
@@ -656,6 +714,36 @@ fn event_loop(
                 "PRINTERS · {} on this computer",
                 app.printers.as_ref().map_or(0, |p| p.len())
             );
+            continue;
+        }
+        // LAN scan runs off the UI thread (ping sweep takes seconds).
+        if let Ok((subnets, hosts)) = nrx.try_recv() {
+            app.status = format!("LAN · {} hosts on {}", hosts.len(), subnets.join(" "));
+            app.lan_subnets = subnets;
+            app.lan = Some(hosts);
+            app.lan_loading = false;
+            app.clamp_selection();
+        }
+        if app.view == View::Lan && !app.lan_loading && (app.lan.is_none() || app.lan_reload) {
+            app.lan_reload = false;
+            if app.demo {
+                app.load_lan_sync();
+                app.status = format!(
+                    "LAN · {} hosts on {}",
+                    app.lan.as_ref().map_or(0, |h| h.len()),
+                    app.lan_subnets.join(" ")
+                );
+            } else {
+                app.lan_loading = true;
+                app.status = "Scanning LAN…".into();
+                let tx = ntx.clone();
+                std::thread::spawn(move || {
+                    let subnets = lan::local_subnets();
+                    let labels: Vec<String> = subnets.iter().map(|s| s.label()).collect();
+                    let hosts = lan::scan_subnets(&subnets);
+                    let _ = tx.send((labels, hosts));
+                });
+            }
             continue;
         }
         // Fleet reads its folder off the UI thread, when the view shows
@@ -954,6 +1042,11 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.load_printers_sync();
             }
         }
+        KeyCode::Char('L') => {
+            app.view = View::Lan;
+            app.selected = 0;
+            app.detail_scroll = 0;
+        }
         KeyCode::Char('N') => {
             app.view = View::Net;
             app.selected = 0;
@@ -984,6 +1077,8 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.refresh_apps();
             } else if app.view == View::Net {
                 app.refresh_net();
+            } else if app.view == View::Lan {
+                app.lan_reload = true;
             } else {
                 app.rescan("RESCAN");
             }
@@ -996,6 +1091,12 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.status = "Set the Fleet folder first (f)".into();
             } else {
                 app.toggle_fleet_share();
+            }
+        }
+        KeyCode::Char('c') if app.view == View::Lan => {
+            if let Some(ip) = app.selected_lan().map(|h| h.ip) {
+                app.status = format!("Copied: {ip}");
+                app.pending_copy = Some(ip.to_string());
             }
         }
         KeyCode::Char('c') => match app.selected_leftover_command() {
@@ -1036,6 +1137,12 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         KeyCode::Char('?') => app.help = true,
         KeyCode::Enter if app.view == View::Issues => app.jump_to_selected_issue_device(),
         KeyCode::Enter if app.view == View::Printers => app.begin_printer_rename(),
+        KeyCode::Enter if app.view == View::Lan => {
+            if let Some(ip) = app.selected_lan().map(|h| h.ip) {
+                app.status = format!("Copied: {ip}");
+                app.pending_copy = Some(ip.to_string());
+            }
+        }
         _ => {}
     }
     false

@@ -265,6 +265,9 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
                     app.printers.as_ref().unwrap().len()
                 )
             }
+            View::Lan if app.lan.is_some() => {
+                format!(" {}({}) ", view.label(), app.lan.as_ref().unwrap().len())
+            }
             View::Fleet if app.fleet.is_some() => {
                 format!(" {}({}) ", view.label(), app.fleet.as_ref().unwrap().len())
             }
@@ -457,6 +460,7 @@ fn draw_body(frame: &mut Frame, app: &App, area: Rect) {
         View::Fleet => draw_fleet(frame, app, area),
         View::Apps => draw_apps(frame, app, area),
         View::Net => draw_net(frame, app, area),
+        View::Lan => draw_lan(frame, app, area),
         View::Board => draw_board(frame, app, area),
         View::Log => draw_log(frame, app, area),
     }
@@ -2080,6 +2084,160 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
     }
 }
 
+fn draw_lan(frame: &mut Frame, app: &App, area: Rect) {
+    let (list_area, detail_area) = split_body(area);
+    let hosts = app.filtered_lan();
+    let inner_w = list_area.width.saturating_sub(2) as usize;
+    // marker+glyph (4) · ip (16) · kind (12) · ping (8) · services rest
+    let name_w = inner_w.saturating_sub(5 + 16 + 13 + 8 + 18).max(12);
+    let (visible, offset) = window(list_area, app.selected, true);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..hosts.len().min(offset + visible)).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
+    let mut lines: Vec<Line> = vec![Line::from(Span::styled(
+        format!(
+            "    {} {} {} {} {}",
+            pad("IP", 15),
+            pad("HOSTNAME", name_w),
+            pad("KIND", 12),
+            pad("PING", 7),
+            "SERVICES"
+        ),
+        st(FAINT),
+    ))];
+    for (i, h) in hosts.iter().enumerate().skip(offset).take(visible) {
+        let selected = i == app.selected;
+        let text_style = if selected { reversed() } else { st(FG) };
+        let name = if h.hostname.is_empty() {
+            "—".to_string()
+        } else {
+            h.hostname.clone()
+        };
+        let ping = match h.ping_ms {
+            Some(v) if v < 1.0 => "<1ms".to_string(),
+            Some(v) => format!("{v:.0}ms"),
+            None => "—".to_string(),
+        };
+        lines.push(Line::from(vec![
+            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(
+                if h.is_self { "★" } else { "●" },
+                if selected { reversed() } else { bold(BRIGHT) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&h.ip.to_string(), 15)),
+                if selected { reversed() } else { bold(FG) },
+            ),
+            Span::styled(format!("{} ", pad(&name, name_w)), text_style),
+            Span::styled(
+                format!("{} ", pad(h.kind(), 12)),
+                if selected { reversed() } else { st(DIM) },
+            ),
+            Span::styled(
+                format!("{} ", pad(&ping, 7)),
+                if selected { reversed() } else { st(DIM) },
+            ),
+            Span::styled(h.services(), if selected { reversed() } else { st(DIM) }),
+        ]));
+    }
+    if hosts.is_empty() {
+        lines.push(Line::from(Span::styled(
+            if app.lan_loading || app.lan.is_none() {
+                "    SCANNING LAN… ping + ARP + SMB/RDP/SSH/web/printer ports"
+            } else if app.lan_subnets.is_empty() {
+                "    NO LOCAL NETWORK FOUND"
+            } else {
+                "    NO HOSTS ANSWERED — press r to scan again"
+            },
+            bold(BRIGHT),
+        )));
+    }
+    let title = if app.lan_subnets.is_empty() {
+        format!(" LAN · {} HOSTS ", hosts.len())
+    } else {
+        format!(
+            " LAN {} · {} HOSTS{} ",
+            app.lan_subnets.join(" "),
+            hosts.len(),
+            if app.lan_loading {
+                " · SCANNING…"
+            } else {
+                ""
+            }
+        )
+    };
+    frame.render_widget(
+        Paragraph::new(lines).block(block(title)).style(st(FG)),
+        list_area,
+    );
+
+    let mut detail: Vec<Line> = Vec::new();
+    if let Some(h) = app.selected_lan() {
+        detail.push(Line::from(Span::styled(
+            if h.hostname.is_empty() {
+                h.ip.to_string()
+            } else {
+                format!("{} · {}", h.hostname, h.ip)
+            },
+            bold(BRIGHT),
+        )));
+        detail.push(Line::from(""));
+        fact(&mut detail, "IP address", h.ip.to_string());
+        fact(&mut detail, "Kind", h.kind().to_string());
+        if !h.hostname.is_empty() {
+            fact(&mut detail, "Hostname", h.hostname.clone());
+        }
+        if !h.mac.is_empty() {
+            fact(&mut detail, "MAC", h.mac.clone());
+        }
+        if !h.vendor.is_empty() {
+            fact(&mut detail, "Maker", h.vendor.clone());
+        }
+        fact(
+            &mut detail,
+            "Ping",
+            match h.ping_ms {
+                Some(v) if v < 1.0 => "<1 ms".into(),
+                Some(v) => format!("{v:.0} ms"),
+                None => "no reply (found via ARP / open port)".into(),
+            },
+        );
+        if h.ports.is_empty() {
+            fact(&mut detail, "Open ports", "none of the probed ports".into());
+        } else {
+            for port in &h.ports {
+                let name = crate::lan::PROBE_PORTS
+                    .iter()
+                    .find(|(n, _)| n == port)
+                    .map(|(_, name)| *name)
+                    .unwrap_or("");
+                fact(&mut detail, &format!("Port {port}"), name.to_string());
+            }
+        }
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled(
+            "Found by ping, ARP table, or an open",
+            st(DIM),
+        )));
+        detail.push(Line::from(Span::styled(
+            "SMB/RDP/SSH/web/printer port. r rescans.",
+            st(DIM),
+        )));
+        detail.push(Line::from(Span::styled("★ = this PC", st(FAINT))));
+    }
+    frame.render_widget(
+        Paragraph::new(detail)
+            .block(block(" HOST ".into()))
+            .style(st(FG))
+            .scroll((app.detail_scroll, 0)),
+        detail_area,
+    );
+}
+
 fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let rect = centered(area, 80, 25);
     app.hits.borrow_mut().help = Some(hit(rect));
@@ -2092,7 +2250,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(
             "  Tab / Shift+Tab  view: Devices Issues Ports Printers Leftovers Fleet Apps Net Board Log",
         ),
-        Line::from("  Shift+P / Shift+N / Shift+R  jump to Apps / Net / Printers"),
+        Line::from("  Shift+P/N/R/L  jump to Apps / Net / Printers / LAN scan"),
         Line::from("  1-9           sub-item of this view (row under the tabs)"),
         Line::from("  b / B         cycle sub-item  /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
@@ -2308,11 +2466,25 @@ mod tests {
     }
 
     #[test]
+    fn lan_frame() {
+        let mut app = demo_app();
+        app.view = View::Lan;
+        app.load_lan_sync();
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("LAN 192.168.1.0/24"), "{text}");
+        assert!(text.contains("DESKTOP-DEMO"), "{text}");
+        assert!(text.contains("WINDOWS PC"), "{text}");
+        assert!(text.contains("2 WINDOWS PC"), "{text}");
+        app.select_sub(2);
+        assert_eq!(app.filtered_lan().len(), 2, "printers only");
+    }
+
+    #[test]
     fn hit_map_matches_rendered_tabs_subs_rows() {
         let app = demo_app();
         let (text, _) = render(&app, 132, 38);
         let hits = app.hits.borrow().clone();
-        assert_eq!(hits.tabs.len(), 10, "all tabs clickable: {text}");
+        assert_eq!(hits.tabs.len(), 11, "all tabs clickable: {text}");
         // Tab rects sit on the tab row, in order, without overlap.
         for pair in hits.tabs.windows(2) {
             assert_eq!(pair[0].0.y, pair[1].0.y);

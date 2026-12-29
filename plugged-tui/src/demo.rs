@@ -630,3 +630,28 @@ pub fn printers() -> Vec<crate::printers::Printer> {
     plotter.status_detail = "offline".into();
     vec![office, pdf, plotter]
 }
+
+/// Demo LAN: a router, this PC, two Windows PCs, a NAS, a printer.
+pub fn lan_hosts() -> Vec<crate::lan::LanHost> {
+    use crate::lan::LanHost;
+    use std::net::Ipv4Addr;
+    let h = |last: u8, name: &str, mac: &str, ping: f32, ports: &[u16]| LanHost {
+        ip: Ipv4Addr::new(192, 168, 1, last),
+        hostname: name.into(),
+        mac: mac.into(),
+        vendor: crate::lan::vendor_of(mac).to_string(),
+        ping_ms: Some(ping),
+        ports: ports.to_vec(),
+        is_self: last == 50,
+        is_gateway: last == 1,
+    };
+    vec![
+        h(1, "", "aa:bb:cc:00:00:01", 1.0, &[80, 443]),
+        h(50, "DESKTOP-DEMO", "00:1d:09:11:22:33", 0.0, &[445, 3389]),
+        h(60, "NHHL-X1", "8c:8c:aa:44:55:66", 3.0, &[445, 3389]),
+        h(61, "KE-TOAN-01", "d4:3d:7e:77:88:99", 2.0, &[445]),
+        h(100, "NAS-DEMO", "00:11:32:0a:0b:0c", 1.0, &[22, 80, 445]),
+        h(220, "", "3c:2a:f4:12:34:56", 4.0, &[80, 631, 9100]),
+        h(249, "", "00:26:73:65:43:21", 2.0, &[80, 9100]),
+    ]
+}
