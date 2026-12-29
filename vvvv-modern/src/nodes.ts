@@ -229,7 +229,8 @@ export function parsePinValues(
   type: "Value" | "String",
   version: string,
 ): Spread<number> | Spread<string> {
-  const legacy = version <= "45beta26";
+  // File beta26 vẫn có values dạng |...| (màu/font) — có pipe thì dùng định dạng pipe
+  const legacy = version <= "45beta26" && !raw.includes("|");
   let parts: string[];
   if (legacy) {
     parts = raw === "" ? [] : raw.split(",").filter((p) => p !== "");
