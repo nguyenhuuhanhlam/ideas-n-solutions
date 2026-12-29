@@ -86,12 +86,16 @@ const IOBOX_H = 22;
 const inputPins = (node) => pinsOf(node).filter((p) => p.direction === "input");
 const outputPins = (node) => pinsOf(node).filter((p) => p.direction === "output");
 const isIOBox = (node) => node.def.id.startsWith("iobox-");
-const shortName = (node) => node.def.name.replace(/\s*\(.*\)\s*$/, "");
+const shortName = (node) => {
+  const name = node.def.name.replace(/\s*\(.*\)\s*$/, "");
+  return { Add: "+", Subtract: "-", Multiply: "*", Divide: "/", EQ: "=" }[name] ?? name;
+};
 function nodeWidth(node) {
   const pinCount = Math.max(inputPins(node).length, outputPins(node).length);
-  if (isIOBox(node)) return Math.max(56, pinCount * 16 + 24, node.width ?? 0);
-  const computed = Math.max(56, shortName(node).length * 7 + 16, pinCount * 11 + 8);
-  return node.width ? Math.max(node.width, shortName(node).length * 7 + 16) : computed;
+  // Công thức chiều rộng của vvvviewer gốc
+  let w = node.width ?? Math.max(18, (shortName(node).length + 2) * 6);
+  w = Math.max(w, (inputPins(node).length - 1) * 12 + 4);
+  return w;
 }
 const nodeHeight = (node) => (isIOBox(node) ? IOBOX_H : NODE_H);
 
@@ -154,6 +158,16 @@ async function loadExample(file) {
   const xml = await (await fetch("./examples/" + file)).text();
   const result = importV4p(xml, createRegistry());
   patch = result.patch;
+  // Giãn tọa độ gốc cho dễ đọc (node gốc xếp rất sát)
+  const nodes = [...patch.nodes.values()];
+  if (nodes.length) {
+    const minX = Math.min(...nodes.map((n) => n.x));
+    const minY = Math.min(...nodes.map((n) => n.y));
+    for (const n of nodes) {
+      n.x = minX + (n.x - minX) * 1.7;
+      n.y = minY + (n.y - minY) * 1.45;
+    }
+  }
   selectOnly(null);
   resetHistory();
   fitView();
@@ -230,29 +244,27 @@ function draw(dragWire, marquee) {
     const w = nodeWidth(node);
     const h = nodeHeight(node);
     const selected = selectedIds.has(node.id);
-    ctx.fillStyle = selected ? "#a9a294" : "#c4c0b4";
+    ctx.fillStyle = selected ? "#a9a294" : "#cdcdcd";
     ctx.fillRect(node.x, node.y, w, h);
     ctx.strokeStyle = selected ? "#8a2b2b" : "#6e6a5e";
     ctx.lineWidth = (selected ? 1.6 : 1) / camera.zoom;
     ctx.strokeRect(node.x, node.y, w, h);
-    // Vạch sáng mép trên như thanh node gốc
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
-    ctx.lineWidth = 1 / camera.zoom;
-    ctx.beginPath();
-    ctx.moveTo(node.x, node.y + 1 / camera.zoom);
-    ctx.lineTo(node.x + w, node.y + 1 / camera.zoom);
-    ctx.stroke();
+    // Pinbar trên/dưới như vvvviewer gốc
+    ctx.fillStyle = isIOBox(node) ? "#dddddd" : "#9a9a9a";
+    const barH = isIOBox(node) ? 2 : 4;
+    ctx.fillRect(node.x, node.y, w, barH);
+    ctx.fillRect(node.x, node.y + h - barH, w, barH);
 
     ctx.fillStyle = "#111111";
     if (isIOBox(node)) {
       const firstOut = outputPins(node)[0];
       const value = firstOut ? formatValue(node.outputs.get(firstOut.name)) : "";
-      ctx.font = "12px sans-serif";
+      ctx.font = "11px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(value.slice(0, 18), node.x + w / 2, node.y + h / 2);
       ctx.textAlign = "left";
     } else {
-      ctx.font = "12px sans-serif";
+      ctx.font = "11px sans-serif";
       ctx.fillText(shortName(node), node.x + 6, node.y + h / 2);
     }
 
@@ -333,7 +345,8 @@ gpuRenderer.init().then((ok) => {
 
 function drawPreview() {
   const node = [...patch.nodes.values()].find((n) => n.def.id.startsWith("renderer-"));
-  const bg = node?.pinValues.get("Background Color")?.items[0];
+  const bgPin = node ? pinsOf(node).find((p) => p.name === "Background Color") : null;
+  const bg = node && bgPin ? patch.inputValue(node, bgPin).items[0] : undefined;
   const drawList = node?.state?.drawList ?? [];
   const useGpu = gpuReady && document.getElementById("gpu-toggle").checked &&
     canUseWebGPU(drawList);

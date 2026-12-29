@@ -129,7 +129,7 @@ export class CanvasRenderer {
     );
   }
 
-  private applyRenderState(state: RenderState, scale: number): void {
+  private applyRenderState(state: RenderState, scale: number, height = 500): void {
     const ctx = this.ctx;
     if (state.shadow) {
       ctx.shadowColor = colorCss(first(state.shadow, "Color"), "rgba(0,0,0,0.5)");
@@ -145,7 +145,8 @@ export class CanvasRenderer {
     }
     if (state.stroke) {
       ctx.strokeStyle = colorCss(first(state.stroke, "Color"));
-      ctx.lineWidth = Math.max(0.0001, (first(state.stroke, "Width") as number) ?? 0.01);
+      // Width tính theo pixel như gốc: lineWidth = Width / canvas.height (đơn vị -1..1)
+      ctx.lineWidth = Math.max(0.0001, ((first(state.stroke, "Width") as number) ?? 1) / height);
       const cap = String(first(state.stroke, "Cap Style") ?? "Butt").toLowerCase();
       ctx.lineCap = ["butt", "round", "square"].includes(cap) ? cap : "butt";
       const join = String(first(state.stroke, "Join Style") ?? "Miter").toLowerCase();
@@ -206,7 +207,7 @@ export class CanvasRenderer {
     }
 
     this.applyTransform(matrix, options, scale);
-    this.applyRenderState(state, scale);
+    this.applyRenderState(state, scale, options.height);
 
     switch (layer.kind) {
       case "quad": {
@@ -237,13 +238,11 @@ export class CanvasRenderer {
         break;
       }
       case "arc": {
-        const radius = (layer.Radius as number) ?? 0.5;
+        // Arc gốc: bán kính 1, góc theo vòng, không segment
         const start = ((layer["Start Angle"] as number) ?? 0) * Math.PI * 2;
-        const end = ((layer["End Angle"] as number) ?? 1) * Math.PI * 2;
+        const end = ((layer["End Angle"] as number) ?? 0.5) * Math.PI * 2;
         ctx.beginPath();
-        if ((layer["Draw Segment"] as number) >= 0.5) ctx.moveTo((layer.X as number) ?? 0, 0);
-        ctx.arc((layer.X as number) ?? 0, 0, radius, start, end);
-        if ((layer["Draw Segment"] as number) >= 0.5) ctx.closePath();
+        ctx.arc(0, 0, 1, start, end);
         if (layer["Fill Color"] || state.fill || state.gradient) {
           ctx.fillStyle = this.fillStyle(state, layer["Fill Color"]);
           ctx.fill();
@@ -251,12 +250,9 @@ export class CanvasRenderer {
         ctx.strokeStyle = state.stroke
           ? colorCss(first(state.stroke, "Color"))
           : colorCss(layer["Stroke Color"]);
-        ctx.lineWidth = Math.max(
-          0.0001,
-          (first(state.stroke, "Width") as number) ??
-            (layer["Line Width"] as number) ??
-            0.01,
-        );
+        if (!state.stroke) {
+          ctx.lineWidth = Math.max(0.0001, ((layer["Line Width"] as number) ?? 1) / options.height);
+        }
         ctx.stroke();
         break;
       }
