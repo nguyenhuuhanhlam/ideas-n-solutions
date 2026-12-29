@@ -5,6 +5,7 @@ import { Spread, spreadFrom, singleValue } from "./spread.ts";
 import * as N from "./nodes.ts";
 import { registerExtra } from "./builtins-extra.ts";
 import { createSubpatchDef } from "./subpatch.ts";
+import { registerIO } from "./nodes-io.ts";
 
 type Num = Spread<number>;
 const num = (ctx: { inputs: Record<string, Spread<unknown>> }, name: string): Num =>
@@ -346,6 +347,7 @@ export function createRegistry(): Registry {
   registry.alias("LFO (Animation)", "lfo");
 
   registerExtra(registry);
+  registerIO(registry);
 
   // Subpatch mẫu: Phase + Amount -> Scale (1 + sin) đóng gói sẵn
   const pulseInner = {

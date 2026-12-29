@@ -8,3 +8,4 @@ export * from "./importer.ts";
 export * from "./renderer-canvas.ts";
 export * from "./subpatch.ts";
 export * from "./renderer-webgpu.ts";
+export * from "./nodes-io.ts";

@@ -106,3 +106,10 @@ draw call, instance buffer mat4 + màu, WGSL tự viết, alpha blend.
 Editor preview tự dùng WebGPU khi drawList toàn quad màu (nhãn
 "WebGPU · N quad", có ô tắt/bật); text/arc/texture/shadow/gradient/
 clipping hoặc trình duyệt không có WebGPU thì fallback Canvas2D.
+
+Node thư viện IO (`src/nodes-io.ts`, test `test/io-tests.ts` 19/19):
+WebSocket Client (gửi/nhận text, Connected, đếm message), OSC Send/
+Receive qua WebSocket binary (codec OSC tự viết: i/f/s/T/F/N, trình
+duyệt không có UDP nên cần cầu nối WS<->UDP phía server nếu nói với
+app OSC gốc), MIDI In/Out qua Web MIDI (note/velocity/gate/CC/kênh,
+lọc thiết bị theo tên; trình duyệt không hỗ trợ thì Connected = 0).
