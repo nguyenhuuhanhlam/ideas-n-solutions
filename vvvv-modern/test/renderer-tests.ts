@@ -153,6 +153,44 @@ const render = (layers: unknown[], opts = {}) => {
 
 check("colorCss fallback", colorCss(undefined, "red") === "red");
 
+// WebGPU quad instancing (phần thuần, không cần GPU)
+{
+  const { buildQuadInstances, canUseWebGPU, INSTANCE_STRIDE, QUAD_WGSL } =
+    await import("../src/renderer-webgpu.ts");
+  const patch = new Patch(createRegistry());
+  patch.addNode("iobox-value", { id: "count", values: { "Y Input Value": [22] } });
+  patch.addNode("linear-spread", { id: "spread" });
+  patch.addNode("translate", { id: "translate" });
+  patch.addNode("quad-canvas", { id: "quad", values: { Color: [[1, 0, 0, 0.5]] } });
+  patch.addNode("renderer-canvas", { id: "renderer" });
+  patch.connect("count", "Y Output Value", "spread", "Spread Count");
+  patch.connect("spread", "Output", "translate", "X");
+  patch.connect("translate", "Transform Out", "quad", "Transform");
+  patch.connect("quad", "Layer", "renderer", "Layers");
+  patch.evaluateFrame(0, 1 / 60);
+  const drawList = (patch.nodes.get("renderer")?.state as { drawList: unknown[] }).drawList;
+  check("22 quad dùng WebGPU được", canUseWebGPU(drawList));
+  const { data, count } = buildQuadInstances(drawList);
+  check("instance count 22", count === 22, String(count));
+  check("buffer đúng stride", data.length === 22 * INSTANCE_STRIDE);
+  check("màu instance đầu", data[16] === 1 && data[17] === 0 && data[19] === 0.5);
+  check("transform khác nhau giữa instance", data[12] !== data[INSTANCE_STRIDE + 12]);
+  check("WGSL có vertex/fragment", QUAD_WGSL.includes("@vertex") && QUAD_WGSL.includes("@fragment"));
+
+  check("text fallback Canvas2D", !canUseWebGPU([{ kind: "text" }]));
+  check("quad texture fallback", !canUseWebGPU([{ kind: "quad", Texture: { filename: "a.png" } }]));
+  check("quad shadow fallback", !canUseWebGPU([{
+    kind: "quad",
+    renderState: { "Shadow (Canvas VVVVjs RenderState)": { Blur: [0.1] } },
+  }]));
+  const fill = buildQuadInstances([{
+    kind: "quad",
+    Color: [1, 1, 1, 1],
+    renderState: { "Fill (Canvas VVVVjs RenderState)": { Color: [[0, 0, 1, 1]] } },
+  }]);
+  check("Fill thắng Color", fill.data[18] === 1 && fill.data[16] === 0);
+}
+
 console.log(`renderer: ${pass}/${total}`);
 if (failures.length > 0) {
   console.log("\nFAIL:");

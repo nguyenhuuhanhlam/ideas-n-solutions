@@ -6,6 +6,7 @@ import { createRegistry } from "./dist/builtins.js";
 import { importV4p } from "./dist/importer.js";
 import { CanvasRenderer } from "./dist/renderer-canvas.js";
 import { packageSelection, createSubpatchDef } from "./dist/subpatch.js";
+import { WebGPURenderer, canUseWebGPU } from "./dist/renderer-webgpu.js";
 
 const registry = createRegistry();
 let patch = new Patch(registry);
@@ -304,10 +305,37 @@ function resolveTexture(texture) {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+const previewGpu = document.getElementById("preview-gpu");
+const gpuRenderer = new WebGPURenderer(previewGpu);
+const gpuLabel = document.getElementById("gpu-label");
+let gpuReady = false;
+gpuRenderer.init().then((ok) => {
+  gpuReady = ok;
+  gpuLabel.textContent = ok ? "WebGPU" : "Canvas2D (không có WebGPU)";
+});
+
 function drawPreview() {
   const node = [...patch.nodes.values()].find((n) => n.def.id.startsWith("renderer-"));
   const bg = node?.pinValues.get("Background Color")?.items[0];
-  renderer2d.render(node?.state?.drawList ?? [], {
+  const drawList = node?.state?.drawList ?? [];
+  const useGpu = gpuReady && document.getElementById("gpu-toggle").checked &&
+    canUseWebGPU(drawList);
+  previewGpu.style.display = useGpu ? "block" : "none";
+  preview.style.visibility = useGpu ? "hidden" : "visible";
+  if (gpuReady) {
+    gpuLabel.textContent = useGpu
+      ? `WebGPU · ${drawList.length} quad`
+      : "Canvas2D";
+  }
+  if (useGpu) {
+    gpuRenderer.render(drawList, {
+      width: preview.width,
+      height: preview.height,
+      background: Array.isArray(bg) ? bg : undefined,
+    });
+    return;
+  }
+  renderer2d.render(drawList, {
     width: preview.width,
     height: preview.height,
     background: Array.isArray(bg) ? bg : null,

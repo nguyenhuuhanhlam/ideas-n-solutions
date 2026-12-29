@@ -26,6 +26,8 @@
   <div id="stage">
     <canvas id="canvas"></canvas>
     <canvas id="preview" width="360" height="270"></canvas>
+    <canvas id="preview-gpu" width="360" height="270" style="display:none"></canvas>
+    <label id="gpu-bar"><input id="gpu-toggle" type="checkbox" checked> <span id="gpu-label">Canvas2D</span></label>
     <div id="hint">Nhấp đúp: thêm node · Kéo pin: nối dây · Kéo nền: chọn nhiều · Space+kéo: pan · Shift+click: thêm/bớt chọn · Ctrl+Z/Y: undo/redo · Ctrl+D: nhân bản · Ctrl+G: đóng gói subpatch · Delete: xóa</div>
     <div id="palette" hidden>
       <input id="palette-input" type="text" placeholder="Tìm node…" autocomplete="off">

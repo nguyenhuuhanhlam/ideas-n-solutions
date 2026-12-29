@@ -86,7 +86,7 @@ vẽ: `test/renderer-tests.ts` 22/22.
 
 ## Bước tiếp theo (chưa làm)
 
-Shader .fx, renderer WebGPU.
+Shader .fx.
 
 Editor có undo/redo (snapshot JSON, Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y,
 nút toolbar) cho thêm/xóa/nối dây/sửa pin/kéo node/nhân bản;
@@ -100,3 +100,9 @@ Quyết định còn mở: mục đích creative coding hay nền tảng tổng 
 subpatch (IOBox Value/String/Generic bên trong, `packageSelection`
 trong `src/subpatch.ts`). Snapshot undo/redo và file JSON xuất ra
 kèm định nghĩa subpatch đã đóng gói nên nạp lại vẫn chạy.
+
+Renderer WebGPU (`src/renderer-webgpu.ts`): quad instancing một
+draw call, instance buffer mat4 + màu, WGSL tự viết, alpha blend.
+Editor preview tự dùng WebGPU khi drawList toàn quad màu (nhãn
+"WebGPU · N quad", có ô tắt/bật); text/arc/texture/shadow/gradient/
+clipping hoặc trình duyệt không có WebGPU thì fallback Canvas2D.
