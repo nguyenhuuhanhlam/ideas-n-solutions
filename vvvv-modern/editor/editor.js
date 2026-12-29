@@ -9,6 +9,51 @@ import { CanvasRenderer } from "./dist/renderer-canvas.js";
 const registry = createRegistry();
 let patch = new Patch(registry);
 let selectedId = null;
+const selectedIds = new Set();
+
+// ---------- Undo/redo (snapshot JSON) ----------
+const undoStack = [];
+const redoStack = [];
+function snapshot() { return JSON.stringify(patch.toJSON()); }
+function pushHistory() {
+  undoStack.push(snapshot());
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0;
+  updateHistoryButtons();
+}
+function restore(json) {
+  patch = Patch.fromJSON(registry, JSON.parse(json));
+  selectedId = null;
+  selectedIds.clear();
+  refreshInspector();
+  updateHistoryButtons();
+}
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
+}
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
+}
+function resetHistory() {
+  undoStack.length = 0;
+  redoStack.length = 0;
+  updateHistoryButtons();
+}
+function updateHistoryButtons() {
+  const u = document.getElementById("btn-undo");
+  const r = document.getElementById("btn-redo");
+  if (u) u.disabled = undoStack.length === 0;
+  if (r) r.disabled = redoStack.length === 0;
+}
+function selectOnly(id) {
+  selectedIds.clear();
+  if (id) selectedIds.add(id);
+  selectedId = id;
+}
 const camera = { x: 40, y: 40, zoom: 1 };
 
 const canvas = document.getElementById("canvas");
@@ -77,7 +122,8 @@ function demoPatch() {
   patch.connect("lin", "Output", "hsv", "Hue");
   patch.connect("hsv", "Output", "quad", "Color");
   patch.connect("quad", "Layer", "renderer", "Layers");
-  selectedId = null;
+  selectOnly(null);
+  resetHistory();
   camera.x = 30; camera.y = 30; camera.zoom = 0.85;
   refreshInspector();
 }
@@ -86,7 +132,8 @@ async function loadExample(file) {
   const xml = await (await fetch("./examples/" + file)).text();
   const result = importV4p(xml, createRegistry());
   patch = result.patch;
-  selectedId = null;
+  selectOnly(null);
+  resetHistory();
   fitView();
   refreshInspector();
   statusEl.textContent =
@@ -114,7 +161,7 @@ function fitView() {
 }
 
 // ---------- Vẽ editor ----------
-function draw(dragWire) {
+function draw(dragWire, marquee) {
   const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== rect.width * dpr || canvas.height !== rect.height * dpr) {
@@ -169,7 +216,7 @@ function draw(dragWire) {
   ctx.textBaseline = "middle";
   for (const node of patch.nodes.values()) {
     const h = nodeHeight(node);
-    const selected = node.id === selectedId;
+    const selected = selectedIds.has(node.id);
     ctx.fillStyle = "#1e2128";
     ctx.fillRect(node.x, node.y, NODE_W, h);
     ctx.strokeStyle = selected ? "#e8c547" : "#3a3f4a";
@@ -211,6 +258,17 @@ function draw(dragWire) {
       ctx.fillText(formatValue(node.outputs.get(firstOut.name)), node.x + 8, node.y + HEADER_H + 9);
     }
   }
+  if (marquee) {
+    ctx.strokeStyle = "#e8c547";
+    ctx.fillStyle = "rgba(232,197,71,0.08)";
+    ctx.lineWidth = 1 / camera.zoom;
+    const x = Math.min(marquee.x0, marquee.x1);
+    const y = Math.min(marquee.y0, marquee.y1);
+    const w = Math.abs(marquee.x1 - marquee.x0);
+    const h = Math.abs(marquee.y1 - marquee.y0);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
 }
 
 // ---------- Preview drawList (renderer Canvas2D) ----------
@@ -241,7 +299,8 @@ function drawPreview() {
 }
 
 // ---------- Tương tác ----------
-let drag = null; // {kind: 'node'|'pan'|'wire', ...}
+let drag = null; // {kind: 'node'|'pan'|'wire'|'marquee', ...}
+let spaceDown = false;
 
 function hitPin(world) {
   for (const node of patch.nodes.values()) {
@@ -278,12 +337,28 @@ canvas.addEventListener("pointerdown", (e) => {
   }
   const node = hitNode(world);
   if (node) {
-    selectedId = node.id;
-    drag = { kind: "node", node, dx: world.x - node.x, dy: world.y - node.y };
+    if (e.shiftKey) {
+      if (selectedIds.has(node.id)) selectedIds.delete(node.id);
+      else selectedIds.add(node.id);
+      selectedId = node.id;
+    } else if (!selectedIds.has(node.id)) {
+      selectOnly(node.id);
+    } else {
+      selectedId = node.id;
+    }
+    const starts = new Map(
+      [...selectedIds].map((id) => {
+        const n = patch.nodes.get(id);
+        return [id, { x: n.x, y: n.y }];
+      }),
+    );
+    drag = { kind: "node", node, dx: world.x - node.x, dy: world.y - node.y, starts, moved: false, before: snapshot() };
     refreshInspector();
-  } else {
-    selectedId = null;
+  } else if (e.button === 1 || e.button === 2 || spaceDown) {
     drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx: camera.x, cy: camera.y };
+  } else {
+    if (!e.shiftKey) selectOnly(null);
+    drag = { kind: "marquee", x0: world.x, y0: world.y, x1: world.x, y1: world.y, additive: e.shiftKey };
     refreshInspector();
   }
 });
@@ -293,8 +368,27 @@ canvas.addEventListener("pointermove", (e) => {
   const rect = canvas.getBoundingClientRect();
   const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
   if (drag.kind === "node") {
-    drag.node.x = world.x - drag.dx;
-    drag.node.y = world.y - drag.dy;
+    const nx = world.x - drag.dx;
+    const ny = world.y - drag.dy;
+    const ddx = nx - drag.node.x;
+    const ddy = ny - drag.node.y;
+    if (ddx !== 0 || ddy !== 0) drag.moved = true;
+    for (const id of selectedIds) {
+      const n = patch.nodes.get(id);
+      if (n) { n.x += ddx; n.y += ddy; }
+    }
+  } else if (drag.kind === "marquee") {
+    drag.x1 = world.x;
+    drag.y1 = world.y;
+    const x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1);
+    const y0 = Math.min(drag.y0, drag.y1), y1 = Math.max(drag.y0, drag.y1);
+    if (!drag.additive) selectedIds.clear();
+    for (const n of patch.nodes.values()) {
+      if (n.x + NODE_W >= x0 && n.x <= x1 && n.y + nodeHeight(n) >= y0 && n.y <= y1) {
+        selectedIds.add(n.id);
+      }
+    }
+    selectedId = [...selectedIds].pop() ?? null;
   } else if (drag.kind === "pan") {
     camera.x = drag.cx + (e.clientX - drag.sx);
     camera.y = drag.cy + (e.clientY - drag.sy);
@@ -309,21 +403,32 @@ canvas.addEventListener("pointerup", (e) => {
     const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
     const target = hitPin(world);
     if (target && target.node.id !== drag.from.node.id) {
+      const before = snapshot();
       try {
         if (drag.from.pin.direction === "output" && target.pin.direction === "input") {
           patch.connect(drag.from.node.id, drag.from.pin.name, target.node.id, target.pin.name);
         } else if (drag.from.pin.direction === "input" && target.pin.direction === "output") {
           patch.connect(target.node.id, target.pin.name, drag.from.node.id, drag.from.pin.name);
         }
+        undoStack.push(before);
+        redoStack.length = 0;
+        updateHistoryButtons();
         statusEl.textContent = "";
       } catch (err) {
         statusEl.textContent = err.message;
       }
     }
   }
+  if (drag?.kind === "node" && drag.moved) {
+    undoStack.push(drag.before);
+    redoStack.length = 0;
+    updateHistoryButtons();
+  }
+  if (drag?.kind === "marquee") refreshInspector();
   drag = null;
 });
 
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   const rect = canvas.getBoundingClientRect();
@@ -342,14 +447,67 @@ canvas.addEventListener("dblclick", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
-  if ((e.key === "Delete" || e.key === "Backspace") && selectedId &&
-      !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
-    patch.removeNode(selectedId);
-    selectedId = null;
+  const inField = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.code === "Space" && !inField) { spaceDown = true; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !inField) {
+    e.preventDefault();
+    e.shiftKey ? redo() : undo();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y" && !inField) {
+    e.preventDefault();
+    redo();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && !inField) {
+    e.preventDefault();
+    selectedIds.clear();
+    for (const id of patch.nodes.keys()) selectedIds.add(id);
+    selectedId = [...selectedIds].pop() ?? null;
+    refreshInspector();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && !inField && selectedIds.size) {
+    e.preventDefault();
+    duplicateSelected();
+    return;
+  }
+  if ((e.key === "Delete" || e.key === "Backspace") && selectedIds.size && !inField) {
+    pushHistory();
+    for (const id of [...selectedIds]) patch.removeNode(id);
+    selectOnly(null);
     refreshInspector();
   }
   if (e.key === "Escape") hidePalette();
 });
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space") spaceDown = false;
+});
+
+function duplicateSelected() {
+  pushHistory();
+  const idMap = new Map();
+  for (const id of selectedIds) {
+    const node = patch.nodes.get(id);
+    if (!node) continue;
+    const values = Object.fromEntries(
+      [...node.pinValues.entries()].map(([k, v]) => [k, v.toArray()]),
+    );
+    const copy = patch.addNode(node.def.id, { x: node.x + 24, y: node.y + 24, values });
+    idMap.set(id, copy.id);
+  }
+  for (const link of [...patch.links]) {
+    if (idMap.has(link.fromNode) && idMap.has(link.toNode)) {
+      try {
+        patch.connect(idMap.get(link.fromNode), link.fromPin, idMap.get(link.toNode), link.toPin);
+      } catch { /* pin động chưa đủ count */ }
+    }
+  }
+  selectedIds.clear();
+  for (const id of idMap.values()) selectedIds.add(id);
+  selectedId = [...selectedIds].pop() ?? null;
+  refreshInspector();
+}
 
 // ---------- Palette ----------
 const palette = document.getElementById("palette");
@@ -391,8 +549,9 @@ function renderPalette() {
 }
 
 function addFromPalette(def) {
+  pushHistory();
   const node = patch.addNode(def.id, { x: paletteWorld.x, y: paletteWorld.y });
-  selectedId = node.id;
+  selectOnly(node.id);
   hidePalette();
   refreshInspector();
 }
@@ -423,7 +582,8 @@ function refreshInspector() {
   inspectorEmpty.hidden = !!node;
   inspectorBody.hidden = !node;
   if (!node) return;
-  inspectorTitle.textContent = node.def.name;
+  inspectorTitle.textContent =
+    selectedIds.size > 1 ? `${node.def.name} (+${selectedIds.size - 1} node)` : node.def.name;
   inspectorId.textContent = `id ${node.id} · ${node.def.category} · ${node.def.family}`;
   inspectorPins.innerHTML = "";
   for (const pin of pinsOf(node)) {
@@ -447,6 +607,7 @@ function refreshInspector() {
       if (linked) input.title = "Đang nối dây";
       input.addEventListener("change", () => {
         try {
+          pushHistory();
           patch.setPinValue(node.id, pin.name, parseField(input.value, pin));
           statusEl.textContent = "";
         } catch (err) {
@@ -460,12 +621,15 @@ function refreshInspector() {
 }
 
 document.getElementById("btn-delete-node").addEventListener("click", () => {
-  if (selectedId) {
-    patch.removeNode(selectedId);
-    selectedId = null;
+  if (selectedIds.size) {
+    pushHistory();
+    for (const id of [...selectedIds]) patch.removeNode(id);
+    selectOnly(null);
     refreshInspector();
   }
 });
+document.getElementById("btn-undo").addEventListener("click", undo);
+document.getElementById("btn-redo").addEventListener("click", redo);
 
 // ---------- Toolbar ----------
 document.getElementById("btn-demo").addEventListener("click", demoPatch);
@@ -486,7 +650,8 @@ document.getElementById("file-import").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   patch = Patch.fromJSON(registry, JSON.parse(await file.text()));
-  selectedId = null;
+  selectOnly(null);
+  resetHistory();
   fitView();
   refreshInspector();
 });
@@ -498,7 +663,10 @@ function frame(now) {
   const delta = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   const result = patch.evaluateFrame(now / 1000, delta);
-  draw(drag?.kind === "wire" ? { from: drag.from.pos, to: drag.to } : null);
+  draw(
+    drag?.kind === "wire" ? { from: drag.from.pos, to: drag.to } : null,
+    drag?.kind === "marquee" ? drag : null,
+  );
   drawPreview();
   if (result.errors.length) {
     statusEl.textContent = "Lỗi: " + result.errors.map((e) => `${e.nodeId}: ${e.message}`).join("; ");
