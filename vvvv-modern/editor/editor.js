@@ -80,26 +80,29 @@ const preview = document.getElementById("preview");
 const pctx = preview.getContext("2d");
 const statusEl = document.getElementById("status");
 
-const NODE_W = 176;
-const HEADER_H = 26;
-const ROW_H = 18;
-const PIN_COLORS = {
-  Value: "#9fd08a", String: "#e8a2c0", Color: "#e8c547", Vector: "#7ab8e8",
-  Transform: "#b48ae8", Enum: "#e8a27a", Generic: "#aeb4c0",
-};
-
+// Kiểu node VVVV gốc: thanh ngang mỏng, pin ô vuông mép trên/dưới, nền xám sáng.
+const NODE_H = 18;
+const IOBOX_H = 22;
 const inputPins = (node) => pinsOf(node).filter((p) => p.direction === "input");
 const outputPins = (node) => pinsOf(node).filter((p) => p.direction === "output");
-const nodeHeight = (node) =>
-  HEADER_H + Math.max(inputPins(node).length, outputPins(node).length, 1) * ROW_H + 6;
+const isIOBox = (node) => node.def.id.startsWith("iobox-");
+const shortName = (node) => node.def.name.replace(/\s*\(.*\)\s*$/, "");
+function nodeWidth(node) {
+  const pinCount = Math.max(inputPins(node).length, outputPins(node).length);
+  if (isIOBox(node)) return Math.max(56, pinCount * 16 + 24);
+  return Math.max(64, shortName(node).length * 7.5 + 18, pinCount * 15 + 10);
+}
+const nodeHeight = (node) => (isIOBox(node) ? IOBOX_H : NODE_H);
 
 function pinPos(node, pin) {
-  if (pin.direction === "output") {
-    const i = outputPins(node).indexOf(pin);
-    return { x: node.x + NODE_W, y: node.y + HEADER_H + i * ROW_H + ROW_H / 2 };
-  }
-  const i = inputPins(node).indexOf(pin);
-  return { x: node.x, y: node.y + HEADER_H + i * ROW_H + ROW_H / 2 };
+  const pins = pin.direction === "output" ? outputPins(node) : inputPins(node);
+  const i = Math.max(0, pins.indexOf(pin));
+  const w = nodeWidth(node);
+  const x = pins.length <= 1
+    ? node.x + 8
+    : node.x + 8 + (i * (w - 16)) / (pins.length - 1);
+  const y = pin.direction === "output" ? node.y + nodeHeight(node) : node.y;
+  return { x, y };
 }
 
 const toWorld = (sx, sy) => ({
@@ -123,14 +126,14 @@ function demoPatch() {
   patch = new Patch(registry);
   const add = (def, id, x, y, values) => patch.addNode(def, { id, x, y, values });
   add("iobox-value", "count", 20, 20, { "Y Input Value": [14], "Descriptive Name": ["Count"] });
-  add("linear-spread", "lin", 20, 120, { Width: [1.7], Phase: [0] });
-  add("translate", "trans", 280, 120);
-  add("lfo", "lfo", 20, 300, { Period: [9] });
-  add("rotate", "rot", 280, 300);
-  add("scale", "scale", 280, 430, { X: [0.11], Y: [0.11], Z: [1] });
-  add("hsv-join", "hsv", 20, 470, { Saturation: [0.75], Value: [0.95] });
-  add("quad-canvas", "quad", 540, 220);
-  add("renderer-canvas", "renderer", 800, 220, { "Background Color": [[0.05, 0.05, 0.07, 1]] });
+  add("linear-spread", "lin", 20, 90, { Width: [1.7], Phase: [0] });
+  add("translate", "trans", 220, 90);
+  add("lfo", "lfo", 20, 190, { Period: [9] });
+  add("rotate", "rot", 220, 190);
+  add("scale", "scale", 220, 280, { X: [0.11], Y: [0.11], Z: [1] });
+  add("hsv-join", "hsv", 20, 300, { Saturation: [0.75], Value: [0.95] });
+  add("quad-canvas", "quad", 420, 150);
+  add("renderer-canvas", "renderer", 420, 260, { "Background Color": [[0.05, 0.05, 0.07, 1]] });
   patch.connect("count", "Y Output Value", "lin", "Spread Count");
   patch.connect("lin", "Output", "trans", "X");
   patch.connect("lfo", "Phase", "rot", "Z");
@@ -166,7 +169,7 @@ function fitView() {
   if (!nodes.length) return;
   const minX = Math.min(...nodes.map((n) => n.x));
   const minY = Math.min(...nodes.map((n) => n.y));
-  const maxX = Math.max(...nodes.map((n) => n.x + NODE_W));
+  const maxX = Math.max(...nodes.map((n) => n.x + nodeWidth(n)));
   const maxY = Math.max(...nodes.map((n) => n.y + nodeHeight(n)));
   const rect = canvas.getBoundingClientRect();
   camera.zoom = Math.min(
@@ -187,21 +190,15 @@ function draw(dragWire, marquee) {
     canvas.height = rect.height * dpr;
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#14161a";
+  ctx.fillStyle = "#d6d2c9";
   ctx.fillRect(0, 0, rect.width, rect.height);
-
-  // Lưới chấm
-  ctx.fillStyle = "#23262e";
-  const step = 24 * camera.zoom;
-  const ox = ((camera.x % step) + step) % step;
-  const oy = ((camera.y % step) + step) % step;
-  for (let x = ox; x < rect.width; x += step)
-    for (let y = oy; y < rect.height; y += step) ctx.fillRect(x, y, 2, 2);
 
   ctx.translate(camera.x, camera.y);
   ctx.scale(camera.zoom, camera.zoom);
 
-  // Dây nối
+  // Dây nối thẳng đen kiểu VVVV gốc
+  ctx.strokeStyle = "#222222";
+  ctx.lineWidth = 1 / camera.zoom;
   for (const link of patch.links) {
     const src = patch.nodes.get(link.fromNode);
     const dst = patch.nodes.get(link.toNode);
@@ -211,17 +208,13 @@ function draw(dragWire, marquee) {
     if (!srcPin || !dstPin) continue;
     const a = pinPos(src, srcPin);
     const b = pinPos(dst, dstPin);
-    ctx.strokeStyle = PIN_COLORS[srcPin.type] ?? "#aeb4c0";
-    ctx.lineWidth = 1.5 / camera.zoom;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
-    const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
-    ctx.bezierCurveTo(a.x + dx, a.y, b.x - dx, b.y, b.x, b.y);
+    ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
   if (dragWire) {
-    ctx.strokeStyle = "#e8c547";
-    ctx.lineWidth = 1.5 / camera.zoom;
+    ctx.strokeStyle = "#8a2b2b";
     ctx.setLineDash([5 / camera.zoom, 4 / camera.zoom]);
     ctx.beginPath();
     ctx.moveTo(dragWire.from.x, dragWire.from.y);
@@ -230,55 +223,78 @@ function draw(dragWire, marquee) {
     ctx.setLineDash([]);
   }
 
-  // Node
+  // Node thanh ngang
   ctx.textBaseline = "middle";
   for (const node of patch.nodes.values()) {
+    const w = nodeWidth(node);
     const h = nodeHeight(node);
     const selected = selectedIds.has(node.id);
-    ctx.fillStyle = "#1e2128";
-    ctx.fillRect(node.x, node.y, NODE_W, h);
-    ctx.strokeStyle = selected ? "#e8c547" : "#3a3f4a";
-    ctx.lineWidth = (selected ? 2 : 1) / camera.zoom;
-    ctx.strokeRect(node.x, node.y, NODE_W, h);
-    ctx.fillStyle = "#262a33";
-    ctx.fillRect(node.x, node.y, NODE_W, HEADER_H);
-    ctx.fillStyle = "#d7dae0";
-    ctx.font = "600 12px sans-serif";
-    const title = node.pinValues.get("Descriptive Name")?.items[0] || node.def.name;
-    ctx.fillText(String(title).slice(0, 24), node.x + 8, node.y + HEADER_H / 2);
+    ctx.fillStyle = selected ? "#a9a294" : "#c4c0b4";
+    ctx.fillRect(node.x, node.y, w, h);
+    ctx.strokeStyle = selected ? "#8a2b2b" : "#6e6a5e";
+    ctx.lineWidth = (selected ? 1.6 : 1) / camera.zoom;
+    ctx.strokeRect(node.x, node.y, w, h);
+    // Vạch sáng mép trên như thanh node gốc
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 1 / camera.zoom;
+    ctx.beginPath();
+    ctx.moveTo(node.x, node.y + 1 / camera.zoom);
+    ctx.lineTo(node.x + w, node.y + 1 / camera.zoom);
+    ctx.stroke();
 
-    ctx.font = "11px sans-serif";
-    for (const pin of inputPins(node)) {
-      const pos = pinPos(node, pin);
-      const linked = patch.links.some((l) => l.toNode === node.id && l.toPin === pin.name);
-      ctx.fillStyle = PIN_COLORS[pin.type] ?? "#aeb4c0";
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, 4, 0, Math.PI * 2);
-      linked ? ctx.fill() : ctx.stroke();
-      ctx.fillStyle = "#aeb4c0";
-      ctx.fillText(pin.name, pos.x + 9, pos.y);
+    ctx.fillStyle = "#111111";
+    if (isIOBox(node)) {
+      const firstOut = outputPins(node)[0];
+      const value = firstOut ? formatValue(node.outputs.get(firstOut.name)) : "";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(value.slice(0, 18), node.x + w / 2, node.y + h / 2);
+      ctx.textAlign = "left";
+    } else {
+      ctx.font = "12px sans-serif";
+      ctx.fillText(shortName(node), node.x + 6, node.y + h / 2);
     }
-    for (const pin of outputPins(node)) {
+
+    // Pin ô vuông mép trên/dưới
+    for (const pin of [...inputPins(node), ...outputPins(node)]) {
       const pos = pinPos(node, pin);
-      ctx.fillStyle = PIN_COLORS[pin.type] ?? "#aeb4c0";
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#aeb4c0";
-      const label = pin.name;
-      ctx.fillText(label, pos.x - 9 - ctx.measureText(label).width, pos.y);
+      const linked = pin.direction === "input"
+        ? patch.links.some((l) => l.toNode === node.id && l.toPin === pin.name)
+        : patch.links.some((l) => l.fromNode === node.id && l.fromPin === pin.name);
+      const s = 5;
+      ctx.fillStyle = linked ? "#222222" : "#d6d2c9";
+      ctx.strokeStyle = "#222222";
+      ctx.lineWidth = 1 / camera.zoom;
+      ctx.fillRect(pos.x - s / 2, pos.y - s / 2, s, s);
+      ctx.strokeRect(pos.x - s / 2, pos.y - s / 2, s, s);
     }
-    // Giá trị output đầu tiên dưới header khi không có pin input
-    const firstOut = outputPins(node)[0];
-    if (firstOut && inputPins(node).length === 0) {
-      ctx.fillStyle = "#9fd08a";
-      ctx.font = "11px monospace";
-      ctx.fillText(formatValue(node.outputs.get(firstOut.name)), node.x + 8, node.y + HEADER_H + 9);
+
+    const descriptive = node.pinValues.get("Descriptive Name")?.items[0];
+    if (descriptive) {
+      ctx.fillStyle = "#333333";
+      ctx.font = "italic 11px sans-serif";
+      ctx.fillText("#" + descriptive, node.x + 2, node.y + h + 10);
     }
   }
+
+  // Nhãn pin khi rê chuột
+  if (hoverPin) {
+    const pos = hoverPin.pos;
+    ctx.font = "11px sans-serif";
+    const label = hoverPin.pin.name;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "#f4f1e8";
+    ctx.strokeStyle = "#6e6a5e";
+    ctx.lineWidth = 1 / camera.zoom;
+    ctx.fillRect(pos.x + 8, pos.y - 9, tw + 10, 18);
+    ctx.strokeRect(pos.x + 8, pos.y - 9, tw + 10, 18);
+    ctx.fillStyle = "#111111";
+    ctx.fillText(label, pos.x + 13, pos.y);
+  }
+
   if (marquee) {
-    ctx.strokeStyle = "#e8c547";
-    ctx.fillStyle = "rgba(232,197,71,0.08)";
+    ctx.strokeStyle = "#8a2b2b";
+    ctx.fillStyle = "rgba(138,43,43,0.08)";
     ctx.lineWidth = 1 / camera.zoom;
     const x = Math.min(marquee.x0, marquee.x1);
     const y = Math.min(marquee.y0, marquee.y1);
@@ -346,6 +362,7 @@ function drawPreview() {
 // ---------- Tương tác ----------
 let drag = null; // {kind: 'node'|'pan'|'wire'|'marquee', ...}
 let spaceDown = false;
+let hoverPin = null;
 
 function hitPin(world) {
   for (const node of patch.nodes.values()) {
@@ -363,7 +380,7 @@ function hitNode(world) {
   const nodes = [...patch.nodes.values()].reverse();
   for (const node of nodes) {
     if (
-      world.x >= node.x && world.x <= node.x + NODE_W &&
+      world.x >= node.x && world.x <= node.x + nodeWidth(node) &&
       world.y >= node.y && world.y <= node.y + nodeHeight(node)
     ) return node;
   }
@@ -409,7 +426,13 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (!drag) return;
+  if (!drag) {
+    const rect = canvas.getBoundingClientRect();
+    hoverPin = hitPin(toWorld(e.clientX - rect.left, e.clientY - rect.top));
+    canvas.style.cursor = hoverPin ? "crosshair" : "default";
+    return;
+  }
+  hoverPin = null;
   const rect = canvas.getBoundingClientRect();
   const world = toWorld(e.clientX - rect.left, e.clientY - rect.top);
   if (drag.kind === "node") {
@@ -429,7 +452,7 @@ canvas.addEventListener("pointermove", (e) => {
     const y0 = Math.min(drag.y0, drag.y1), y1 = Math.max(drag.y0, drag.y1);
     if (!drag.additive) selectedIds.clear();
     for (const n of patch.nodes.values()) {
-      if (n.x + NODE_W >= x0 && n.x <= x1 && n.y + nodeHeight(n) >= y0 && n.y <= y1) {
+      if (n.x + nodeWidth(n) >= x0 && n.x <= x1 && n.y + nodeHeight(n) >= y0 && n.y <= y1) {
         selectedIds.add(n.id);
       }
     }

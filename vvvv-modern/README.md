@@ -113,3 +113,8 @@ Receive qua WebSocket binary (codec OSC tự viết: i/f/s/T/F/N, trình
 duyệt không có UDP nên cần cầu nối WS<->UDP phía server nếu nói với
 app OSC gốc), MIDI In/Out qua Web MIDI (note/velocity/gate/CC/kênh,
 lọc thiết bị theo tên; trình duyệt không hỗ trợ thì Connected = 0).
+
+Style node editor theo VVVV gốc (29-12, theo ảnh chụp bản gốc của
+user): thanh ngang mỏng xám trên nền xám sáng, pin ô vuông mép
+trên/dưới, dây thẳng đen, IOBox hiện giá trị, Descriptive Name
+dạng #tên dưới node, rê chuột lên pin hiện nhãn pin.

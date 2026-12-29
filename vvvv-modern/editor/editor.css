@@ -28,7 +28,7 @@ main { flex: 1; display: flex; min-height: 0; }
   cursor: pointer; user-select: none;
 }
 #hint {
-  position: absolute; left: 12px; bottom: 12px; color: #6d7280; font-size: 12px;
+  position: absolute; left: 12px; bottom: 12px; color: #55524a; font-size: 12px;
   pointer-events: none;
 }
 #palette {
