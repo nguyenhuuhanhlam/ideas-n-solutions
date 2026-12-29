@@ -86,6 +86,38 @@ function layerNode(
   });
 }
 
+// Rc4Random như vvvv.js gốc (seed dạng chuỗi) để RandomSpread khớp vị trí
+function rc4Random(seed: string): () => number {
+  const keySchedule: number[] = [];
+  for (let i = 0; i < 256; i++) keySchedule[i] = i;
+  let j = 0;
+  for (let i = 0; i < 256; i++) {
+    j = (j + (keySchedule[i] as number) + seed.charCodeAt(i % seed.length)) % 256;
+    const t = keySchedule[i] as number;
+    keySchedule[i] = keySchedule[j] as number;
+    keySchedule[j] = t;
+  }
+  let ki = 0;
+  let kj = 0;
+  const getRandomByte = (): number => {
+    ki = (ki + 1) % 256;
+    kj = (kj + (keySchedule[ki] as number)) % 256;
+    const t = keySchedule[ki] as number;
+    keySchedule[ki] = keySchedule[kj] as number;
+    keySchedule[kj] = t;
+    return keySchedule[((keySchedule[ki] as number) + (keySchedule[kj] as number)) % 256] as number;
+  };
+  return () => {
+    let number = 0;
+    let multiplier = 1;
+    for (let i = 0; i < 8; i++) {
+      number += getRandomByte() * multiplier;
+      multiplier *= 256;
+    }
+    return number / 18446744073709551616;
+  };
+}
+
 function bezierNode(): NodeDef {
   return def({
     id: "bezier-canvas", name: "BezierCurve (Canvas VVVVjs)", category: "Canvas",
@@ -314,7 +346,7 @@ export function registerExtra(registry: Registry): Registry {
       const center = singleValue(num(ctx, "Input"), 0);
       const width = singleValue(num(ctx, "Width"), 1);
       const seed = Math.floor(singleValue(num(ctx, "Random Seed"), 0));
-      const rng = mulberry32(seed);
+      const rng = rc4Random(String(seed));
       return {
         Output: spreadFrom(
           Array.from({ length: count }, () => rng() * width - width / 2 + center),
@@ -334,18 +366,23 @@ export function registerExtra(registry: Registry): Registry {
     ],
     evaluate: (ctx) => {
       const count = Math.max(0, Math.floor(singleValue(num(ctx, "Spread Count"), 1)));
-      const cx = singleValue(num(ctx, "Input X"), 0);
-      const cy = singleValue(num(ctx, "Input Y"), 0);
+      const inputX = num(ctx, "Input X");
+      const inputY = num(ctx, "Input Y");
       const w = singleValue(num(ctx, "Width"), 1) * 0.5;
       const h = singleValue(num(ctx, "Height"), 1) * 0.5;
       const factor = singleValue(num(ctx, "Factor"), 1);
       const phase = singleValue(num(ctx, "Phase"), 0) * Math.PI * 2;
       const xs: number[] = [];
       const ys: number[] = [];
-      for (let i = 0; i < count; i++) {
-        const angle = phase + Math.PI * 2 * (i / count) * factor;
-        xs.push(cx + Math.cos(angle) * w);
-        ys.push(cy + Math.sin(angle) * h);
+      const centers = Math.max(inputX.count, inputY.count, 1);
+      for (let c = 0; c < centers; c++) {
+        const cx = (inputX.get(c) as number) ?? 0;
+        const cy = (inputY.get(c) as number) ?? 0;
+        for (let i = 0; i < count; i++) {
+          const angle = phase + Math.PI * 2 * (i / count) * factor;
+          xs.push(cx + Math.cos(angle) * w);
+          ys.push(cy + Math.sin(angle) * h);
+        }
       }
       return { "Output X": spreadFrom(xs), "Output Y": spreadFrom(ys) };
     },
