@@ -53,6 +53,7 @@ interface RawNode {
   componentMode?: string;
   x: number;
   y: number;
+  width?: number;
   pins: RawPin[];
 }
 
@@ -70,6 +71,7 @@ function parseRaw(xml: string): { version: string; nodes: RawNode[]; links: Reco
     const boundsType = componentMode === "InABox" ? "Box" : "Node";
     let x = 0;
     let y = 0;
+    let width: number | undefined;
     const boundsRe = /<BOUNDS\b([^>]*?)\/?>/g;
     let b: RegExpExecArray | null;
     while ((b = boundsRe.exec(body)) !== null) {
@@ -77,6 +79,9 @@ function parseRaw(xml: string): { version: string; nodes: RawNode[]; links: Reco
       if (ba.type === boundsType) {
         x = parseFloat(ba.left ?? "0") / 15;
         y = parseFloat(ba.top ?? "0") / 15;
+        const rawWidth = parseFloat(ba.width ?? "0");
+        // width=100 là placeholder; chỉ dùng khi là kích thước thật
+        if (rawWidth > 600) width = rawWidth / 15;
         break;
       }
     }
@@ -99,6 +104,7 @@ function parseRaw(xml: string): { version: string; nodes: RawNode[]; links: Reco
       componentMode,
       x,
       y,
+      width,
       pins,
     });
   }
@@ -199,6 +205,9 @@ export function importV4p(xml: string, registry: Registry, options: ImportOption
             name: pin.name,
             type: "Generic",
             direction: pinDirection.get(`${rawNode.id}.${pin.name}`) ?? (pin.visible ? "input" : "config"),
+            // Pin lạ không được gây auto-nil cho cả node (VD LFO Pause/Reverse)
+            optional: true,
+            default: [0],
           });
         }
       }
@@ -207,7 +216,7 @@ export function importV4p(xml: string, registry: Registry, options: ImportOption
           extraPins.push({ name: link.srcpinname as string, type: "Generic", direction: "output" });
         }
         if (link.dstnodeid === rawNode.id && !def.pins.some((p) => p.name === link.dstpinname)) {
-          extraPins.push({ name: link.dstpinname as string, type: "Generic", direction: "input" });
+          extraPins.push({ name: link.dstpinname as string, type: "Generic", direction: "input", optional: true, default: [0] });
         }
       }
       if (extraPins.length > 0) {
@@ -215,7 +224,7 @@ export function importV4p(xml: string, registry: Registry, options: ImportOption
       }
     }
 
-    const node = patch.addNode(def.id, { id: rawNode.id, x: rawNode.x, y: rawNode.y });
+    const node = patch.addNode(def.id, { id: rawNode.id, x: rawNode.x, y: rawNode.y, width: rawNode.width });
     report.nodeCount++;
 
     for (const rawPin of rawNode.pins) {

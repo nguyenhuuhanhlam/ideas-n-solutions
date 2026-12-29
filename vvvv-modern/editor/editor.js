@@ -89,8 +89,9 @@ const isIOBox = (node) => node.def.id.startsWith("iobox-");
 const shortName = (node) => node.def.name.replace(/\s*\(.*\)\s*$/, "");
 function nodeWidth(node) {
   const pinCount = Math.max(inputPins(node).length, outputPins(node).length);
-  if (isIOBox(node)) return Math.max(56, pinCount * 16 + 24);
-  return Math.max(64, shortName(node).length * 7.5 + 18, pinCount * 15 + 10);
+  if (isIOBox(node)) return Math.max(56, pinCount * 16 + 24, node.width ?? 0);
+  const computed = Math.max(56, shortName(node).length * 7 + 16, pinCount * 11 + 8);
+  return node.width ? Math.max(node.width, shortName(node).length * 7 + 16) : computed;
 }
 const nodeHeight = (node) => (isIOBox(node) ? IOBOX_H : NODE_H);
 

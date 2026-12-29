@@ -114,6 +114,8 @@ export interface NodeInstance {
   def: NodeDef;
   x: number;
   y: number;
+  /** Chiều rộng thanh node từ BOUNDS .v4p (nếu có). */
+  width?: number;
   /** Giá trị pin input chưa nối + pin config, do editor/importer đặt. */
   pinValues: Map<string, Spread<unknown>>;
   outputs: Map<string, Spread<unknown>>;
@@ -215,7 +217,7 @@ export class Patch {
 
   addNode(
     defId: string,
-    opts: { id?: string; x?: number; y?: number; values?: Record<string, unknown[]> } = {},
+    opts: { id?: string; x?: number; y?: number; width?: number; values?: Record<string, unknown[]> } = {},
   ): NodeInstance {
     const def = this.registry.get(defId);
     if (!def) throw new Error(`node không tồn tại: ${defId}`);
@@ -226,6 +228,7 @@ export class Patch {
       def,
       x: opts.x ?? 0,
       y: opts.y ?? 0,
+      width: opts.width,
       pinValues: new Map(),
       outputs: new Map(),
       state: def.createState ? def.createState() : undefined,
@@ -475,6 +478,7 @@ export class Patch {
         def: node.def.id,
         x: node.x,
         y: node.y,
+        width: node.width,
         values: Object.fromEntries(
           [...node.pinValues.entries()].map(([name, value]) => [name, value.toArray()]),
         ),
@@ -485,12 +489,12 @@ export class Patch {
 
   static fromJSON(registry: Registry, json: unknown): Patch {
     const data = json as {
-      nodes: { id: string; def: string; x?: number; y?: number; values?: Record<string, unknown[]> }[];
+      nodes: { id: string; def: string; x?: number; y?: number; width?: number; values?: Record<string, unknown[]> }[];
       links: Link[];
     };
     const patch = new Patch(registry);
     for (const n of data.nodes) {
-      patch.addNode(n.def, { id: n.id, x: n.x, y: n.y, values: n.values });
+      patch.addNode(n.def, { id: n.id, x: n.x, y: n.y, width: n.width, values: n.values });
     }
     for (const l of data.links) patch.connect(l.fromNode, l.fromPin, l.toNode, l.toPin);
     return patch;

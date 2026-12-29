@@ -67,6 +67,18 @@ for (const file of files) {
   check("template_patch không lỗi", result.errors.length === 0, JSON.stringify(result.errors));
 }
 
+// Hồi quy: pin lạ (LFO Pause/Reverse) không gây auto-nil; Arc spread 50 slice
+{
+  const xml = readFileSync(new URL("01_canvas_arcs-example01.v4p", dir), "utf8");
+  const { patch } = importV4p(xml, createRegistry());
+  for (let i = 0; i < 5; i++) patch.evaluateFrame(i / 10, 1 / 60);
+  const lfo = [...patch.nodes.values()].find((n) => n.def.id === "lfo");
+  check("arcs: LFO không NIL", (lfo?.outputs.get("Output")?.count ?? 0) === 1);
+  const renderer = [...patch.nodes.values()].find((n) => n.def.id.startsWith("renderer-"));
+  const drawList = (renderer?.state as { drawList: { kind: string }[] }).drawList;
+  check("arcs: vẽ 50 arc theo Spread Count", drawList.length === 50, String(drawList.length));
+}
+
 console.log(`importer: ${pass}/${total}`);
 if (failures.length > 0) {
   console.log("\nFAIL:");

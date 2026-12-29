@@ -56,7 +56,13 @@ function layerNode(
     ],
     evaluate: (ctx) => {
       const transforms = gen(ctx, "Transform");
-      const count = Math.max(1, transforms.count);
+      // Slice count = max của Transform và mọi pin dữ liệu (VD Arc Start Angle spread)
+      let count = Math.max(1, transforms.count);
+      for (const pin of extraPins) {
+        if (pin.direction === "input") {
+          count = Math.max(count, gen(ctx, pin.name).count);
+        }
+      }
       const layers: Layer[] = [];
       for (let i = 0; i < count; i++) {
         const layer: Layer = {
