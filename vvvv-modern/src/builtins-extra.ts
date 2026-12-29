@@ -86,6 +86,64 @@ function layerNode(
   });
 }
 
+function bezierNode(): NodeDef {
+  return def({
+    id: "bezier-canvas", name: "BezierCurve (Canvas VVVVjs)", category: "Canvas",
+    family: "map", nilPolicy: "handle",
+    pins: [
+      inp("Transform", "Transform", []),
+      inp("Render State", "Generic", []),
+      inp("Clipping Layer", "Generic", []),
+      inp("X"), inp("Y"), inp("Control 1 X"), inp("Control 1 Y"),
+      inp("Control 2 X"), inp("Control 2 Y"), inp("BinSize", "Value", [-1]),
+      out("Layer", "Generic"),
+    ],
+    evaluate: (ctx) => {
+      // Như gốc: BinSize chia đỉnh thành bin, mỗi bin một layer,
+      // transform/renderState theo chỉ số bin, đỉnh lấy modulo spread
+      const transforms = gen(ctx, "Transform");
+      const binSizes = num(ctx, "BinSize");
+      const fields = ["X", "Y", "Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"];
+      const maxSpread = Math.max(
+        transforms.count, binSizes.count,
+        ...fields.map((f) => num(ctx, f).count),
+      );
+      const layers: Layer[] = [];
+      let binNum = 0;
+      let subIndex = 0;
+      let current: Layer | null = null;
+      const binSizeAt = (i: number) => (binSizes.get(i) as number) ?? -1;
+      for (
+        let j = 0;
+        j < maxSpread ||
+        (binSizeAt(0) > 0 && (subIndex > 0 || (transforms.count > 0 && binNum % transforms.count > 0)));
+        j++
+      ) {
+        if (subIndex === 0) {
+          current = {
+            kind: "bezier",
+            transform: transforms.count > 0 ? transforms.get(binNum) : T.identity(),
+            renderState: gen(ctx, "Render State").get(binNum) ?? null,
+            spreads: Object.fromEntries(fields.map((f) => [f, [] as unknown[]])),
+          };
+          layers.push(current);
+        }
+        const spreads = (current as Layer).spreads as Record<string, unknown[]>;
+        for (const f of fields) {
+          (spreads[f] as unknown[]).push(num(ctx, f).get(j) ?? 0);
+        }
+        subIndex++;
+        if (binSizeAt(0) > 0 && subIndex >= binSizeAt(binNum)) {
+          binNum++;
+          subIndex = 0;
+        }
+        if (j > 100000) break;
+      }
+      return { Layer: spreadFrom(layers) };
+    },
+  });
+}
+
 function renderStateNode(id: string, name: string, extraPins: PinDef[]): NodeDef {
   return def({
     id, name, category: "Canvas RenderState", family: "map", nilPolicy: "handle",
@@ -545,10 +603,7 @@ export function registerExtra(registry: Registry): Registry {
     inp("Text", "String", [""]), inp("Font", "String", [""]), inp("Align", "Enum", ["Left"]),
     inp("Baseline", "Enum", ["Alphabetic"]), inp("Color", "Color", []),
   ]), ["Text (Canvas VVVVjs)"]);
-  r(layerNode("bezier-canvas", "BezierCurve (Canvas VVVVjs)", "bezier", [
-    inp("X"), inp("Y"), inp("Control 1 X"), inp("Control 1 Y"),
-    inp("Control 2 X"), inp("Control 2 Y"), inp("BinSize", "Value", [-1]),
-  ]), ["BezierCurve (Canvas VVVVjs)"]);
+  r(bezierNode(), ["BezierCurve (Canvas VVVVjs)"]);
 
   r(def({
     id: "group-canvas", name: "Group (Canvas VVVVjs)", category: "Canvas",

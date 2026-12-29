@@ -290,16 +290,17 @@ export class CanvasRenderer {
         const c1y = spreads["Control 1 Y"] ?? [];
         const c2x = spreads["Control 2 X"] ?? [];
         const c2y = spreads["Control 2 Y"] ?? [];
+        // Điểm kiểm soát tương đối như gốc: c1[i-1]+p[i-1], c2[i]+p[i]
         ctx.beginPath();
-        for (let i = 0; i + 1 < xs.length; i++) {
-          if (i === 0) ctx.moveTo(xs[0] as number, ys[0] as number);
+        if (xs.length > 0) ctx.moveTo(xs[0] as number, ys[0] as number);
+        for (let i = 1; i < xs.length; i++) {
           ctx.bezierCurveTo(
-            c1x[i] ?? xs[i] as number,
-            c1y[i] ?? ys[i] as number,
-            c2x[i] ?? xs[i + 1] as number,
-            c2y[i] ?? ys[i + 1] as number,
-            xs[i + 1] as number,
-            ys[i + 1] as number,
+            (c1x[i - 1] ?? 0) + (xs[i - 1] as number),
+            (c1y[i - 1] ?? 0) + (ys[i - 1] as number),
+            (c2x[i] ?? 0) + (xs[i] as number),
+            (c2y[i] ?? 0) + (ys[i] as number),
+            xs[i] as number,
+            ys[i] as number,
           );
         }
         if (state.fill || state.gradient) {
