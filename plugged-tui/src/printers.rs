@@ -1,7 +1,7 @@
 //! Printers on this computer: name, driver, port, status.
 //!
 //! Windows reads the spooler directly (EnumPrintersW /
-//! EnumPrinterDriversW level 6 / GetDefaultPrinterW in winspool.drv) â€” no
+//! EnumPrinterDriversW level 6 / GetDefaultPrinterW in winspool.drv) — no
 //! PowerShell, no WMI. Rename goes through OpenPrinterW +
 //! SetPrinterW level 2 with the name pointer patched, which needs
 //! PRINTER_ACCESS_ADMINISTER; failure is reported, never a crash.
@@ -100,7 +100,7 @@ pub struct Printer {
     pub driver_version: Option<String>,
     pub port: String,
     pub state: PrinterState,
-    /// Raw status words (paused, paper out, â€¦), empty when ready.
+    /// Raw status words (paused, paper out, …), empty when ready.
     pub status_detail: String,
     pub is_default: bool,
     pub shared: bool,
@@ -165,7 +165,7 @@ pub fn rename(old: &str, new: &str) -> Result<(), String> {
     {
         let _ = old;
         Err(
-            "Renaming a CUPS queue is not supported â€” delete and re-add it in system settings"
+            "Renaming a CUPS queue is not supported — delete and re-add it in system settings"
                 .into(),
         )
     }
@@ -423,7 +423,7 @@ mod windows_impl {
                 }
                 let driver = wstr(ptr_at(base, 32));
                 let attributes = u32_at(base, 104);
-                let status = u32_at(base, 124); // after Attributes/Priority/â€¦/UntilTime
+                let status = u32_at(base, 124); // after Attributes/Priority/…/UntilTime
                 let (state, detail) = status_words(status, attributes);
                 let driver_info = infos.get(&driver).cloned().unwrap_or_default();
                 out.push(Printer {
@@ -497,7 +497,7 @@ mod windows_impl {
 
     fn error_message(what: &str, code: u32) -> String {
         match code {
-            5 => format!("Cannot {what}: access denied â€” renaming needs administrator rights"),
+            5 => format!("Cannot {what}: access denied — renaming needs administrator rights"),
             1801 => format!("Cannot {what}: invalid printer name"),
             1797 => format!("Cannot {what}: unknown printer driver"),
             _ => format!("Cannot {what}: Windows error {code}"),
@@ -570,8 +570,8 @@ mod cups_impl {
                 }
             }
         }
-        // lpstat -p: "printer NAME is idle.  enabled since â€¦"
-        //            "printer NAME disabled since â€¦ - reason"
+        // lpstat -p: "printer NAME is idle.  enabled since …"
+        //            "printer NAME disabled since … - reason"
         let mut out = Vec::new();
         for line in run(&["-p"]).lines() {
             let Some(rest) = line.strip_prefix("printer ") else {
