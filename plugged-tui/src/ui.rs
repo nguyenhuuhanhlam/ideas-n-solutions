@@ -107,7 +107,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(3), // KPI strip
-            Constraint::Length(2), // views row + bus filter row
+            Constraint::Length(2), // views row + sub-item row
             Constraint::Min(5),    // body
             Constraint::Length(1), // find box / status
             Constraint::Length(1), // keys
@@ -130,7 +130,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_status(frame, app, rows[3]);
     frame.render_widget(
         Paragraph::new(
-            " ↑↓ move · Tab view · b bus · / find · r rescan · x report · c copy · K end task · E eject · ? help · q quit",
+            " ↑↓ move · Tab view · 1-9 sub · b cycle sub · / find · r rescan · x report · c copy · K end task · E eject · ? help · q quit",
         )
         .style(st(DIM)),
         rows[4],
@@ -204,34 +204,46 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
     }
     frame.render_widget(Paragraph::new(Line::from(spans)).style(st(FG)), rows[0]);
 
-    let mut spans: Vec<Span> = vec![Span::styled(" BUS ", st(FAINT))];
-    let buses: Vec<Option<Bus>> = std::iter::once(None)
-        .chain(Bus::ALL.into_iter().map(Some))
+    frame.render_widget(
+        Paragraph::new(Line::from(sub_row_spans(app))).style(st(FG)),
+        rows[1],
+    );
+}
+
+/// The sub-item row under the main tabs: it changes with the view,
+/// keys 1-9 select, and a view with no sub-items shows "---" so
+/// the layout never jumps.
+fn sub_row_spans(app: &App) -> Vec<Span<'static>> {
+    let items = app.view.sub_items();
+    let labels: Vec<String> = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| {
+            if app.view == View::Leftovers && i > 0 {
+                if let Some(l) = &app.leftovers {
+                    let n = [l.ghosts.len(), l.paired.len(), l.packages.len()][i - 1];
+                    return format!(" {} {}({}) ", i + 1, item, n);
+                }
+            }
+            format!(" {} {} ", i + 1, item)
+        })
         .collect();
-    for bus in buses {
-        let label = match bus {
-            None => " ALL ".to_string(),
-            Some(b) => format!(" {} ", b.label().to_uppercase()),
-        };
-        spans.push(Span::styled(
-            label,
-            if bus == app.bus {
-                bold(BRIGHT)
-            } else {
-                st(FAINT)
-            },
-        ));
+    sub_spans(&labels, app.sub_of(app.view))
+}
+
+fn sub_spans(labels: &[String], selected: usize) -> Vec<Span<'static>> {
+    if labels.is_empty() {
+        return vec![Span::styled(" --- ", st(FAINT))];
     }
-    if matches!(
-        app.view,
-        View::Leftovers | View::Fleet | View::Apps | View::Net
-    ) {
+    let mut spans = Vec::new();
+    for (i, label) in labels.iter().enumerate() {
         spans.push(Span::styled(
-            "  (bus filter does not apply here)",
-            st(FAINT),
+            label.clone(),
+            if i == selected { reversed() } else { st(FAINT) },
         ));
+        spans.push(Span::styled(" ", st(FG)));
     }
-    frame.render_widget(Paragraph::new(Line::from(spans)).style(st(FG)), rows[1]);
+    spans
 }
 
 fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
@@ -833,7 +845,18 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
                 ),
                 st(FAINT),
             )));
-            for slot in &board.slots {
+            let bottlenecks = app.sub_of(View::Board) == 1;
+            if bottlenecks {
+                lines.push(Line::from(Span::styled(
+                    "Slots in use on chipset lanes, and slow devices below.",
+                    st(DIM),
+                )));
+            }
+            for slot in board.slots.iter().filter(|slot| {
+                !bottlenecks
+                    || (slot.in_use
+                        && matches!(slot.lanes_from, Some(plugged_core::LaneSource::Chipset)))
+            }) {
                 let kind = format!("{:?}", slot.kind).to_uppercase();
                 let state = if slot.in_use { "IN USE" } else { "FREE" };
                 let from = slot
@@ -867,7 +890,11 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
     }
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled("PCIe LANE SOURCES", st(FAINT))));
-    for d in app.snap.connected().filter(|d| d.lanes_from.is_some()) {
+    for d in app
+        .snap
+        .connected()
+        .filter(|d| d.lanes_from.is_some() && (app.sub_of(View::Board) == 0 || d.is_slow()))
+    {
         let speed = d
             .running
             .map(|s| format!(" · {}", s.short()))
@@ -900,7 +927,8 @@ fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
     if !app.snap.notes.is_empty() {
         lines.push(Line::from(""));
     }
-    if app.log_lines.is_empty() {
+    let log_lines = app.filtered_log();
+    if log_lines.is_empty() {
         lines.push(Line::from(Span::styled(
             "No connect / disconnect / speed-change events yet this session.",
             st(DIM),
@@ -911,9 +939,9 @@ fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
         )));
     }
     let visible = area.height.saturating_sub(2) as usize;
-    let start = app.log_lines.len().saturating_sub(visible.max(1));
-    for line in app.log_lines.iter().skip(start) {
-        lines.push(Line::from(Span::styled(line.clone(), st(FG))));
+    let start = log_lines.len().saturating_sub(visible.max(1));
+    for line in log_lines.iter().skip(start) {
+        lines.push(Line::from(Span::styled((*line).clone(), st(FG))));
     }
     frame.render_widget(
         Paragraph::new(lines)
@@ -1696,13 +1724,14 @@ fn draw_help(frame: &mut Frame, area: Rect) {
             "  Tab / Shift+Tab  view: Devices Issues Ports Leftovers Fleet Apps Net Board Log",
         ),
         Line::from("  Shift+P / Shift+N  jump to Apps / Net"),
-        Line::from("  b / B         bus filter      /           find box"),
+        Line::from("  1-9           sub-item of this view (row under the tabs)"),
+        Line::from("  b / B         cycle sub-item  /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
         Line::from("  Enter         issue → device  x           export report .md"),
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
         Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
-        Line::from("  l / o         all/listen/outgoing / sort (Net view)"),
+        Line::from("  l / o         all/listen/outgoing/udp / sort (Net view)"),
         Line::from("  ?             this help"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),
@@ -1877,6 +1906,31 @@ mod tests {
         assert!(text.contains("OPEN PORTS"), "{text}");
         assert!(text.contains("LISTEN :8080"), "{text}");
         assert!(text.contains('×'), "{text}");
+    }
+
+    #[test]
+    fn sub_row_changes_per_view() {
+        let mut app = demo_app();
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("1 ALL"), "{text}");
+        assert!(text.contains("2 USB"), "{text}");
+        assert!(text.contains("9 System"), "{text}");
+        app.view = View::Issues;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("2 SLOW LINKS"), "{text}");
+        app.view = View::Net;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("4 UDP"), "{text}");
+        app.view = View::Log;
+        let (text, _) = render(&app, 132, 38);
+        assert!(text.contains("3 ERRORS"), "{text}");
+    }
+
+    #[test]
+    fn sub_row_placeholder_when_no_sub_items() {
+        let spans = sub_spans(&[], 0);
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0].content.as_ref(), " --- ");
     }
 
     #[test]

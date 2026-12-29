@@ -192,6 +192,7 @@ pub enum NetFilter {
     All,
     ListenOnly,
     OutgoingOnly,
+    UdpOnly,
 }
 
 impl NetFilter {
@@ -199,7 +200,8 @@ impl NetFilter {
         match self {
             NetFilter::All => NetFilter::ListenOnly,
             NetFilter::ListenOnly => NetFilter::OutgoingOnly,
-            NetFilter::OutgoingOnly => NetFilter::All,
+            NetFilter::OutgoingOnly => NetFilter::UdpOnly,
+            NetFilter::UdpOnly => NetFilter::All,
         }
     }
     pub fn label(self) -> &'static str {
@@ -207,6 +209,7 @@ impl NetFilter {
             NetFilter::All => "ALL",
             NetFilter::ListenOnly => "LISTEN ONLY",
             NetFilter::OutgoingOnly => "OUTGOING ONLY",
+            NetFilter::UdpOnly => "UDP ONLY",
         }
     }
 }
@@ -220,6 +223,7 @@ pub fn rows(log: &InteractionLog, filter: NetFilter, sort: NetSort, query: &str)
             NetFilter::All => true,
             NetFilter::ListenOnly => e.listening,
             NetFilter::OutgoingOnly => !e.listening,
+            NetFilter::UdpOnly => e.proto == "UDP",
         })
         .filter(|e| {
             q.is_empty()

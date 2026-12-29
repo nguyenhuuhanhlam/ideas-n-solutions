@@ -131,7 +131,43 @@ pub fn refresh_with_cpu(sys: &mut System) -> Vec<ProcRow> {
     refresh(sys)
 }
 
-pub fn rows(procs: &[ProcRow], grouped: bool, sort: ProcSort, query: &str) -> Vec<AppRow> {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AppClass {
+    User,
+    System,
+    Background,
+}
+
+/// User apps are running, non-system programs; System is protected /
+/// Windows-directory processes; Background is the rest (sleeping or
+/// stopped non-system processes).
+pub fn class_of(row: &ProcRow) -> AppClass {
+    let exe = row.exe.as_deref().unwrap_or("").to_lowercase();
+    if protection(row).is_some()
+        || exe.contains("\\windows\\system32\\")
+        || exe.contains("\\windows\\syswow64\\")
+    {
+        AppClass::System
+    } else if row.status == "Run" {
+        AppClass::User
+    } else {
+        AppClass::Background
+    }
+}
+
+pub fn rows(
+    procs: &[ProcRow],
+    grouped: bool,
+    sort: ProcSort,
+    query: &str,
+    class: Option<AppClass>,
+) -> Vec<AppRow> {
+    let procs: Vec<ProcRow> = procs
+        .iter()
+        .filter(|p| class.is_none_or(|c| class_of(p) == c))
+        .cloned()
+        .collect();
+    let procs = &procs[..];
     let q = query.to_lowercase();
     let hit = |name: &str, pid: u32| {
         q.is_empty() || name.to_lowercase().contains(&q) || pid.to_string().contains(&q)
@@ -254,14 +290,14 @@ mod tests {
             proc(12, "Code.exe", 5.0, 900_000_000),
             proc(4, "System", 1.0, 10_000_000),
         ];
-        let grouped = rows(&procs, true, ProcSort::Cpu, "");
+        let grouped = rows(&procs, true, ProcSort::Cpu, "", None);
         assert_eq!(grouped.len(), 3);
         assert_eq!(grouped[0].name, "chrome.exe");
         assert_eq!(grouped[0].pids.len(), 2);
         assert_eq!(grouped[0].cpu, 50.0);
-        let by_mem = rows(&procs, true, ProcSort::Mem, "");
+        let by_mem = rows(&procs, true, ProcSort::Mem, "", None);
         assert_eq!(by_mem[0].name, "Code.exe");
-        let filtered = rows(&procs, false, ProcSort::Pid, "chrome");
+        let filtered = rows(&procs, false, ProcSort::Pid, "chrome", None);
         assert_eq!(filtered.len(), 2);
         assert!(protection(&procs[3]).is_some());
         assert!(protection(&proc(std::process::id(), "plugged-tui.exe", 0.0, 0)).is_some());

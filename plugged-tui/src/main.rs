@@ -47,7 +47,7 @@ USAGE
   plugged-tui report [--md|--json|--csv] [--to DIR]
                                --to writes <host>.json into a Fleet folder
   plugged-tui --frame [WxH] [--view devices|issues|ports|leftovers|fleet|apps|net|board|log]
-              [--bus usb] [--query bus:usb] [--demo]
+              [--bus usb] [--sub 1-9] [--query bus:usb] [--demo]
                                print one TUI frame as text
   plugged-tui --help | --version
 
@@ -364,6 +364,7 @@ fn print_plain(args: &[&str], demo: bool) {
 /// Render one frame to stdout as text — for screenshots and checks.
 fn print_frame(args: &[&str], demo: bool) {
     let (mut w, mut h) = (132u16, 38u16);
+    let mut sub_arg: Option<usize> = None;
     let mut app = scanned_app(demo);
     let mut i = 1;
     while i < args.len() {
@@ -378,6 +379,34 @@ fn print_frame(args: &[&str], demo: bool) {
                 app.bus = Bus::ALL
                     .into_iter()
                     .find(|b| b.label().eq_ignore_ascii_case(args[i + 1]));
+                if let Some(bus) = app.bus {
+                    let names = [
+                        "",
+                        "usb",
+                        "pcie",
+                        "nvme",
+                        "ram",
+                        "bluetooth",
+                        "display",
+                        "network",
+                        "system",
+                    ];
+                    let key = match bus {
+                        Bus::Storage => "nvme",
+                        Bus::Memory => "ram",
+                        other => other.label(),
+                    };
+                    if let Some(pos) = names.iter().position(|n| n.eq_ignore_ascii_case(key)) {
+                        app.sub[View::Devices.index()] = pos;
+                    }
+                }
+                i += 2;
+            }
+            "--sub" if i + 1 < args.len() => {
+                sub_arg = args[i + 1]
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| n.checked_sub(1));
                 i += 2;
             }
             "--query" if i + 1 < args.len() => {
@@ -398,6 +427,9 @@ fn print_frame(args: &[&str], demo: bool) {
                 i += 1;
             }
         }
+    }
+    if let Some(index) = sub_arg {
+        app.select_sub(index);
     }
     if app.view == View::Leftovers {
         app.load_leftovers_sync();
@@ -686,6 +718,11 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
     }
 
     match code {
+        // Sub-item of the current view. Modal/search/fleet-input
+        // modes returned above, so digits type normally there.
+        KeyCode::Char(c @ '1'..='9') if !modifiers.contains(KeyModifiers::CONTROL) => {
+            app.select_sub(c as usize - '1' as usize);
+        }
         KeyCode::Char('q') => return true,
         KeyCode::Esc => {
             if app.query.is_empty() {
@@ -726,6 +763,7 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
         KeyCode::Char('l') if app.view == View::Net => {
             let keep = app.selected_net().map(|e| (e.app, e.endpoint));
             app.net_filter = app.net_filter.next();
+            app.sync_net_sub();
             app.selected = 0;
             if let Some((name, endpoint)) = keep {
                 if let Some(i) = app
@@ -740,6 +778,7 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 crate::net::NetFilter::All => "All connections".into(),
                 crate::net::NetFilter::ListenOnly => "Open ports only".into(),
                 crate::net::NetFilter::OutgoingOnly => "Outgoing connections only".into(),
+                crate::net::NetFilter::UdpOnly => "UDP sockets only".into(),
             };
         }
         KeyCode::Char('o') if app.view == View::Net => {

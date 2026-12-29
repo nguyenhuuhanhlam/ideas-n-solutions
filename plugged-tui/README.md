@@ -54,8 +54,18 @@ cargo build --release
 | `↑↓` / `j k` | move |
 | `Tab` / `Shift+Tab` | view: Devices · Issues · Ports · Leftovers · Fleet · Apps · Net · Board · Log |
 | `Shift+P` / `Shift+N` | jump straight to Apps / Net |
-| `b` / `B` | bus filter (All, System, Memory, USB, PCIe, …) |
+| `1`–`9` | sub-item of the current view (row under the tabs; each view remembers its own) |
+| `b` / `B` | cycle the current view's sub-item |
 | `/` | find box — `bus:usb is:slow speed:<5g`, plain words, `-bus:bluetooth` |
+
+Sub-items per view: Devices `ALL USB PCIe NVMe RAM Bluetooth Display
+Network System` · Issues `ALL SLOW LINKS PROBLEMS WARNINGS` · Ports
+`ALL FREE OCCUPIED USB-C USB-A` · Leftovers `ALL GHOST DEVICES
+BLUETOOTH PAIRED DRIVER PACKAGES` (with counts) · Fleet `ALL MACHINES
+PROBLEMS FIRST ONLINE` · Apps `ALL USER APPS SYSTEM BACKGROUND` · Net
+`ALL LISTEN OUTGOING UDP` · Board `ALL BOTTLENECKS` · Log `ALL EVENTS
+ERRORS`. A view with no sub-items would show `---` so the layout never
+jumps. Digits type normally in the find box / Fleet folder input.
 | `r` / `F5` | rescan (also automatic on plug/unplug) |
 | `h` | show hidden / software devices |
 | `Enter` | on an issue: open that device |

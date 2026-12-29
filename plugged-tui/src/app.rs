@@ -72,6 +72,42 @@ impl View {
         View::ALL[(i + 1) % View::ALL.len()]
     }
 
+    pub fn index(self) -> usize {
+        View::ALL.iter().position(|v| *v == self).unwrap_or(0)
+    }
+
+    /// Sub-items shown in the row under the main tabs for this view.
+    /// Keys 1-9 select them; every view remembers its own choice.
+    /// An empty list would render as "---" so the layout never jumps.
+    pub fn sub_items(self) -> &'static [&'static str] {
+        match self {
+            View::Devices => &[
+                "ALL",
+                "USB",
+                "PCIe",
+                "NVMe",
+                "RAM",
+                "Bluetooth",
+                "Display",
+                "Network",
+                "System",
+            ],
+            View::Issues => &["ALL", "SLOW LINKS", "PROBLEMS", "WARNINGS"],
+            View::Ports => &["ALL", "FREE", "OCCUPIED", "USB-C", "USB-A"],
+            View::Leftovers => &[
+                "ALL",
+                "GHOST DEVICES",
+                "BLUETOOTH PAIRED",
+                "DRIVER PACKAGES",
+            ],
+            View::Fleet => &["ALL MACHINES", "PROBLEMS FIRST", "ONLINE"],
+            View::Apps => &["ALL", "USER APPS", "SYSTEM", "BACKGROUND"],
+            View::Net => &["ALL", "LISTEN", "OUTGOING", "UDP"],
+            View::Board => &["ALL", "BOTTLENECKS"],
+            View::Log => &["ALL", "EVENTS", "ERRORS"],
+        }
+    }
+
     pub fn prev(self) -> View {
         let i = View::ALL.iter().position(|v| *v == self).unwrap_or(0);
         View::ALL[(i + View::ALL.len() - 1) % View::ALL.len()]
@@ -142,6 +178,9 @@ pub struct App {
     pub snap: Snapshot,
     pub issues: Vec<Issue>,
     pub view: View,
+    /// Selected sub-item index per view (keys 1-9).
+    pub sub: [usize; 9],
+    /// Devices bus filter, derived from the Devices sub-item.
     /// None = every bus.
     pub bus: Option<Bus>,
     pub query: String,
@@ -202,6 +241,7 @@ impl App {
             snap: Snapshot::default(),
             issues: Vec::new(),
             view: View::Devices,
+            sub: [0; 9],
             bus: None,
             query: String::new(),
             searching: false,
@@ -425,8 +465,15 @@ impl App {
 
     pub fn filtered_issues(&self) -> Vec<&Issue> {
         let q = self.query.to_lowercase();
+        let sub = self.sub_of(View::Issues);
         self.issues
             .iter()
+            .filter(|i| match sub {
+                1 => format!("{:?}", i.kind) == "Speed",
+                2 => i.severity == Severity::Bad,
+                3 => i.severity == Severity::Warn,
+                _ => true,
+            })
             .filter(|i| {
                 q.is_empty()
                     || i.title.to_lowercase().contains(&q)
@@ -438,11 +485,18 @@ impl App {
     /// Free ports first, then the rest, each by name.
     pub fn filtered_ports(&self) -> Vec<&Port> {
         let q = self.query.to_lowercase();
+        let sub = self.sub_of(View::Ports);
         let mut out: Vec<&Port> = self
             .snap
             .ports
             .iter()
-            .filter(|p| self.bus.is_none_or(|b| p.bus == b))
+            .filter(|p| match sub {
+                1 => self.port_free(p),
+                2 => !self.port_free(p),
+                3 => format!("{:?}", p.kind) == "UsbC",
+                4 => format!("{:?}", p.kind) == "UsbA",
+                _ => true,
+            })
             .filter(|p| {
                 q.is_empty()
                     || p.name.to_lowercase().contains(&q)
@@ -512,6 +566,7 @@ impl App {
         };
         let id = issue.device.clone();
         self.view = View::Devices;
+        self.sub[View::Devices.index()] = 0;
         self.bus = None;
         self.query.clear();
         if let Some(pos) = self.filtered_devices().iter().position(|d| d.id == id) {
@@ -520,19 +575,71 @@ impl App {
         self.detail_scroll = 0;
     }
 
+    pub fn sub_of(&self, view: View) -> usize {
+        self.sub[view.index()].min(view.sub_items().len().saturating_sub(1))
+    }
+
+    /// Bus behind a Devices sub-item index.
+    fn device_bus(index: usize) -> Option<Bus> {
+        match index {
+            1 => Some(Bus::Usb),
+            2 => Some(Bus::Pcie),
+            3 => Some(Bus::Storage),
+            4 => Some(Bus::Memory),
+            5 => Some(Bus::Bluetooth),
+            6 => Some(Bus::Display),
+            7 => Some(Bus::Network),
+            8 => Some(Bus::System),
+            _ => None,
+        }
+    }
+
+    /// Select sub-item `index` (0-based) of the current view.
+    pub fn select_sub(&mut self, index: usize) {
+        let items = self.view.sub_items();
+        if index >= items.len() {
+            return;
+        }
+        self.sub[self.view.index()] = index;
+        if self.view == View::Devices {
+            self.bus = Self::device_bus(index);
+        }
+        if self.view == View::Net {
+            self.net_filter = match index {
+                1 => crate::net::NetFilter::ListenOnly,
+                2 => crate::net::NetFilter::OutgoingOnly,
+                3 => crate::net::NetFilter::UdpOnly,
+                _ => crate::net::NetFilter::All,
+            };
+        }
+        self.selected = 0;
+        self.detail_scroll = 0;
+        self.status = format!("{} · {}", self.view.label(), items[index]);
+        self.clamp_selection();
+    }
+
+    /// Keep the Net sub-item in step when 'l' cycles the filter.
+    pub fn sync_net_sub(&mut self) {
+        self.sub[View::Net.index()] = match self.net_filter {
+            crate::net::NetFilter::All => 0,
+            crate::net::NetFilter::ListenOnly => 1,
+            crate::net::NetFilter::OutgoingOnly => 2,
+            crate::net::NetFilter::UdpOnly => 3,
+        };
+    }
+
+    /// Cycle the current view's sub-item (b / B).
     pub fn cycle_bus(&mut self, forward: bool) {
-        let all: Vec<Option<Bus>> = std::iter::once(None)
-            .chain(Bus::ALL.into_iter().map(Some))
-            .collect();
-        let i = all.iter().position(|b| *b == self.bus).unwrap_or(0);
-        let n = all.len();
-        self.bus = all[if forward {
+        let n = self.view.sub_items().len();
+        if n == 0 {
+            return;
+        }
+        let i = self.sub_of(self.view);
+        self.select_sub(if forward {
             (i + 1) % n
         } else {
             (i + n - 1) % n
-        }];
-        self.selected = 0;
-        self.detail_scroll = 0;
+        });
     }
 
     /// Read leftovers now (plain commands and frame dumps; the TUI loads
@@ -616,12 +723,18 @@ impl App {
                 .cmp(&l.packages[*b].care())
                 .then_with(|| l.packages[*a].inf.cmp(&l.packages[*b].inf))
         });
-        ghosts
-            .into_iter()
-            .map(LeftoverRow::Ghost)
-            .chain(paired.into_iter().map(LeftoverRow::Paired))
-            .chain(packages.into_iter().map(LeftoverRow::Package))
-            .collect()
+        let sub = self.sub_of(View::Leftovers);
+        let mut out = Vec::new();
+        if sub == 0 || sub == 1 {
+            out.extend(ghosts.into_iter().map(LeftoverRow::Ghost));
+        }
+        if sub == 0 || sub == 2 {
+            out.extend(paired.into_iter().map(LeftoverRow::Paired));
+        }
+        if sub == 0 || sub == 3 {
+            out.extend(packages.into_iter().map(LeftoverRow::Package));
+        }
+        out
     }
 
     pub fn selected_leftover(&self) -> Option<LeftoverRow> {
@@ -669,7 +782,10 @@ impl App {
 
     pub fn filtered_fleet(&self) -> Vec<&Host> {
         let q = self.query.to_lowercase();
-        self.fleet
+        let sub = self.sub_of(View::Fleet);
+        let now = now_unix();
+        let mut out: Vec<&Host> = self
+            .fleet
             .as_deref()
             .unwrap_or(&[])
             .iter()
@@ -678,7 +794,15 @@ impl App {
                     || h.host.to_lowercase().contains(&q)
                     || h.issues.iter().any(|i| i.title.to_lowercase().contains(&q))
             })
-            .collect()
+            .filter(|h| sub != 2 || now.saturating_sub(h.generated_at) <= 2 * 86_400)
+            .collect();
+        if sub == 1 {
+            out.sort_by(|a, b| {
+                let score = |h: &Host| h.count(Severity::Bad) * 10 + h.count(Severity::Warn);
+                score(b).cmp(&score(a)).then_with(|| a.host.cmp(&b.host))
+            });
+        }
+        out
     }
 
     pub fn selected_host(&self) -> Option<&Host> {
@@ -766,12 +890,39 @@ impl App {
     }
 
     pub fn app_rows(&self) -> Vec<crate::apps::AppRow> {
+        let class = match self.sub_of(View::Apps) {
+            1 => Some(crate::apps::AppClass::User),
+            2 => Some(crate::apps::AppClass::System),
+            3 => Some(crate::apps::AppClass::Background),
+            _ => None,
+        };
         crate::apps::rows(
             &self.procs,
             self.procs_grouped,
             self.procs_sort,
             &self.query,
+            class,
         )
+    }
+
+    /// Log lines kept by the Log sub-item (ALL / EVENTS / ERRORS).
+    pub fn filtered_log(&self) -> Vec<&String> {
+        let sub = self.sub_of(View::Log);
+        self.log_lines
+            .iter()
+            .filter(|line| {
+                let upper = line.to_uppercase();
+                let error = upper.contains("FAIL")
+                    || upper.contains("ERROR")
+                    || upper.contains("REFUSED")
+                    || upper.contains("DROPOUT");
+                match sub {
+                    1 => !error,
+                    2 => error,
+                    _ => true,
+                }
+            })
+            .collect()
     }
 
     pub fn selected_app(&self) -> Option<crate::apps::AppRow> {
@@ -1042,10 +1193,88 @@ mod tests {
     }
 
     #[test]
+    fn sub_items_filter_and_remember() {
+        let mut app = demo_app();
+        // Devices: 2 = USB only, remembered across views.
+        app.select_sub(1);
+        assert!(app.filtered_devices().iter().all(|d| d.bus == Bus::Usb));
+        app.view = View::Issues;
+        app.select_sub(1); // SLOW LINKS
+        assert!(app
+            .filtered_issues()
+            .iter()
+            .all(|i| format!("{:?}", i.kind) == "Speed"));
+        assert!(!app.filtered_issues().is_empty());
+        app.select_sub(2); // PROBLEMS
+        assert!(app
+            .filtered_issues()
+            .iter()
+            .all(|i| i.severity == Severity::Bad));
+        app.view = View::Devices;
+        assert_eq!(app.sub_of(View::Devices), 1, "Devices sub remembered");
+        assert_eq!(app.sub_of(View::Issues), 2, "Issues sub remembered");
+        // Ports: FREE / USB-C
+        app.view = View::Ports;
+        app.select_sub(1);
+        assert!(app.filtered_ports().iter().all(|p| app.port_free(p)));
+        app.select_sub(3);
+        assert!(app
+            .filtered_ports()
+            .iter()
+            .all(|p| format!("{:?}", p.kind) == "UsbC"));
+        assert_eq!(app.filtered_ports().len(), 2);
+        // Leftovers groups
+        app.load_leftovers_sync();
+        app.view = View::Leftovers;
+        app.select_sub(3);
+        assert!(app
+            .filtered_leftovers()
+            .iter()
+            .all(|r| matches!(r, LeftoverRow::Package(_))));
+        // Fleet online drops the 3-day-old NAS
+        app.load_fleet_sync();
+        app.view = View::Fleet;
+        app.select_sub(2);
+        assert!(app.filtered_fleet().iter().all(|h| h.host != "NAS-DEMO"));
+        app.select_sub(1);
+        assert_eq!(app.filtered_fleet()[0].host, "DESKTOP-DEMO");
+        // Apps classes
+        app.refresh_apps();
+        app.view = View::Apps;
+        app.select_sub(2);
+        assert!(app.app_rows().iter().any(|r| r.name == "svchost.exe"));
+        assert!(app.app_rows().iter().all(|r| r.name != "chrome.exe"));
+        app.select_sub(1);
+        assert!(app.app_rows().iter().any(|r| r.name == "chrome.exe"));
+        // Net UDP
+        for _ in 0..3 {
+            app.refresh_net();
+        }
+        app.view = View::Net;
+        app.select_sub(3);
+        assert!(!app.net_rows().is_empty());
+        assert!(app.net_rows().iter().all(|e| e.proto == "UDP"));
+        // Log errors
+        app.log_lines = vec![
+            "10:00:00 CONNECTED  Mouse".into(),
+            "10:01:00 END TASK  x - 0 ended, 1 refused".into(),
+        ];
+        app.view = View::Log;
+        app.select_sub(2);
+        assert_eq!(app.filtered_log().len(), 1);
+        app.select_sub(1);
+        assert_eq!(app.filtered_log().len(), 1);
+        // Out-of-range sub is ignored
+        app.select_sub(8);
+        assert_eq!(app.sub_of(View::Log), 1);
+    }
+
+    #[test]
     fn bus_cycle_and_jump() {
         let mut app = demo_app();
         app.cycle_bus(true);
-        assert_eq!(app.bus, Some(Bus::System));
+        assert_eq!(app.bus, Some(Bus::Usb));
+        assert_eq!(app.sub_of(View::Devices), 1);
         app.view = View::Issues;
         app.selected = 0;
         app.jump_to_selected_issue_device();
