@@ -77,7 +77,9 @@ jumps. Digits type normally in the find box / Fleet folder input.
 | `K` / `Del` | in Apps: end task (asks first; system processes protected) |
 | `t` / `o` | in Apps: grouped/each process, cycle sort CPU/memory/name/PID |
 | `Shift+J/K` | scroll detail panel |
-| `?` | help |
+| mouse | click a tab / sub-item / row to select; wheel scrolls the list (over the detail panel: scrolls detail); double-click a row runs its primary action (Printers: rename, Issues: open device, Apps: end task — all still ask first where destructive); click `[Y]`/`[N]` in confirmation dialogs |
+| `m` | mouse on/off (default on; off restores terminal text selection/copy) |
+| `?` | help (click closes) |
 | `q` | quit |
 
 ## Views

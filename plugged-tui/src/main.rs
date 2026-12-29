@@ -18,7 +18,10 @@ mod ui;
 
 use app::{App, View};
 use crossterm::{
-    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+        MouseButton, MouseEvent, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -526,9 +529,23 @@ fn run_tui(demo: bool) -> std::process::ExitCode {
     };
     let mut pending_rescan: Option<Instant> = None;
 
+    // Restore the terminal even on panic: raw mode, alternate screen
+    // and mouse capture must never leak into the user's shell.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        disable_raw_mode().ok();
+        execute!(
+            std::io::stdout(),
+            DisableMouseCapture,
+            LeaveAlternateScreen,
+            crossterm::cursor::Show
+        )
+        .ok();
+        default_hook(info);
+    }));
     enable_raw_mode().expect("raw mode");
     let mut stdout = std::io::stdout();
-    execute!(stdout, EnterAlternateScreen).expect("alternate screen");
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture).expect("alternate screen");
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend).expect("terminal");
 
@@ -546,7 +563,12 @@ fn run_tui(demo: bool) -> std::process::ExitCode {
     );
 
     disable_raw_mode().ok();
-    execute!(terminal.backend_mut(), LeaveAlternateScreen).ok();
+    execute!(
+        terminal.backend_mut(),
+        DisableMouseCapture,
+        LeaveAlternateScreen
+    )
+    .ok();
     terminal.show_cursor().ok();
 
     match result {
@@ -568,6 +590,8 @@ fn event_loop(
     frx: &mpsc::Receiver<Vec<plugged_core::fleet::Host>>,
     pending_rescan: &mut Option<Instant>,
 ) -> std::io::Result<()> {
+    let mut mouse_applied = true; // capture enabled in run_tui
+    let mut last_click: Option<(Instant, u16, u16, usize)> = None;
     loop {
         terminal.draw(|f| ui::draw(f, app))?;
         if !app.scanned {
@@ -664,14 +688,27 @@ fn event_loop(
         if !event::poll(Duration::from_millis(100))? {
             continue;
         }
-        let Event::Key(key) = event::read()? else {
-            continue;
-        };
-        if key.kind == KeyEventKind::Release {
-            continue;
+        match event::read()? {
+            Event::Mouse(mouse) => {
+                handle_mouse(app, mouse, &mut last_click);
+            }
+            Event::Key(key) => {
+                if key.kind == KeyEventKind::Release {
+                    continue;
+                }
+                if handle_key(app, key.code, key.modifiers) {
+                    return Ok(());
+                }
+            }
+            _ => continue,
         }
-        if handle_key(app, key.code, key.modifiers) {
-            return Ok(());
+        if app.mouse != mouse_applied {
+            mouse_applied = app.mouse;
+            if app.mouse {
+                execute!(terminal.backend_mut(), EnableMouseCapture).ok();
+            } else {
+                execute!(terminal.backend_mut(), DisableMouseCapture).ok();
+            }
         }
         if let Some(cmd) = app.pending_copy.take() {
             execute!(
@@ -961,10 +998,273 @@ fn handle_key(app: &mut App, code: KeyCode, modifiers: KeyModifiers) -> bool {
                 app.status = "Selected device cannot be ejected".into();
             }
         },
+        KeyCode::Char('m') => {
+            app.mouse = !app.mouse;
+            app.status = if app.mouse {
+                "Mouse on: click tabs, sub-items, rows; wheel scrolls".into()
+            } else {
+                "Mouse off: terminal text selection/copy works; m turns it back on".into()
+            };
+        }
         KeyCode::Char('?') => app.help = true,
         KeyCode::Enter if app.view == View::Issues => app.jump_to_selected_issue_device(),
         KeyCode::Enter if app.view == View::Printers => app.begin_printer_rename(),
         _ => {}
     }
     false
+}
+
+/// Mouse: click only (no drag/selection). Hit rects come from the
+/// last drawn frame, so they match the screen at any terminal size.
+fn handle_mouse(
+    app: &mut App,
+    mouse: MouseEvent,
+    last_click: &mut Option<(Instant, u16, u16, usize)>,
+) {
+    if !app.mouse {
+        return;
+    }
+    let (x, y) = (mouse.column, mouse.row);
+    let hits = app.hits.borrow().clone();
+
+    // Confirmation dialogs: only [Y]/[N] react, clicks elsewhere do
+    // nothing (never confirm or cancel by accident).
+    if app.confirm_eject || app.confirm_kill.is_some() || app.confirm_rename.is_some() {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+            return;
+        }
+        if hits.confirm_yes.is_some_and(|r| r.contains(x, y)) {
+            if app.confirm_eject {
+                app.confirm_eject = false;
+                app.eject_selected();
+                app.rescan("EJECT");
+            } else if app.confirm_kill.is_some() {
+                app.do_end_task();
+            } else {
+                app.do_printer_rename();
+            }
+        } else if hits.confirm_no.is_some_and(|r| r.contains(x, y)) {
+            app.confirm_eject = false;
+            app.confirm_kill = None;
+            app.confirm_rename = None;
+        }
+        return;
+    }
+    if app.help {
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            app.help = false;
+        }
+        return;
+    }
+    // Typing a printer name / Fleet folder: clicks must not lose input.
+    if app.printer_rename.is_some() || app.fleet_input.is_some() {
+        return;
+    }
+
+    match mouse.kind {
+        MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+            let down = mouse.kind == MouseEventKind::ScrollDown;
+            if hits.detail.is_some_and(|r| r.contains(x, y)) && app.list_len() > 0 {
+                // Wheel over the detail panel scrolls the detail.
+                app.detail_scroll = if down {
+                    app.detail_scroll.saturating_add(3)
+                } else {
+                    app.detail_scroll.saturating_sub(3)
+                };
+            } else if app.list_len() > 0 {
+                app.move_selection(if down { 3 } else { -3 });
+            } else {
+                // Board / Log: the whole body is scrollable text.
+                app.detail_scroll = if down {
+                    app.detail_scroll.saturating_add(3)
+                } else {
+                    app.detail_scroll.saturating_sub(3)
+                };
+            }
+        }
+        MouseEventKind::Down(MouseButton::Left) => {
+            if let Some(view) = hits.tab_at(x, y) {
+                if !app.searching && view != app.view {
+                    app.view = view;
+                    app.selected = 0;
+                    app.detail_scroll = 0;
+                    match view {
+                        View::Apps => app.refresh_apps(),
+                        View::Net => app.refresh_net(),
+                        View::Printers if app.printers.is_none() => app.load_printers_sync(),
+                        _ => {}
+                    }
+                }
+                *last_click = None;
+                return;
+            }
+            if let Some(sub) = hits.sub_at(x, y) {
+                if !app.searching {
+                    app.select_sub(sub);
+                }
+                *last_click = None;
+                return;
+            }
+            if let Some(row) = hits.row_at(x, y) {
+                let now = Instant::now();
+                let double = last_click.is_some_and(|(t, lx, ly, lrow)| {
+                    lrow == row
+                        && lx == x
+                        && ly == y
+                        && now.duration_since(t) < Duration::from_millis(400)
+                });
+                app.selected = row;
+                app.detail_scroll = 0;
+                app.clamp_selection();
+                if double {
+                    *last_click = None;
+                    // Primary action of the view, same as its key;
+                    // destructive ones still ask first.
+                    match app.view {
+                        View::Printers => app.begin_printer_rename(),
+                        View::Issues => app.jump_to_selected_issue_device(),
+                        View::Apps => app.request_end_task(),
+                        _ => {}
+                    }
+                } else {
+                    *last_click = Some((now, x, y, row));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod mouse_tests {
+    use super::*;
+    use crate::app::HitRect;
+
+    fn click(x: u16, y: u16) -> MouseEvent {
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }
+    }
+
+    fn demo_app() -> App {
+        let mut app = App::new(true);
+        app.rescan("DEMO");
+        app
+    }
+
+    #[test]
+    fn click_tab_sub_and_row() {
+        let mut app = demo_app();
+        {
+            let mut hits = app.hits.borrow_mut();
+            hits.tabs.push((
+                HitRect {
+                    x: 10,
+                    y: 4,
+                    width: 8,
+                    height: 1,
+                },
+                View::Printers,
+            ));
+            hits.subs.push((
+                HitRect {
+                    x: 2,
+                    y: 5,
+                    width: 6,
+                    height: 1,
+                },
+                1,
+            ));
+            hits.rows.push((
+                HitRect {
+                    x: 2,
+                    y: 8,
+                    width: 40,
+                    height: 1,
+                },
+                2,
+            ));
+        }
+        let mut last = None;
+        handle_mouse(&mut app, click(3, 5), &mut last);
+        assert_eq!(app.sub_of(View::Devices), 1, "sub click selects filter");
+        handle_mouse(&mut app, click(5, 8), &mut last);
+        assert_eq!(app.selected, 2, "row click selects row");
+        handle_mouse(&mut app, click(12, 4), &mut last);
+        assert_eq!(app.view, View::Printers, "tab click switches view");
+        assert_eq!(app.selected, 0);
+    }
+
+    #[test]
+    fn double_click_printer_starts_rename() {
+        let mut app = demo_app();
+        app.view = View::Printers;
+        app.load_printers_sync();
+        app.hits.borrow_mut().rows.push((
+            HitRect {
+                x: 2,
+                y: 8,
+                width: 40,
+                height: 1,
+            },
+            0,
+        ));
+        let mut last = None;
+        handle_mouse(&mut app, click(5, 8), &mut last);
+        assert!(app.printer_rename.is_none(), "single click only selects");
+        handle_mouse(&mut app, click(5, 8), &mut last);
+        assert!(app.printer_rename.is_some(), "double click = Enter action");
+    }
+
+    #[test]
+    fn wheel_scrolls_selection_and_m_toggles() {
+        let mut app = demo_app();
+        let mut last = None;
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 5,
+            row: 10,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut app, wheel, &mut last);
+        assert_eq!(app.selected, 3);
+        assert!(app.mouse, "mouse on by default");
+        assert!(!handle_key(
+            &mut app,
+            KeyCode::Char('m'),
+            KeyModifiers::NONE
+        ));
+        assert!(!app.mouse, "m turns mouse off");
+        handle_mouse(&mut app, wheel, &mut last);
+        assert_eq!(app.selected, 3, "no mouse handling while off");
+    }
+
+    #[test]
+    fn confirm_clicks_only_on_buttons() {
+        let mut app = demo_app();
+        app.confirm_rename = Some(("Old".into(), "New".into()));
+        {
+            let mut hits = app.hits.borrow_mut();
+            hits.confirm_yes = Some(HitRect {
+                x: 20,
+                y: 12,
+                width: 10,
+                height: 1,
+            });
+            hits.confirm_no = Some(HitRect {
+                x: 38,
+                y: 12,
+                width: 10,
+                height: 1,
+            });
+        }
+        let mut last = None;
+        handle_mouse(&mut app, click(5, 5), &mut last);
+        assert!(app.confirm_rename.is_some(), "click elsewhere keeps dialog");
+        handle_mouse(&mut app, click(40, 12), &mut last);
+        assert!(app.confirm_rename.is_none(), "[N] cancels");
+    }
 }

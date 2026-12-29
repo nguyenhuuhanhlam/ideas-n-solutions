@@ -9,6 +9,7 @@ use plugged_core::{
     issues as compute_issues, Bus, Device, DropoutTracker, History, Issue, Leftovers, Port,
     Severity, Snapshot,
 };
+use std::cell::RefCell;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -178,6 +179,63 @@ pub fn fleet_age(at: u64) -> String {
     }
 }
 
+/// A screen rectangle recorded while drawing, for mouse hit-testing.
+/// Coordinates are terminal cells, exactly as rendered last frame, so
+/// clicks stay correct after a resize (the next frame re-records).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct HitRect {
+    pub x: u16,
+    pub y: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl HitRect {
+    pub fn contains(&self, x: u16, y: u16) -> bool {
+        self.width > 0
+            && self.height > 0
+            && x >= self.x
+            && x < self.x.saturating_add(self.width)
+            && y >= self.y
+            && y < self.y.saturating_add(self.height)
+    }
+}
+
+/// Clickable areas of the last drawn frame.
+#[derive(Clone, Default, Debug)]
+pub struct HitMap {
+    pub tabs: Vec<(HitRect, View)>,
+    pub subs: Vec<(HitRect, usize)>,
+    /// Visible list rows: (rect, index into the current filtered list).
+    pub rows: Vec<(HitRect, usize)>,
+    /// Detail panel (wheel scrolls it instead of the list).
+    pub detail: Option<HitRect>,
+    pub confirm_yes: Option<HitRect>,
+    pub confirm_no: Option<HitRect>,
+    pub help: Option<HitRect>,
+}
+
+impl HitMap {
+    pub fn tab_at(&self, x: u16, y: u16) -> Option<View> {
+        self.tabs
+            .iter()
+            .find(|(r, _)| r.contains(x, y))
+            .map(|(_, v)| *v)
+    }
+    pub fn sub_at(&self, x: u16, y: u16) -> Option<usize> {
+        self.subs
+            .iter()
+            .find(|(r, _)| r.contains(x, y))
+            .map(|(_, i)| *i)
+    }
+    pub fn row_at(&self, x: u16, y: u16) -> Option<usize> {
+        self.rows
+            .iter()
+            .find(|(r, _)| r.contains(x, y))
+            .map(|(_, i)| *i)
+    }
+}
+
 pub struct App {
     pub snap: Snapshot,
     pub issues: Vec<Issue>,
@@ -244,6 +302,11 @@ pub struct App {
     pub log_lines: Vec<String>,
     pub tick: u64,
     pub scanned: bool,
+    /// Mouse capture on (default). Key m toggles it so terminal text
+    /// selection/copy works again while off.
+    pub mouse: bool,
+    /// Clickable rects from the last drawn frame (ui::draw records).
+    pub hits: RefCell<HitMap>,
 }
 
 impl App {
@@ -304,6 +367,8 @@ impl App {
             log_lines: Vec::new(),
             tick: 0,
             scanned: false,
+            mouse: true,
+            hits: RefCell::new(HitMap::default()),
         };
         app.load_fleet_settings();
         app

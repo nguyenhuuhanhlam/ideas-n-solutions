@@ -3,7 +3,7 @@
 //! (#33ff66 body, brighter for emphasis, dimmer for metadata).
 //! Problems are reversed video, slow links are bright — no other hue.
 
-use crate::app::{clock, fleet_age, now_unix, App, LeftoverRow, View};
+use crate::app::{clock, fleet_age, now_unix, App, HitMap, HitRect, LeftoverRow, View};
 use plugged_core::leftovers::Care;
 use plugged_core::{Bus, Device, Limit, Severity};
 use ratatui::{
@@ -74,7 +74,73 @@ fn block(title: String) -> Block<'static> {
         .style(st(FG))
 }
 
+fn hit(area: Rect) -> HitRect {
+    HitRect {
+        x: area.x,
+        y: area.y,
+        width: area.width,
+        height: area.height,
+    }
+}
+
+/// Record the visible list rows of a bordered list panel: `header`
+/// non-row lines sit above the first row inside the border.
+fn record_rows(app: &App, area: Rect, header: u16, indices: &[usize]) {
+    let mut hits = app.hits.borrow_mut();
+    for (pos, index) in indices.iter().enumerate() {
+        let y = area.y.saturating_add(1 + header + pos as u16);
+        if y >= area.y.saturating_add(area.height.saturating_sub(1)) {
+            break;
+        }
+        hits.rows.push((
+            HitRect {
+                x: area.x.saturating_add(1),
+                y,
+                width: area.width.saturating_sub(2),
+                height: 1,
+            },
+            *index,
+        ));
+    }
+}
+
+fn record_detail(app: &App, area: Rect) {
+    app.hits.borrow_mut().detail = Some(hit(area));
+}
+
+/// Record [Y]/[N] click rects for a centered confirmation dialog whose
+/// button line is `  [Y] <yes>        [N] CANCEL`, centered, at
+/// `line` (0-based) inside the border.
+fn record_confirm(app: &App, rect: Rect, line: u16, yes: &str) {
+    let text = format!("  [Y] {yes}        [N] CANCEL");
+    let inner_w = rect.width.saturating_sub(2) as usize;
+    let text_w = width(&text);
+    if text_w > inner_w {
+        return;
+    }
+    let start = rect.x + 1 + ((inner_w - text_w) / 2) as u16;
+    let y = rect.y + 1 + line;
+    let yes_w = (2 + 3 + 1 + width(yes)) as u16; // "  [Y] " + label
+    let gap = 8u16;
+    let mut hits = app.hits.borrow_mut();
+    hits.confirm_yes = Some(HitRect {
+        x: start,
+        y,
+        width: yes_w,
+        height: 1,
+    });
+    hits.confirm_no = Some(HitRect {
+        x: start + yes_w + gap,
+        y,
+        width: (3 + 1 + 6) as u16, // "[N] CANCEL"
+        height: 1,
+    });
+}
+
 pub fn draw(frame: &mut Frame, app: &App) {
+    // Fresh hit map for this frame: clicks map to what is on screen
+    // now, at the current terminal size.
+    *app.hits.borrow_mut() = HitMap::default();
     let area = frame.area();
     frame.render_widget(Paragraph::new("").style(st(FG)), area);
 
@@ -129,15 +195,16 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     draw_status(frame, app, rows[3]);
     frame.render_widget(
-        Paragraph::new(
-            " ↑↓ move · Tab view · 1-9 sub · / find · r rescan · R printers · Enter rename · K end task · E eject · ? help · q quit",
-        )
+        Paragraph::new(format!(
+            " ↑↓ move · Tab view · 1-9 sub · click select · wheel scroll · m mouse:{} · / find · r rescan · ? help · q quit",
+            if app.mouse { "on" } else { "off" }
+        ))
         .style(st(DIM)),
         rows[4],
     );
 
     if app.help {
-        draw_help(frame, area);
+        draw_help(frame, app, area);
     }
     if app.confirm_eject {
         draw_eject_confirm(frame, app, area);
@@ -184,6 +251,7 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
         .constraints([Constraint::Length(1), Constraint::Length(1)])
         .split(area);
     let mut spans: Vec<Span> = Vec::new();
+    let mut tab_x = area.x;
     for view in View::ALL {
         let label = match view {
             View::Issues => format!(" {}({}) ", view.label(), app.issues.len()),
@@ -202,6 +270,19 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
             }
             _ => format!(" {} ", view.label()),
         };
+        let label_w = width(&label) as u16;
+        if tab_x < area.x.saturating_add(area.width) {
+            app.hits.borrow_mut().tabs.push((
+                HitRect {
+                    x: tab_x,
+                    y: rows[0].y,
+                    width: label_w.min(area.x + area.width - tab_x),
+                    height: 1,
+                },
+                view,
+            ));
+        }
+        tab_x = tab_x.saturating_add(label_w + 1);
         spans.push(Span::styled(
             label,
             if view == app.view {
@@ -214,8 +295,25 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
     }
     frame.render_widget(Paragraph::new(Line::from(spans)).style(st(FG)), rows[0]);
 
+    let labels = sub_labels(app);
+    let mut sub_x = area.x;
+    for (i, label) in labels.iter().enumerate() {
+        let label_w = width(label) as u16;
+        if sub_x < area.x.saturating_add(area.width) {
+            app.hits.borrow_mut().subs.push((
+                HitRect {
+                    x: sub_x,
+                    y: rows[1].y,
+                    width: label_w.min(area.x + area.width - sub_x),
+                    height: 1,
+                },
+                i,
+            ));
+        }
+        sub_x = sub_x.saturating_add(label_w + 1);
+    }
     frame.render_widget(
-        Paragraph::new(Line::from(sub_row_spans(app))).style(st(FG)),
+        Paragraph::new(Line::from(sub_spans(&labels, app.sub_of(app.view)))).style(st(FG)),
         rows[1],
     );
 }
@@ -223,9 +321,9 @@ fn draw_tabs(frame: &mut Frame, app: &App, area: Rect) {
 /// The sub-item row under the main tabs: it changes with the view,
 /// keys 1-9 select, and a view with no sub-items shows "---" so
 /// the layout never jumps.
-fn sub_row_spans(app: &App) -> Vec<Span<'static>> {
+fn sub_labels(app: &App) -> Vec<String> {
     let items = app.view.sub_items();
-    let labels: Vec<String> = items
+    items
         .iter()
         .enumerate()
         .map(|(i, item)| {
@@ -237,8 +335,7 @@ fn sub_row_spans(app: &App) -> Vec<Span<'static>> {
             }
             format!(" {} {} ", i + 1, item)
         })
-        .collect();
-    sub_spans(&labels, app.sub_of(app.view))
+        .collect()
 }
 
 fn sub_spans(labels: &[String], selected: usize) -> Vec<Span<'static>> {
@@ -383,6 +480,13 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
         st(FAINT),
     ))];
     let (visible, offset) = window(list_area, app.selected, true);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..devices.len().min(offset + visible)).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     for (i, d) in devices.iter().enumerate().skip(offset).take(visible) {
         let selected = i == app.selected;
         let (glyph, glyph_style) = status_glyph(d);
@@ -645,6 +749,13 @@ fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
     let issues = app.filtered_issues();
     let inner_w = list_area.width.saturating_sub(2) as usize;
     let (visible, offset) = window(list_area, app.selected, false);
+    record_rows(
+        app,
+        list_area,
+        0,
+        &(offset..issues.len().min(offset + visible)).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     let mut lines: Vec<Line> = Vec::new();
     for (i, issue) in issues.iter().enumerate().skip(offset).take(visible) {
         let selected = i == app.selected;
@@ -719,6 +830,13 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
     let inner_w = list_area.width.saturating_sub(2) as usize;
     let name_w = inner_w.saturating_sub(5 + 12 + 16).max(14);
     let (visible, offset) = window(list_area, app.selected, true);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..ports.len().min(offset + visible)).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     let mut lines: Vec<Line> = vec![Line::from(Span::styled(
         format!(
             "    {} {} {}",
@@ -822,6 +940,13 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
     // marker+glyph (4) · state (10) · driver (rest split)
     let name_w = inner_w.saturating_sub(5 + 11 + 26).max(14);
     let (visible, offset) = window(list_area, app.selected, true);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..printers.len().min(offset + visible)).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     let mut lines: Vec<Line> = vec![Line::from(Span::styled(
         format!(
             "    {} {} {}",
@@ -939,6 +1064,7 @@ fn draw_rename_confirm(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let rect = centered(area, 64, 8);
+    record_confirm(app, rect, 5, "RENAME");
     frame.render_widget(Clear, rect);
     let text = vec![
         Line::from(Span::styled("Rename printer?", bold(BRIGHT))),
@@ -965,6 +1091,7 @@ fn draw_rename_confirm(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
+    record_detail(app, area);
     let mut lines: Vec<Line> = Vec::new();
     match &app.snap.board {
         Some(board) => {
@@ -1088,6 +1215,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
+    record_detail(app, area);
     let mut lines: Vec<Line> = Vec::new();
     for note in &app.snap.notes {
         lines.push(Line::from(Span::styled(format!("NOTE · {note}"), st(DIM))));
@@ -1195,6 +1323,29 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
         .position(|d| matches!(d, Disp::Row(i) if *i == app.selected))
         .unwrap_or(0);
     let (visible, offset) = window(list_area, selected_disp, false);
+    {
+        let mut hits = app.hits.borrow_mut();
+        for (pos, d) in disp.iter().skip(offset).take(visible).enumerate() {
+            if let Disp::Row(i) = d {
+                let y = list_area.y.saturating_add(1 + pos as u16);
+                if y < list_area
+                    .y
+                    .saturating_add(list_area.height.saturating_sub(1))
+                {
+                    hits.rows.push((
+                        HitRect {
+                            x: list_area.x.saturating_add(1),
+                            y,
+                            width: list_area.width.saturating_sub(2),
+                            height: 1,
+                        },
+                        *i,
+                    ));
+                }
+            }
+        }
+    }
+    record_detail(app, detail_area);
 
     let name_w = inner_w.saturating_sub(5 + 10 + 16).max(14);
     let mut lines: Vec<Line> = Vec::new();
@@ -1444,6 +1595,13 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
     }
     let host_w = inner_w.saturating_sub(5 + 15 + 13 + 13).max(14);
     let (visible, offset) = window(list_area, app.selected + 1, false);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..hosts.len().min(offset + visible.saturating_sub(1))).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     for (i, h) in hosts
         .iter()
         .enumerate()
@@ -1568,6 +1726,13 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
     let rows = app.app_rows();
     let name_w = inner_w.saturating_sub(5 + 9 + 11 + 12).max(16);
     let (visible, offset) = window(list_area, app.selected + 1, false);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..rows.len().min(offset + visible.saturating_sub(1))).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     let mut lines: Vec<Line> = vec![Line::from(Span::styled(
         format!(
             "    {} {} {} {}",
@@ -1705,6 +1870,7 @@ fn draw_kill_confirm(frame: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let rect = centered(area, 62, 9);
+    record_confirm(app, rect, 4, "END TASK");
     frame.render_widget(Clear, rect);
     let text = vec![
         Line::from(Span::styled(format!("End task: {name}?"), bold(BRIGHT))),
@@ -1742,6 +1908,13 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
     let rows = app.net_rows();
     let app_w = inner_w.saturating_sub(4 + 6 + 26 + 10 + 8).max(14);
     let (visible, offset) = window(list_area, app.selected + 1, false);
+    record_rows(
+        app,
+        list_area,
+        1,
+        &(offset..rows.len().min(offset + visible.saturating_sub(1))).collect::<Vec<_>>(),
+    );
+    record_detail(app, detail_area);
     let mut lines: Vec<Line> = vec![Line::from(Span::styled(
         format!(
             "    {} {} {} {} {}",
@@ -1880,8 +2053,9 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
     }
 }
 
-fn draw_help(frame: &mut Frame, area: Rect) {
+fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let rect = centered(area, 80, 25);
+    app.hits.borrow_mut().help = Some(hit(rect));
     frame.render_widget(Clear, rect);
     let text = vec![
         Line::from(Span::styled("KEYS", bold(BRIGHT))),
@@ -1901,7 +2075,10 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
         Line::from("  K / Del       end task, asks first (Apps view; t group, o sort)"),
         Line::from("  l / o         all/listen/outgoing/udp / sort (Net view)"),
-        Line::from("  ?             this help"),
+        Line::from("  mouse         click tab / sub-item / row; wheel scrolls;"),
+        Line::from("                double-click row = Enter action (Apps: end task)"),
+        Line::from("  m             mouse on/off (off = select/copy text)"),
+        Line::from("  ?             this help (click closes)"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),
         Line::from(Span::styled("FIND SYNTAX", bold(BRIGHT))),
@@ -1936,6 +2113,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
 
 fn draw_eject_confirm(frame: &mut Frame, app: &App, area: Rect) {
     let rect = centered(area, 56, 7);
+    record_confirm(app, rect, 2, "EJECT");
     frame.render_widget(Clear, rect);
     let name = app
         .selected_device()
@@ -2100,6 +2278,60 @@ mod tests {
         let spans = sub_spans(&[], 0);
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].content.as_ref(), " --- ");
+    }
+
+    #[test]
+    fn hit_map_matches_rendered_tabs_subs_rows() {
+        let app = demo_app();
+        let (text, _) = render(&app, 132, 38);
+        let hits = app.hits.borrow().clone();
+        assert_eq!(hits.tabs.len(), 10, "all tabs clickable: {text}");
+        // Tab rects sit on the tab row, in order, without overlap.
+        for pair in hits.tabs.windows(2) {
+            assert_eq!(pair[0].0.y, pair[1].0.y);
+            assert!(pair[0].0.x + pair[0].0.width <= pair[1].0.x);
+        }
+        assert_eq!(
+            hits.tab_at(hits.tabs[3].0.x + 1, hits.tabs[3].0.y),
+            Some(View::Printers)
+        );
+        assert_eq!(hits.subs.len(), 9, "Devices sub-items");
+        assert_eq!(hits.sub_at(hits.subs[1].0.x + 1, hits.subs[1].0.y), Some(1));
+        assert!(!hits.rows.is_empty(), "device rows recorded");
+        assert_eq!(hits.rows[0].1, 0);
+        assert_eq!(hits.row_at(hits.rows[0].0.x + 2, hits.rows[0].0.y), Some(0));
+        // The recorded row is where the first device name renders.
+        let first = &hits.rows[0].0;
+        let line = text.lines().nth(first.y as usize).unwrap();
+        assert!(
+            line.contains("▶"),
+            "first row is the selected device: {line}"
+        );
+        assert!(hits.detail.is_some());
+    }
+
+    #[test]
+    fn hit_map_follows_resize_and_confirm_buttons() {
+        let mut app = demo_app();
+        let _ = render(&app, 132, 38);
+        let wide_tab_y = app.hits.borrow().tabs[0].0.y;
+        let _ = render(&app, 80, 24);
+        let hits = app.hits.borrow().clone();
+        assert!(hits.tabs.iter().all(|(r, _)| r.x + r.width <= 80));
+        assert!(hits.rows.iter().all(|(r, _)| r.y < 24));
+        let _ = wide_tab_y;
+        app.confirm_rename = Some(("Old".into(), "New".into()));
+        let (text, _) = render(&app, 132, 38);
+        let hits = app.hits.borrow().clone();
+        let yes = hits.confirm_yes.expect("yes rect");
+        let no = hits.confirm_no.expect("no rect");
+        let line = text.lines().nth(yes.y as usize).unwrap();
+        assert!(line.contains("[Y] RENAME"), "{line}");
+        assert!(line.contains("[N] CANCEL"), "{line}");
+        // Rect x positions land on the button text itself.
+        let chars: Vec<char> = line.chars().collect();
+        assert_eq!(chars[yes.x as usize + 2], '[');
+        assert_eq!(chars[no.x as usize], '[');
     }
 
     #[test]
