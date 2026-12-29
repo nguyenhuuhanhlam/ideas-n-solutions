@@ -51,9 +51,19 @@ npm test
 Kết quả 2026-12-29: core 77/77, engine 37/37, importer 40/40
 (12/12 patch ví dụ import + chạy 5 frame không lỗi, không bỏ link).
 
+## Editor
+
+`editor/` — editor Canvas vanilla JS: kéo-thả node, kéo pin nối dây,
+pan/zoom, nhấp đúp mở palette tìm node, inspector sửa pin, preview
+drawList (quad/arc/text), nạp patch ví dụ .v4p, xuất/nhập JSON.
+Build: `npm run build:editor` (strip type TS trong `src/` thành
+`editor/dist/`, Node ≥ 22.13, không dependency), rồi mở `editor/`
+qua HTTP server tĩnh. Live trong repo ideas-n-solutions tại
+`vvvv-modern/` trên GitHub Pages.
+
 ## Bước tiếp theo (chưa làm)
 
-Editor Canvas, renderer thật (Canvas2D/WebGPU) tiêu thụ drawList,
-subpatch, pin động (Input Count), shader .fx.
+Renderer thật đầy đủ (texture/text/bezier/render state), subpatch,
+pin động (Input Count), shader .fx, undo/redo.
 Quyết định còn mở: mục đích creative coding hay nền tảng tổng quát,
 6 câu hỏi kiểm chứng trong spec §10.

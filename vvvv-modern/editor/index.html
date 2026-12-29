@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VVVV Modern — Editor</title>
+<link rel="stylesheet" href="./editor.css">
+</head>
+<body>
+<header id="toolbar">
+  <span class="brand">VVVV Modern</span>
+  <button id="btn-demo" type="button">Patch mẫu</button>
+  <button id="btn-example" type="button">rotating_quads.v4p</button>
+  <button id="btn-arcs" type="button">canvas_arcs.v4p</button>
+  <button id="btn-export" type="button">Xuất JSON</button>
+  <label class="file-btn">Nhập JSON<input id="file-import" type="file" accept=".json" hidden></label>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="canvas"></canvas>
+    <canvas id="preview" width="360" height="270"></canvas>
+    <div id="hint">Nhấp đúp: thêm node · Kéo pin: nối dây · Kéo nền: pan · Lăn chuột: zoom · Delete: xóa node</div>
+    <div id="palette" hidden>
+      <input id="palette-input" type="text" placeholder="Tìm node…" autocomplete="off">
+      <ul id="palette-list"></ul>
+    </div>
+  </div>
+  <aside id="inspector">
+    <div id="inspector-empty">Chọn một node để sửa pin.</div>
+    <div id="inspector-body" hidden>
+      <h2 id="inspector-title"></h2>
+      <div id="inspector-id"></div>
+      <div id="inspector-pins"></div>
+      <button id="btn-delete-node" type="button">Xóa node</button>
+    </div>
+  </aside>
+</main>
+<script type="module" src="./editor.js"></script>
+</body>
+</html>
