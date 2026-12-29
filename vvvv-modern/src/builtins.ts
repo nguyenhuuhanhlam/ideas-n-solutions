@@ -79,6 +79,20 @@ export function createRegistry(): Registry {
   });
 
   registry.register({
+    id: "iobox-generic",
+    name: "IOBox (Generic)",
+    category: "IOBox",
+    family: "map",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Generic", direction: "input", default: [] },
+      { name: "Output", type: "Generic", direction: "output" },
+      { name: "Descriptive Name", type: "String", direction: "config", default: [""] },
+    ],
+    evaluate: (ctx) => ({ Output: ctx.inputs["Input"] }),
+  });
+
+  registry.register({
     id: "iobox-string",
     name: "IOBox (String)",
     category: "IOBox",

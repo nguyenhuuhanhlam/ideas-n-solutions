@@ -5,6 +5,7 @@ import { Patch, pinsOf } from "./dist/engine.js";
 import { createRegistry } from "./dist/builtins.js";
 import { importV4p } from "./dist/importer.js";
 import { CanvasRenderer } from "./dist/renderer-canvas.js";
+import { packageSelection, createSubpatchDef } from "./dist/subpatch.js";
 
 const registry = createRegistry();
 let patch = new Patch(registry);
@@ -14,7 +15,23 @@ const selectedIds = new Set();
 // ---------- Undo/redo (snapshot JSON) ----------
 const undoStack = [];
 const redoStack = [];
-function snapshot() { return JSON.stringify(patch.toJSON()); }
+function snapshot() {
+  const subpatches = {};
+  for (const def of registry.list()) {
+    if (def.innerJSON) subpatches[def.id] = { name: def.name, inner: def.innerJSON };
+  }
+  return JSON.stringify({ patch: patch.toJSON(), subpatches });
+}
+function restoreSnapshot(json) {
+  const data = JSON.parse(json);
+  const patchJSON = data.patch ?? data;
+  for (const [id, sub] of Object.entries(data.subpatches ?? {})) {
+    if (!registry.get(id)) {
+      registry.register(createSubpatchDef(registry, id, sub.name, sub.inner));
+    }
+  }
+  return Patch.fromJSON(registry, patchJSON);
+}
 function pushHistory() {
   undoStack.push(snapshot());
   if (undoStack.length > 100) undoStack.shift();
@@ -22,7 +39,7 @@ function pushHistory() {
   updateHistoryButtons();
 }
 function restore(json) {
-  patch = Patch.fromJSON(registry, JSON.parse(json));
+  patch = restoreSnapshot(json);
   selectedId = null;
   selectedIds.clear();
   refreshInspector();
@@ -467,6 +484,11 @@ window.addEventListener("keydown", (e) => {
     refreshInspector();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g" && !inField) {
+    e.preventDefault();
+    packageSelected();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && !inField && selectedIds.size) {
     e.preventDefault();
     duplicateSelected();
@@ -629,6 +651,24 @@ document.getElementById("btn-delete-node").addEventListener("click", () => {
   }
 });
 document.getElementById("btn-undo").addEventListener("click", undo);
+function packageSelected() {
+  if (!selectedIds.size) {
+    statusEl.textContent = "Chọn node trước (kéo marquee hoặc Shift+click) rồi đóng gói";
+    return;
+  }
+  const name = window.prompt("Tên subpatch:", "MyPatch");
+  if (!name) return;
+  pushHistory();
+  try {
+    const node = packageSelection(patch, registry, selectedIds, name.trim() || "MyPatch");
+    selectOnly(node.id);
+    statusEl.textContent = `Đã đóng gói thành ${node.def.name}`;
+  } catch (err) {
+    statusEl.textContent = err.message;
+  }
+  refreshInspector();
+}
+document.getElementById("btn-package").addEventListener("click", packageSelected);
 document.getElementById("btn-redo").addEventListener("click", redo);
 
 // ---------- Toolbar ----------
@@ -639,7 +679,7 @@ document.getElementById("btn-shadow").addEventListener("click", () => loadExampl
 document.getElementById("btn-cloud").addEventListener("click", () => loadExample("canvas_cloud.v4p"));
 document.getElementById("btn-flowers").addEventListener("click", () => loadExample("canvas_flowers.v4p"));
 document.getElementById("btn-export").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(patch.toJSON(), null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(JSON.parse(snapshot()), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "patch.json";
@@ -649,7 +689,7 @@ document.getElementById("btn-export").addEventListener("click", () => {
 document.getElementById("file-import").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  patch = Patch.fromJSON(registry, JSON.parse(await file.text()));
+  patch = restoreSnapshot(await file.text());
   selectOnly(null);
   resetHistory();
   fitView();

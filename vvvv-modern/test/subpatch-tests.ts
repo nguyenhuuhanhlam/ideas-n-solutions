@@ -2,7 +2,7 @@
 
 import { Patch, pinsOf } from "../src/engine.ts";
 import { createRegistry } from "../src/builtins.ts";
-import { createSubpatchDef, subpatchInterface } from "../src/subpatch.ts";
+import { createSubpatchDef, packageSelection, subpatchInterface } from "../src/subpatch.ts";
 import { importV4p } from "../src/importer.ts";
 
 let pass = 0;
@@ -169,6 +169,48 @@ function innerPatchJSON() {
 
   const unresolved = importV4p(parentXml, createRegistry());
   check("không resolver thì placeholder", unresolved.report.placeholders.length > 0);
+}
+
+// Đóng gói vùng chọn thành subpatch
+{
+  const registry = createRegistry();
+  const patch = new Patch(registry);
+  patch.addNode("iobox-value", { id: "src", values: { "Y Input Value": [3] } });
+  patch.addNode("multiply-value", { id: "mul", values: { "Input 2": [4] } });
+  patch.addNode("add-value", { id: "add", values: { "Input 2": [1] } });
+  patch.addNode("iobox-value", { id: "dst" });
+  patch.connect("src", "Y Output Value", "mul", "Input 1");
+  patch.connect("mul", "Output", "add", "Input 1");
+  patch.connect("add", "Output", "dst", "Y Input Value");
+  patch.evaluateFrame();
+  eq("trước đóng gói", out(patch, "dst", "Y Output Value"), [13]);
+
+  const sub = packageSelection(patch, registry, ["mul", "add"], "Calc");
+  eq("sau đóng gói còn 3 node", patch.nodes.size, 3);
+  check("pin biên input", sub.def.pins.some((p) => p.direction === "input"));
+  check("pin biên output", sub.def.pins.some((p) => p.direction === "output"));
+  patch.evaluateFrame();
+  eq("sau đóng gói kết quả giữ nguyên", out(patch, "dst", "Y Output Value"), [13]);
+  patch.setPinValue("src", "Y Input Value", [10]);
+  patch.evaluateFrame();
+  eq("đổi input qua subpatch", out(patch, "dst", "Y Output Value"), [41]);
+  check("def có innerJSON để lưu", Boolean((sub.def as { innerJSON?: unknown }).innerJSON));
+}
+
+// Đóng gói với link Layer (Generic)
+{
+  const registry = createRegistry();
+  const patch = new Patch(registry);
+  patch.addNode("quad-canvas", { id: "quad" });
+  patch.addNode("group-canvas", { id: "group", values: { "Input Count": [1] } });
+  patch.addNode("renderer-canvas", { id: "renderer" });
+  patch.connect("quad", "Layer", "group", "Layer 1");
+  patch.connect("group", "Layer", "renderer", "Layers");
+  const sub = packageSelection(patch, registry, ["quad", "group"], "Shape");
+  patch.evaluateFrame();
+  const state = patch.nodes.get("renderer")?.state as { drawList: unknown[] };
+  eq("layer qua subpatch đóng gói", state.drawList.length, 1);
+  check("pin Layer kiểu Generic", sub.def.pins.some((p) => p.type === "Generic"));
 }
 
 console.log(`subpatch: ${pass}/${total}`);

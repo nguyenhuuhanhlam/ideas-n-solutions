@@ -86,7 +86,7 @@ vẽ: `test/renderer-tests.ts` 22/22.
 
 ## Bước tiếp theo (chưa làm)
 
-Shader .fx, renderer WebGPU, đóng gói subpatch từ editor.
+Shader .fx, renderer WebGPU.
 
 Editor có undo/redo (snapshot JSON, Ctrl+Z/Ctrl+Shift+Z/Ctrl+Y,
 nút toolbar) cho thêm/xóa/nối dây/sửa pin/kéo node/nhân bản;
@@ -94,3 +94,9 @@ chọn nhiều node bằng kéo marquee, Shift+click, Ctrl+A, kéo nhóm,
 Ctrl+D nhân bản kèm link nội bộ, pan bằng Space+kéo hoặc chuột giữa/phải.
 Quyết định còn mở: mục đích creative coding hay nền tảng tổng quát,
 6 câu hỏi kiểm chứng trong spec §10.
+
+Đóng gói subpatch trong editor: chọn node rồi Ctrl+G hoặc nút
+"Đóng gói subpatch", đặt tên; link cắt qua biên thành pin của
+subpatch (IOBox Value/String/Generic bên trong, `packageSelection`
+trong `src/subpatch.ts`). Snapshot undo/redo và file JSON xuất ra
+kèm định nghĩa subpatch đã đóng gói nên nạp lại vẫn chạy.
