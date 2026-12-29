@@ -6,7 +6,7 @@
   "name": "vvvv-modern",
   "private": true,
   "scripts": {
-    "test": "node test/run-tests.ts && node test/engine-tests.ts && node test/importer-tests.ts",
+    "test": "node test/run-tests.ts && node test/engine-tests.ts && node test/importer-tests.ts && node test/renderer-tests.ts",
     "build:editor": "node tools/build-editor.mjs"
   },
   "type": "module",

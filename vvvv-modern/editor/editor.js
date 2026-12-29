@@ -4,6 +4,7 @@
 import { Patch } from "./dist/engine.js";
 import { createRegistry } from "./dist/builtins.js";
 import { importV4p } from "./dist/importer.js";
+import { CanvasRenderer } from "./dist/renderer-canvas.js";
 
 const registry = createRegistry();
 let patch = new Patch(registry);
@@ -212,62 +213,31 @@ function draw(dragWire) {
   }
 }
 
-// ---------- Preview drawList ----------
+// ---------- Preview drawList (renderer Canvas2D) ----------
+const renderer2d = new CanvasRenderer(pctx);
+const textureCache = new Map();
+function resolveTexture(texture) {
+  const filename = texture?.filename;
+  if (!filename) return texture?.image ?? null;
+  if (!textureCache.has(filename)) {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = filename;
+    textureCache.set(filename, img);
+  }
+  const img = textureCache.get(filename);
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 function drawPreview() {
-  const w = preview.width;
-  const h = preview.height;
-  pctx.fillStyle = "#0c0d10";
-  pctx.fillRect(0, 0, w, h);
-  const renderer = [...patch.nodes.values()].find((n) => n.def.id.startsWith("renderer-"));
-  if (!renderer) return;
-  const bg = renderer.pinValues.get("Background Color")?.items[0];
-  if (Array.isArray(bg)) {
-    pctx.fillStyle = `rgba(${bg[0] * 255},${bg[1] * 255},${bg[2] * 255},${bg[3] ?? 1})`;
-    pctx.fillRect(0, 0, w, h);
-  }
-  const layers = renderer.state?.drawList ?? [];
-  const scale = Math.min(w, h) / 2;
-  const project = (m, x, y) => {
-    // Ma trận column-major, trục Y hướng lên
-    const px = m[0] * x + m[4] * y + m[12];
-    const py = m[1] * x + m[5] * y + m[13];
-    return [w / 2 + px * scale, h / 2 - py * scale];
-  };
-  const colorCss = (c, fallback) =>
-    Array.isArray(c)
-      ? `rgba(${c[0] * 255},${c[1] * 255},${c[2] * 255},${c[3] ?? 1})`
-      : fallback;
-  for (const layer of layers) {
-    if (!layer || typeof layer !== "object") continue;
-    const m = layer.transform ?? [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
-    if (layer.kind === "quad") {
-      const corners = [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5]]
-        .map(([x, y]) => project(m, x, y));
-      pctx.fillStyle = colorCss(layer.Color, "#d7dae0");
-      pctx.beginPath();
-      corners.forEach(([x, y], i) => (i ? pctx.lineTo(x, y) : pctx.moveTo(x, y)));
-      pctx.closePath();
-      pctx.fill();
-    } else if (layer.kind === "arc") {
-      const [cx, cy] = project(m, layer.X ?? 0, 0);
-      const r = (layer.Radius ?? 0.5) * scale * Math.abs(m[0] || 1);
-      pctx.strokeStyle = colorCss(layer["Stroke Color"], "#d7dae0");
-      pctx.fillStyle = colorCss(layer["Fill Color"], "transparent");
-      pctx.lineWidth = Math.max(1, (layer["Line Width"] ?? 0.01) * scale);
-      pctx.beginPath();
-      pctx.arc(cx, cy, r,
-        -(layer["End Angle"] ?? 1) * Math.PI * 2,
-        -(layer["Start Angle"] ?? 0) * Math.PI * 2);
-      if (layer["Fill Color"]) pctx.fill();
-      pctx.stroke();
-    } else if (layer.kind === "text") {
-      const [x, y] = project(m, 0, 0);
-      pctx.fillStyle = "#d7dae0";
-      pctx.font = `${Math.max(10, Math.abs(m[5] || 1) * scale * 0.1)}px sans-serif`;
-      pctx.textAlign = "center";
-      pctx.fillText(String(layer.Text ?? ""), x, y);
-    }
-  }
+  const node = [...patch.nodes.values()].find((n) => n.def.id.startsWith("renderer-"));
+  const bg = node?.pinValues.get("Background Color")?.items[0];
+  renderer2d.render(node?.state?.drawList ?? [], {
+    width: preview.width,
+    height: preview.height,
+    background: Array.isArray(bg) ? bg : null,
+    resolveTexture,
+  });
 }
 
 // ---------- Tương tác ----------
@@ -501,6 +471,9 @@ document.getElementById("btn-delete-node").addEventListener("click", () => {
 document.getElementById("btn-demo").addEventListener("click", demoPatch);
 document.getElementById("btn-example").addEventListener("click", () => loadExample("rotating_quads.v4p"));
 document.getElementById("btn-arcs").addEventListener("click", () => loadExample("canvas_arcs.v4p"));
+document.getElementById("btn-shadow").addEventListener("click", () => loadExample("shadow_text.v4p"));
+document.getElementById("btn-cloud").addEventListener("click", () => loadExample("canvas_cloud.v4p"));
+document.getElementById("btn-flowers").addEventListener("click", () => loadExample("canvas_flowers.v4p"));
 document.getElementById("btn-export").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(patch.toJSON(), null, 2)], { type: "application/json" });
   const a = document.createElement("a");

@@ -61,9 +61,19 @@ Build: `npm run build:editor` (strip type TS trong `src/` thành
 qua HTTP server tĩnh. Live trong repo ideas-n-solutions tại
 `vvvv-modern/` trên GitHub Pages.
 
+## Renderer Canvas2D
+
+`src/renderer-canvas.ts` — vẽ drawList: quad (màu/texture qua
+`resolveTexture`, alpha từ Color), arc (fill/stroke/segment), text
+(font/align/baseline, không lật ngược), bezier, clipping layer,
+render state Fill/Stroke (cap/join)/Shadow/Blend/LinearGradient.
+Editor preview dùng renderer này, có cache ảnh texture; nạp thêm
+shadow_text/canvas_cloud/canvas_flowers .v4p. Test ctx giả ghi lệnh
+vẽ: `test/renderer-tests.ts` 22/22.
+
 ## Bước tiếp theo (chưa làm)
 
-Renderer thật đầy đủ (texture/text/bezier/render state), subpatch,
-pin động (Input Count), shader .fx, undo/redo.
+Subpatch, pin động (Input Count), shader .fx, undo/redo,
+renderer WebGPU.
 Quyết định còn mở: mục đích creative coding hay nền tảng tổng quát,
 6 câu hỏi kiểm chứng trong spec §10.

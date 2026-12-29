@@ -64,9 +64,15 @@ function layerNode(
           transform: transforms.count > 0 ? transforms.get(i) : T.identity(),
           renderState: gen(ctx, "Render State").get(i) ?? null,
         };
+        const spreads: Record<string, unknown[]> = {};
         for (const pin of extraPins) {
-          if (pin.direction === "input") layer[pin.name] = gen(ctx, pin.name).get(i);
+          if (pin.direction === "input") {
+            layer[pin.name] = gen(ctx, pin.name).get(i);
+            spreads[pin.name] = gen(ctx, pin.name).toArray();
+          }
         }
+        layer.spreads = spreads;
+        layer["Clipping Layer"] = gen(ctx, "Clipping Layer").get(i);
         layers.push(layer);
       }
       return { Layer: spreadFrom(layers) };
@@ -531,7 +537,7 @@ export function registerExtra(registry: Registry): Registry {
   ]), ["Arc (Canvas VVVVjs)"]);
   r(layerNode("text-canvas", "Text (Canvas VVVVjs)", "text", [
     inp("Text", "String", [""]), inp("Font", "String", [""]), inp("Align", "Enum", ["Left"]),
-    inp("Baseline", "Enum", ["Alphabetic"]),
+    inp("Baseline", "Enum", ["Alphabetic"]), inp("Color", "Color", []),
   ]), ["Text (Canvas VVVVjs)"]);
   r(layerNode("bezier-canvas", "BezierCurve (Canvas VVVVjs)", "bezier", [
     inp("X"), inp("Y"), inp("Control 1 X"), inp("Control 1 Y"),
