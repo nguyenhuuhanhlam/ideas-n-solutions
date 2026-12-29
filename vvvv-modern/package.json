@@ -1,0 +1,13 @@
+{
+  "description": "Viết lại hiện đại của VVVV.js: core Spread + node chuẩn, theo spec/SPREAD-SPEC.md",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "vvvv-modern",
+  "private": true,
+  "scripts": {
+    "test": "node test/run-tests.ts && node test/engine-tests.ts && node test/importer-tests.ts"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

@@ -1,0 +1,1671 @@
+{
+  "cases": [
+    {
+      "category": "map",
+      "expected": [
+        11,
+        22,
+        13
+      ],
+      "id": "M01",
+      "inputs": {
+        "a": [
+          1,
+          2,
+          3
+        ],
+        "b": [
+          10,
+          20
+        ]
+      },
+      "note": "max count + modulo",
+      "op": "add"
+    },
+    {
+      "category": "map",
+      "expected": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "id": "M02",
+      "inputs": {
+        "a": [
+          5
+        ],
+        "b": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "note": "broadcast count 1",
+      "op": "add"
+    },
+    {
+      "category": "map",
+      "expected": [],
+      "id": "M03",
+      "inputs": {
+        "a": [],
+        "b": [
+          1
+        ]
+      },
+      "note": "NIL lan truyền",
+      "op": "add"
+    },
+    {
+      "category": "map",
+      "expected": [],
+      "id": "M04",
+      "inputs": {
+        "a": [],
+        "b": []
+      },
+      "note": "cả hai NIL",
+      "op": "add"
+    },
+    {
+      "category": "map",
+      "expected": [
+        0
+      ],
+      "id": "M05",
+      "inputs": {
+        "a": [
+          0
+        ],
+        "b": [
+          0
+        ]
+      },
+      "note": "[0] không phải NIL",
+      "op": "add"
+    },
+    {
+      "category": "map",
+      "expected": [
+        20,
+        30
+      ],
+      "id": "M06",
+      "inputs": {
+        "a": [
+          2,
+          3
+        ],
+        "b": [
+          10
+        ]
+      },
+      "op": "multiply"
+    },
+    {
+      "category": "map",
+      "expected": [
+        111,
+        212,
+        311
+      ],
+      "id": "M07",
+      "inputs": {
+        "a": [
+          1,
+          2
+        ],
+        "b": [
+          10
+        ],
+        "c": [
+          100,
+          200,
+          300
+        ]
+      },
+      "note": "ba input count khác nhau",
+      "op": "add3"
+    },
+    {
+      "category": "map",
+      "expected": [
+        "a!",
+        "b!"
+      ],
+      "id": "M08",
+      "inputs": {
+        "a": [
+          "a",
+          "b"
+        ],
+        "b": [
+          "!"
+        ]
+      },
+      "note": "map trên String",
+      "op": "concat"
+    },
+    {
+      "category": "map",
+      "expected": [
+        1,
+        0,
+        1
+      ],
+      "id": "M09",
+      "inputs": {
+        "a": [
+          1,
+          0,
+          1
+        ],
+        "b": [
+          1,
+          1
+        ]
+      },
+      "note": "boolean là Value 0/1",
+      "op": "and"
+    },
+    {
+      "category": "map",
+      "expected": [
+        10,
+        20,
+        30
+      ],
+      "id": "M10",
+      "inputs": {
+        "a": [
+          1,
+          2,
+          3
+        ],
+        "factor": [
+          10,
+          99
+        ]
+      },
+      "note": "pin single chỉ đọc slice 0",
+      "op": "scaleSingle"
+    },
+    {
+      "category": "map",
+      "expected": [
+        1,
+        2,
+        3
+      ],
+      "id": "M11",
+      "inputs": {
+        "a": [
+          1,
+          2,
+          3
+        ],
+        "factor": []
+      },
+      "note": "pin single NIL dùng default, không lan truyền",
+      "op": "scaleSingle",
+      "params": {
+        "factorDefault": 1
+      }
+    },
+    {
+      "category": "select",
+      "expected": [
+        10,
+        30,
+        10,
+        20
+      ],
+      "id": "G01",
+      "inputs": {
+        "binSize": [
+          1
+        ],
+        "index": [
+          0,
+          2,
+          3,
+          7
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "index modulo",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        30,
+        10,
+        30
+      ],
+      "id": "G02",
+      "inputs": {
+        "binSize": [
+          1
+        ],
+        "index": [
+          -1,
+          -3,
+          -4
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "index âm đếm ngược",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [],
+      "id": "G03",
+      "inputs": {
+        "binSize": [
+          1
+        ],
+        "index": [],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "index NIL",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [],
+      "id": "G04",
+      "inputs": {
+        "binSize": [
+          1
+        ],
+        "index": [
+          0
+        ],
+        "input": []
+      },
+      "note": "input NIL",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        10,
+        20,
+        30
+      ],
+      "id": "G05",
+      "inputs": {
+        "binSize": [
+          1
+        ],
+        "index": [
+          0.4,
+          0.5,
+          1.6
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "index thực làm tròn",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        0,
+        1,
+        2,
+        6,
+        7,
+        8
+      ],
+      "id": "G06",
+      "inputs": {
+        "binSize": [
+          3
+        ],
+        "index": [
+          0,
+          2
+        ],
+        "input": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "note": "index chọn bin, output nối phẳng",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        0,
+        1,
+        2
+      ],
+      "id": "G07",
+      "inputs": {
+        "binSize": [
+          3
+        ],
+        "index": [
+          4
+        ],
+        "input": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "note": "4 bin, index 4 modulo 4 = 0",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        3,
+        4,
+        5
+      ],
+      "id": "G08",
+      "inputs": {
+        "binSize": [
+          -2
+        ],
+        "index": [
+          1
+        ],
+        "input": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "note": "bin size -2 chia 2 bin",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "id": "G09",
+      "inputs": {
+        "binSize": [
+          2,
+          3
+        ],
+        "index": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "input": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "note": "bin size spreaded lặp mẫu",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        10,
+        20,
+        30
+      ],
+      "id": "G10",
+      "inputs": {
+        "binSize": [
+          2,
+          0,
+          1
+        ],
+        "index": [
+          0,
+          1,
+          2
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "bin rỗng ở giữa đóng góp không slice",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [],
+      "id": "G11",
+      "inputs": {
+        "binSize": [
+          2,
+          0,
+          1
+        ],
+        "index": [
+          1
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "chọn toàn bin rỗng cho NIL",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [
+        35,
+        50
+      ],
+      "id": "G12",
+      "inputs": {
+        "binSize": [
+          3,
+          1,
+          -3
+        ],
+        "index": [
+          2
+        ],
+        "input": [
+          10,
+          20,
+          25,
+          30,
+          35,
+          50
+        ]
+      },
+      "note": "phần tử âm trong mẫu: round(6/3)=2",
+      "op": "getSlice"
+    },
+    {
+      "category": "select",
+      "expected": [],
+      "id": "G13",
+      "inputs": {
+        "binSize": [],
+        "index": [
+          0
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ]
+      },
+      "note": "bin size NIL là lỗi cấu trúc",
+      "op": "getSlice"
+    },
+    {
+      "category": "bin",
+      "expected": [
+        3,
+        3,
+        3,
+        1
+      ],
+      "id": "B01",
+      "inputs": {
+        "binSize": [
+          3
+        ]
+      },
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 10
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        10
+      ],
+      "id": "B02",
+      "inputs": {
+        "binSize": [
+          -1
+        ]
+      },
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 10
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        3,
+        3,
+        3
+      ],
+      "id": "B03",
+      "inputs": {
+        "binSize": [
+          -3
+        ]
+      },
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 9
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        4,
+        3,
+        3
+      ],
+      "id": "B04",
+      "inputs": {
+        "binSize": [
+          -3
+        ]
+      },
+      "note": "QUYẾT ĐỊNH: phần dư dồn vào bin đầu",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 10
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [],
+      "id": "B05",
+      "inputs": {
+        "binSize": [
+          3
+        ]
+      },
+      "note": "0 bin",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 0
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        0
+      ],
+      "id": "B06",
+      "inputs": {
+        "binSize": [
+          -1
+        ]
+      },
+      "note": "một bin rỗng",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 0
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        2,
+        3,
+        2,
+        3
+      ],
+      "id": "B07",
+      "inputs": {
+        "binSize": [
+          2,
+          3
+        ]
+      },
+      "note": "mẫu lặp tới khi đủ tổng",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 10
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        2,
+        2
+      ],
+      "id": "B08",
+      "inputs": {
+        "binSize": [
+          2,
+          3
+        ]
+      },
+      "note": "bin cuối cắt ngắn",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 4
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        2,
+        0,
+        1
+      ],
+      "id": "B09",
+      "inputs": {
+        "binSize": [
+          2,
+          0,
+          1
+        ]
+      },
+      "note": "bin rỗng giữ vị trí",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 3
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        0,
+        2,
+        0,
+        2,
+        0,
+        1
+      ],
+      "id": "B10",
+      "inputs": {
+        "binSize": [
+          0,
+          2
+        ]
+      },
+      "note": "QUYẾT ĐỊNH: lặp dừng khi phần còn lại = 0 sau khi lấy một bin",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 5
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        3,
+        1,
+        2
+      ],
+      "id": "B11",
+      "inputs": {
+        "binSize": [
+          3,
+          1,
+          -3
+        ]
+      },
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 6
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        5
+      ],
+      "id": "B12",
+      "inputs": {
+        "binSize": [
+          0
+        ]
+      },
+      "note": "QUYẾT ĐỊNH, CẦN KIỂM CHỨNG: bin size 0 một phần tử coi như một bin",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 5
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        3,
+        2
+      ],
+      "id": "B13",
+      "inputs": {
+        "binSize": [
+          2.6
+        ]
+      },
+      "note": "bin size thực làm tròn",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 5
+      }
+    },
+    {
+      "category": "bin",
+      "expected": null,
+      "id": "B14",
+      "inputs": {
+        "binSize": []
+      },
+      "note": "bin size NIL",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 5
+      }
+    },
+    {
+      "category": "bin",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "id": "B15",
+      "inputs": {
+        "binSize": [
+          -3
+        ]
+      },
+      "note": "QUYẾT ĐỊNH: k bin rỗng",
+      "op": "normalizeBinSizes",
+      "params": {
+        "count": 0
+      }
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        10
+      ],
+      "id": "S01",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        3,
+        7
+      ],
+      "id": "S02",
+      "inputs": {
+        "binSize": [
+          2
+        ],
+        "input": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        0
+      ],
+      "id": "S03",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": []
+      },
+      "note": "bin rỗng cho phần tử trung hòa",
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        1
+      ],
+      "id": "S04",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": []
+      },
+      "op": "product"
+    },
+    {
+      "category": "spectral",
+      "expected": [],
+      "id": "S05",
+      "inputs": {
+        "binSize": [
+          2
+        ],
+        "input": []
+      },
+      "note": "0 bin cho NIL, khác S03",
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        3,
+        0,
+        3
+      ],
+      "id": "S06",
+      "inputs": {
+        "binSize": [
+          2,
+          0,
+          1
+        ],
+        "input": [
+          1,
+          2,
+          3
+        ]
+      },
+      "note": "bin rỗng ở giữa",
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        0
+      ],
+      "id": "S07",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": []
+      },
+      "note": "QUYẾT ĐỊNH: trung bình bin rỗng = 0",
+      "op": "average"
+    },
+    {
+      "category": "spectral",
+      "expected": {
+        "center": [
+          2.5
+        ],
+        "maximum": [
+          4
+        ],
+        "minimum": [
+          1
+        ],
+        "width": [
+          3
+        ]
+      },
+      "id": "S08",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": [
+          3,
+          1,
+          4
+        ]
+      },
+      "op": "bounds"
+    },
+    {
+      "category": "spectral",
+      "expected": [],
+      "id": "S09",
+      "inputs": {
+        "binSize": [],
+        "input": [
+          1,
+          2
+        ]
+      },
+      "note": "bin size NIL",
+      "op": "sum"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        1
+      ],
+      "id": "S10",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": []
+      },
+      "op": "andSpectral"
+    },
+    {
+      "category": "spectral",
+      "expected": [
+        0
+      ],
+      "id": "S11",
+      "inputs": {
+        "binSize": [
+          -1
+        ],
+        "input": []
+      },
+      "op": "orSpectral"
+    },
+    {
+      "category": "generate",
+      "expected": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "id": "GN01",
+      "inputs": {
+        "count": [
+          5
+        ]
+      },
+      "op": "iSpread"
+    },
+    {
+      "category": "generate",
+      "expected": [],
+      "id": "GN02",
+      "inputs": {
+        "count": [
+          0
+        ]
+      },
+      "op": "iSpread"
+    },
+    {
+      "category": "generate",
+      "expected": [
+        0,
+        1,
+        2
+      ],
+      "id": "GN03",
+      "inputs": {
+        "count": [
+          3.9
+        ]
+      },
+      "note": "count dùng floor",
+      "op": "iSpread"
+    },
+    {
+      "category": "generate",
+      "expected": [],
+      "id": "GN04",
+      "inputs": {
+        "count": [
+          -2
+        ]
+      },
+      "note": "count âm clamp 0",
+      "op": "iSpread"
+    },
+    {
+      "category": "generate",
+      "expected": [
+        -0.75,
+        -0.25,
+        0.25,
+        0.75
+      ],
+      "id": "GN05",
+      "inputs": {
+        "count": [
+          4
+        ],
+        "phase": [
+          0
+        ],
+        "width": [
+          2
+        ]
+      },
+      "note": "CẦN KIỂM CHỨNG công thức alignment so với VVVV gốc",
+      "op": "linearSpread",
+      "params": {
+        "alignment": "block"
+      }
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        3,
+        2,
+        1
+      ],
+      "id": "R01",
+      "inputs": {
+        "input": [
+          1,
+          2,
+          3
+        ]
+      },
+      "op": "reverse"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        1,
+        2,
+        3
+      ],
+      "id": "R02",
+      "inputs": {
+        "a": [
+          1,
+          2
+        ],
+        "b": [],
+        "c": [
+          3
+        ]
+      },
+      "note": "Cons miễn auto-nil",
+      "op": "cons"
+    },
+    {
+      "category": "reshape",
+      "expected": [],
+      "id": "R03",
+      "inputs": {
+        "a": [],
+        "b": []
+      },
+      "op": "cons"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        0
+      ],
+      "id": "R04",
+      "inputs": {
+        "input": []
+      },
+      "op": "count"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        2
+      ],
+      "id": "R05",
+      "inputs": {
+        "input": [
+          5,
+          6
+        ]
+      },
+      "op": "count"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        9
+      ],
+      "id": "R06",
+      "inputs": {
+        "default": [
+          9
+        ],
+        "input": []
+      },
+      "op": "avoidNil"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        0
+      ],
+      "id": "R07",
+      "inputs": {
+        "default": [
+          9
+        ],
+        "input": [
+          0
+        ]
+      },
+      "note": "[0] không bị thay",
+      "op": "avoidNil"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        1,
+        2,
+        3
+      ],
+      "id": "R08",
+      "inputs": {
+        "input": [
+          3,
+          1,
+          2
+        ]
+      },
+      "op": "sort"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        1,
+        10,
+        2,
+        20,
+        3,
+        10
+      ],
+      "id": "R09",
+      "inputs": {
+        "a": [
+          1,
+          2,
+          3
+        ],
+        "b": [
+          10,
+          20
+        ]
+      },
+      "note": "QUYẾT ĐỊNH: xen kẽ theo max + modulo",
+      "op": "zip"
+    },
+    {
+      "category": "reshape",
+      "expected": {
+        "binSizeOut": [
+          3,
+          3
+        ],
+        "output": [
+          0,
+          2,
+          4,
+          1,
+          3,
+          5
+        ]
+      },
+      "id": "R10",
+      "inputs": {
+        "binSizeIn": [
+          2
+        ],
+        "input": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "op": "swapDim"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        10,
+        99,
+        30
+      ],
+      "id": "R11",
+      "inputs": {
+        "index": [
+          1
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ],
+        "value": [
+          99
+        ]
+      },
+      "op": "setSlice"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        10,
+        99,
+        30
+      ],
+      "id": "R12",
+      "inputs": {
+        "index": [
+          4
+        ],
+        "input": [
+          10,
+          20,
+          30
+        ],
+        "value": [
+          99
+        ]
+      },
+      "note": "index ghi modulo",
+      "op": "setSlice"
+    },
+    {
+      "category": "reshape",
+      "expected": [
+        10,
+        20,
+        30
+      ],
+      "id": "R13",
+      "inputs": {
+        "index": [],
+        "input": [
+          10,
+          20,
+          30
+        ],
+        "value": [
+          99
+        ]
+      },
+      "note": "QUYẾT ĐỊNH: index NIL qua nguyên vẹn",
+      "op": "setSlice"
+    },
+    {
+      "category": "stateful",
+      "frames": [
+        {
+          "expected": [
+            0
+          ],
+          "inputs": {
+            "input": [
+              1
+            ]
+          }
+        },
+        {
+          "expected": [
+            1
+          ],
+          "inputs": {
+            "input": [
+              2
+            ]
+          }
+        },
+        {
+          "expected": [
+            2
+          ],
+          "inputs": {
+            "input": []
+          }
+        },
+        {
+          "expected": [],
+          "inputs": {
+            "input": [
+              4
+            ]
+          }
+        }
+      ],
+      "id": "ST01",
+      "note": "NIL được lưu và phát ra frame sau",
+      "op": "frameDelay",
+      "params": {
+        "initial": [
+          0
+        ]
+      }
+    },
+    {
+      "category": "stateful",
+      "frames": [
+        {
+          "expected": [
+            1
+          ],
+          "inputs": {
+            "input": [
+              1
+            ]
+          }
+        },
+        {
+          "expected": [
+            1,
+            2
+          ],
+          "inputs": {
+            "input": [
+              2
+            ]
+          }
+        },
+        {
+          "expected": [
+            1,
+            2,
+            3
+          ],
+          "inputs": {
+            "input": [
+              3
+            ]
+          }
+        },
+        {
+          "expected": [
+            2,
+            3,
+            4
+          ],
+          "inputs": {
+            "input": [
+              4
+            ]
+          }
+        },
+        {
+          "expected": [
+            2,
+            3,
+            4
+          ],
+          "inputs": {
+            "input": []
+          }
+        }
+      ],
+      "id": "ST02",
+      "note": "CẦN KIỂM CHỨNG: đẩy một slice/frame, output cũ đến mới",
+      "op": "queue",
+      "params": {
+        "capacity": 3
+      }
+    },
+    {
+      "category": "stateful",
+      "frames": [
+        {
+          "expected": [
+            5
+          ],
+          "inputs": {
+            "input": [
+              5
+            ],
+            "set": [
+              1
+            ]
+          }
+        },
+        {
+          "expected": [
+            5
+          ],
+          "inputs": {
+            "input": [
+              6
+            ],
+            "set": [
+              0
+            ]
+          }
+        },
+        {
+          "expected": [
+            7
+          ],
+          "inputs": {
+            "input": [
+              7
+            ],
+            "set": [
+              1
+            ]
+          }
+        }
+      ],
+      "id": "ST03",
+      "op": "sampleHold",
+      "params": {
+        "initial": [
+          0
+        ]
+      }
+    },
+    {
+      "category": "stateful",
+      "frames": [
+        {
+          "expected": [
+            0
+          ],
+          "inputs": {
+            "input": [
+              10
+            ]
+          }
+        },
+        {
+          "expected": [
+            3
+          ],
+          "inputs": {
+            "input": [
+              13
+            ]
+          }
+        },
+        {
+          "expected": [
+            0
+          ],
+          "inputs": {
+            "input": [
+              13
+            ]
+          }
+        }
+      ],
+      "id": "ST04",
+      "note": "QUYẾT ĐỊNH: frame đầu diff = 0",
+      "op": "differential"
+    },
+    {
+      "category": "stateful",
+      "frames": [
+        {
+          "expected": [
+            0
+          ],
+          "inputs": {
+            "input": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "expected": [
+            1,
+            2
+          ],
+          "inputs": {
+            "input": [
+              10
+            ]
+          }
+        },
+        {
+          "expected": [
+            10
+          ],
+          "inputs": {
+            "input": [
+              100,
+              200,
+              300
+            ]
+          }
+        }
+      ],
+      "id": "ST05",
+      "note": "count thay đổi không pad/cắt output delay",
+      "op": "frameDelay",
+      "params": {
+        "initial": [
+          0
+        ]
+      }
+    },
+    {
+      "category": "serialize",
+      "expected": [
+        1,
+        2.5
+      ],
+      "id": "V01",
+      "op": "parsePinValues",
+      "params": {
+        "type": "Value",
+        "version": "45beta28"
+      },
+      "raw": "|1|,|2.5|"
+    },
+    {
+      "category": "serialize",
+      "expected": [
+        "a|b",
+        "c,d"
+      ],
+      "id": "V02",
+      "note": "escape || và dấu phẩy trong chuỗi",
+      "op": "parsePinValues",
+      "params": {
+        "type": "String",
+        "version": "45beta28"
+      },
+      "raw": "|a||b|,|c,d|"
+    },
+    {
+      "category": "serialize",
+      "expected": [
+        1,
+        2,
+        3
+      ],
+      "id": "V03",
+      "note": "định dạng cũ tách dấu phẩy",
+      "op": "parsePinValues",
+      "params": {
+        "type": "Value",
+        "version": "45beta26"
+      },
+      "raw": "1,2,3"
+    },
+    {
+      "category": "serialize",
+      "expected": [
+        0
+      ],
+      "id": "V04",
+      "note": "phân biệt [0] với NIL không có values",
+      "op": "parsePinValues",
+      "params": {
+        "type": "Value",
+        "version": "45beta28"
+      },
+      "raw": "|0|"
+    }
+  ],
+  "date": "2026-12-29",
+  "notes": "Ø viết là [] (spread 0 slice). inputs là object pin -> spread. expected là spread, hoặc object pin -> spread với node nhiều output, hoặc null cho lỗi cấu trúc. Case stateful dùng frames: mỗi frame có inputs và expected. Case parse dùng raw string.",
+  "spec": "SPREAD-SPEC.md",
+  "version": "0.1"
+}

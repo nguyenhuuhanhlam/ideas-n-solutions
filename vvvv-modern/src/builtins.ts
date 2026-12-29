@@ -1,0 +1,319 @@
+// Node chuẩn đăng ký vào engine, bọc logic ở nodes.ts.
+
+import { Registry, type NodeDef } from "./engine.ts";
+import { Spread, spreadFrom, singleValue } from "./spread.ts";
+import * as N from "./nodes.ts";
+import { registerExtra } from "./builtins-extra.ts";
+
+type Num = Spread<number>;
+const num = (ctx: { inputs: Record<string, Spread<unknown>> }, name: string): Num =>
+  ctx.inputs[name] as Num;
+
+function binaryValue(
+  id: string,
+  name: string,
+  fn: (a: Num, b: Num) => Num,
+): NodeDef {
+  return {
+    id,
+    name,
+    category: "Value",
+    family: "map",
+    pins: [
+      { name: "Input 1", type: "Value", direction: "input", default: [0] },
+      { name: "Input 2", type: "Value", direction: "input", default: [0] },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => ({ Output: fn(num(ctx, "Input 1"), num(ctx, "Input 2")) }),
+  };
+}
+
+export function createRegistry(): Registry {
+  const registry = new Registry();
+
+  registry.register(binaryValue("add-value", "Add (Value)", N.add));
+  registry.register(binaryValue("subtract-value", "Subtract (Value)", (a, b) =>
+    N.add(a, b.map((x) => -x)),
+  ));
+  registry.register(binaryValue("multiply-value", "Multiply (Value)", N.multiply));
+  registry.register(
+    binaryValue("divide-value", "Divide (Value)", (a, b) =>
+      a.isNil || b.isNil
+        ? spreadFrom([])
+        : spreadFrom(
+            Array.from({ length: Math.max(a.count, b.count) }, (_, i) =>
+              (a.get(i) as number) / (b.get(i) as number),
+            ),
+          ),
+    ),
+  );
+
+  registry.register({
+    id: "iobox-value",
+    name: "IOBox (Value Advanced)",
+    category: "IOBox",
+    family: "source",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Y Input Value", type: "Value", direction: "input", default: [0] },
+      { name: "Y Output Value", type: "Value", direction: "output" },
+      { name: "Descriptive Name", type: "String", direction: "config", default: [""] },
+    ],
+    evaluate: (ctx) => ({ "Y Output Value": num(ctx, "Y Input Value") }),
+  });
+
+  registry.register({
+    id: "iobox-string",
+    name: "IOBox (String)",
+    category: "IOBox",
+    family: "source",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input String", type: "String", direction: "input", default: [""] },
+      { name: "Output String", type: "String", direction: "output" },
+      { name: "Descriptive Name", type: "String", direction: "config", default: [""] },
+    ],
+    evaluate: (ctx) => ({ "Output String": ctx.inputs["Input String"] as Spread<string> }),
+  });
+
+  registry.register({
+    id: "get-slice",
+    name: "GetSlice (Spreads)",
+    category: "Spreads",
+    family: "select",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Bin Size", type: "Value", direction: "input", default: [1] },
+      { name: "Index", type: "Value", direction: "input", default: [0] },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    evaluate: (ctx) => ({
+      Output: N.getSlice(ctx.inputs["Input"] as Spread<unknown>, num(ctx, "Index"), num(ctx, "Bin Size")),
+    }),
+  });
+
+  registry.register({
+    id: "sum-spectral",
+    name: "Sum (Spectral)",
+    category: "Spectral",
+    family: "reduce-bin",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Value", direction: "input", default: [0] },
+      { name: "Bin Size", type: "Value", direction: "input", default: [-1] },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => ({ Output: N.sumSpectral(num(ctx, "Input"), num(ctx, "Bin Size")) }),
+  });
+
+  registry.register({
+    id: "i-spreads",
+    name: "I (Spreads)",
+    category: "Spreads",
+    family: "generate",
+    pins: [
+      { name: "Spread Count", type: "Value", direction: "input", cardinality: "single", default: [1] },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => ({ Output: N.iSpread(num(ctx, "Spread Count")) }),
+  });
+
+  registry.register({
+    id: "linear-spread",
+    name: "LinearSpread (Spreads)",
+    category: "Spreads",
+    family: "generate",
+    pins: [
+      { name: "Width", type: "Value", direction: "input", default: [1] },
+      { name: "Phase", type: "Value", direction: "input", default: [0] },
+      { name: "Spread Count", type: "Value", direction: "input", cardinality: "single", default: [1] },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => ({
+      Output: N.linearSpread(num(ctx, "Spread Count"), num(ctx, "Width"), num(ctx, "Phase")),
+    }),
+  });
+
+  registry.register({
+    id: "cons-spreads",
+    name: "Cons (Spreads)",
+    category: "Spreads",
+    family: "reshape",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input 1", type: "Generic", direction: "input" },
+      { name: "Input 2", type: "Generic", direction: "input" },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    evaluate: (ctx) => ({
+      Output: N.cons(ctx.inputs["Input 1"] as Spread<unknown>, ctx.inputs["Input 2"] as Spread<unknown>),
+    }),
+  });
+
+  registry.register({
+    id: "count-spreads",
+    name: "Count (Spreads)",
+    category: "Spreads",
+    family: "reduce-bin",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => ({ Output: N.count(ctx.inputs["Input"] as Spread<unknown>) }),
+  });
+
+  registry.register({
+    id: "avoid-nil",
+    name: "AvoidNil (Spreads)",
+    category: "Spreads",
+    family: "select",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Default", type: "Generic", direction: "input" },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    evaluate: (ctx) => ({
+      Output: N.avoidNil(
+        ctx.inputs["Input"] as Spread<unknown>,
+        ctx.inputs["Default"] as Spread<unknown>,
+      ),
+    }),
+  });
+
+  registry.register({
+    id: "frame-delay",
+    name: "FrameDelay (Animation)",
+    category: "Animation",
+    family: "stateful",
+    nilPolicy: "handle",
+    alwaysEvaluate: true,
+    breaksCycle: true,
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Initial", type: "Generic", direction: "config" },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    createState: () => ({ stored: null as Spread<unknown> | null }),
+    evaluate: (ctx) => {
+      const state = ctx.state as { stored: Spread<unknown> | null };
+      if (state.stored === null) state.stored = ctx.config["Initial"] as Spread<unknown>;
+      return { Output: state.stored };
+    },
+  });
+
+  registry.register({
+    id: "queue-spreads",
+    name: "Queue (Spreads)",
+    category: "Spreads",
+    family: "stateful",
+    nilPolicy: "handle",
+    alwaysEvaluate: true,
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Queue Length", type: "Value", direction: "input", cardinality: "single", default: [10] },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    createState: () => ({ queue: null as N.Queue<unknown> | null, capacity: -1 }),
+    evaluate: (ctx) => {
+      const state = ctx.state as { queue: N.Queue<unknown> | null; capacity: number };
+      const capacity = singleValue(num(ctx, "Queue Length"), 10);
+      if (!state.queue || state.capacity !== capacity) {
+        state.queue = new N.Queue<unknown>(capacity);
+        state.capacity = capacity;
+      }
+      return { Output: state.queue.step(ctx.inputs["Input"] as Spread<unknown>) };
+    },
+  });
+
+  registry.register({
+    id: "sample-hold",
+    name: "S+H (Animation)",
+    category: "Animation",
+    family: "stateful",
+    nilPolicy: "handle",
+    pins: [
+      { name: "Input", type: "Generic", direction: "input" },
+      { name: "Set", type: "Value", direction: "input", cardinality: "single", default: [0] },
+      { name: "Output", type: "Generic", direction: "output" },
+    ],
+    createState: () => ({ node: new N.SampleHold<unknown>(spreadFrom([])) }),
+    evaluate: (ctx) => ({
+      Output: (ctx.state as { node: N.SampleHold<unknown> }).node.step(
+        ctx.inputs["Input"] as Spread<unknown>,
+        num(ctx, "Set"),
+      ),
+    }),
+  });
+
+  registry.register({
+    id: "differential",
+    name: "Differential (Animation)",
+    category: "Animation",
+    family: "stateful",
+    nilPolicy: "handle",
+    alwaysEvaluate: true,
+    pins: [
+      { name: "Input", type: "Value", direction: "input", default: [0] },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    createState: () => ({ node: new N.Differential() }),
+    evaluate: (ctx) => ({
+      Output: (ctx.state as { node: N.Differential }).node.step(num(ctx, "Input")),
+    }),
+  });
+
+  registry.register({
+    id: "time",
+    name: "Time (Animation)",
+    category: "Animation",
+    family: "source",
+    alwaysEvaluate: true,
+    pins: [{ name: "Output", type: "Value", direction: "output" }],
+    evaluate: (ctx) => ({ Output: spreadFrom([ctx.time]) }),
+  });
+
+  registry.register({
+    id: "lfo",
+    name: "LFO (Animation)",
+    category: "Animation",
+    family: "source",
+    alwaysEvaluate: true,
+    pins: [
+      { name: "Period", type: "Value", direction: "input", cardinality: "single", default: [1] },
+      { name: "Phase", type: "Value", direction: "output" },
+      { name: "Output", type: "Value", direction: "output" },
+    ],
+    evaluate: (ctx) => {
+      const period = singleValue(num(ctx, "Period"), 1) || 1;
+      const phase = ((ctx.time / period) % 1 + 1) % 1;
+      return {
+        Phase: spreadFrom([phase]),
+        Output: spreadFrom([0.5 - 0.5 * Math.cos(phase * Math.PI * 2)]),
+      };
+    },
+  });
+
+  // Alias tên kiểu VVVV gốc cho importer sau này
+  registry.alias("Add (Value)", "add-value");
+  registry.alias("Multiply (Value)", "multiply-value");
+  registry.alias("IOBox (Value Advanced)", "iobox-value");
+  registry.alias("IOBox (String)", "iobox-string");
+  registry.alias("GetSlice (Spreads)", "get-slice");
+  registry.alias("LinearSpread (Spreads)", "linear-spread");
+  registry.alias("FrameDelay (Animation)", "frame-delay");
+  // Alias còn lại theo tên VVVV gốc
+  registry.alias("Subtract (Value)", "subtract-value");
+  registry.alias("Divide (Value)", "divide-value");
+  registry.alias("I (Spreads)", "i-spreads");
+  registry.alias("Cons (Spreads)", "cons-spreads");
+  registry.alias("Count (Spreads)", "count-spreads");
+  registry.alias("AvoidNIL (Spreads)", "avoid-nil");
+  registry.alias("AvoidNil (Spreads)", "avoid-nil");
+  registry.alias("S+H (Animation)", "sample-hold");
+  registry.alias("LFO (Animation)", "lfo");
+
+  return registerExtra(registry);
+}
