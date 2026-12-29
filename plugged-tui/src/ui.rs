@@ -1,7 +1,7 @@
-//! ratatui rendering. Every glyph is phosphor green, exactly like
+﻿//! ratatui rendering. Every glyph is phosphor green, exactly like
 //! Terminal Whisper: hierarchy comes from green brightness only
 //! (#33ff66 body, brighter for emphasis, dimmer for metadata).
-//! Problems are reversed video, slow links are bright — no other hue.
+//! Problems are reversed video, slow links are bright â€” no other hue.
 
 use crate::app::{clock, fleet_age, now_unix, App, HitMap, HitRect, LeftoverRow, View};
 use plugged_core::leftovers::Care;
@@ -51,7 +51,7 @@ fn trunc(s: &str, max: usize) -> String {
         out.push(c);
         w += cw;
     }
-    out.push('…');
+    out.push('â€¦');
     out
 }
 
@@ -151,7 +151,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         .title(Span::styled(" PLUGGED TUI ", bold(BRIGHT)))
         .title(
             Line::from(Span::styled(
-                format!(" {} · {} · SCAN {} ", app.host, clock(), app.last_scan),
+                format!(" {} Â· {} Â· SCAN {} ", app.host, clock(), app.last_scan),
                 st(DIM),
             ))
             .alignment(Alignment::Right),
@@ -196,7 +196,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     draw_status(frame, app, rows[3]);
     frame.render_widget(
         Paragraph::new(format!(
-            " ↑↓ move · Tab view · 1-9 sub · click select · wheel scroll · m mouse:{} · / find · r rescan · ? help · q quit",
+            " â†‘â†“ move Â· Tab view Â· 1-9 sub Â· click select Â· wheel scroll Â· m mouse:{} Â· / find Â· r rescan Â· ? help Â· q quit",
             if app.mouse { "on" } else { "off" }
         ))
         .style(st(DIM)),
@@ -361,25 +361,25 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
         if let Some((old, input)) = &app.printer_rename {
             (
                 format!("Rename {old}"),
-                "Enter confirm · Esc cancel".into(),
+                "Enter confirm Â· Esc cancel".into(),
                 input.clone(),
             )
         } else if let Some(input) = &app.fleet_input {
             (
                 "Fleet folder".into(),
-                "Enter save · Esc cancel".into(),
+                "Enter save Â· Esc cancel".into(),
                 input.clone(),
             )
         } else if app.searching {
             (
                 "Find".into(),
-                "bus:usb is:slow speed:<5g · Enter done · Esc clear".into(),
+                "bus:usb is:slow speed:<5g Â· Enter done Â· Esc clear".into(),
                 format!("/{}", app.query),
             )
         } else if !app.query.is_empty() {
             (
                 "Filter".into(),
-                format!("/{} · Esc clears", app.query),
+                format!("/{} Â· Esc clears", app.query),
                 String::new(),
             )
         } else {
@@ -439,11 +439,11 @@ fn status_glyph(d: &Device) -> (&'static str, Style) {
     if !d.has_driver || d.problem != 0 {
         ("!", reversed())
     } else if d.is_slow() {
-        ("▲", bold(BRIGHT))
+        ("â–²", bold(BRIGHT))
     } else if !d.connected {
-        ("○", st(FAINT))
+        ("â—‹", st(FAINT))
     } else {
-        ("●", st(DIM))
+        ("â—", st(DIM))
     }
 }
 
@@ -466,7 +466,7 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
     let (list_area, detail_area) = split_body(area);
     let devices = app.filtered_devices();
     let inner_w = list_area.width.saturating_sub(2) as usize;
-    // marker+glyph (4) · bus (13) · running (15) · capable (rest)
+    // marker+glyph (4) Â· bus (13) Â· running (15) Â· capable (rest)
     let name_w = inner_w.saturating_sub(5 + 13 + 15 + 13).max(12);
 
     let mut lines: Vec<Line> = vec![Line::from(Span::styled(
@@ -490,8 +490,8 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
     for (i, d) in devices.iter().enumerate().skip(offset).take(visible) {
         let selected = i == app.selected;
         let (glyph, glyph_style) = status_glyph(d);
-        let running = d.running.map(|s| s.short()).unwrap_or_else(|| "—".into());
-        let capable = d.capable.map(|s| s.short()).unwrap_or_else(|| "—".into());
+        let running = d.running.map(|s| s.short()).unwrap_or_else(|| "â€”".into());
+        let capable = d.capable.map(|s| s.short()).unwrap_or_else(|| "â€”".into());
         let name_style = if selected {
             reversed()
         } else if d.is_slow() || d.problem != 0 || !d.has_driver {
@@ -504,7 +504,7 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
         let rest_style = if selected { reversed() } else { st(DIM) };
         lines.push(Line::from(vec![
             Span::styled(
-                if selected { " ▶ " } else { "   " },
+                if selected { " â–¶ " } else { "   " },
                 if selected { reversed() } else { st(FG) },
             ),
             Span::styled(
@@ -559,7 +559,7 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(Span::styled(d.name.clone(), bold(BRIGHT))));
     lines.push(Line::from(Span::styled(
-        format!("{} · {}", d.kind.group(), d.bus_label),
+        format!("{} Â· {}", d.kind.group(), d.bus_label),
         st(DIM),
     )));
     lines.push(Line::from(""));
@@ -572,11 +572,11 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
     } else if !d.connected {
         ("NOT CONNECTED".to_string(), st(FAINT))
     } else if d.is_slow() {
-        ("▲ RUNNING BELOW ITS BEST".to_string(), bold(BRIGHT))
+        ("â–² RUNNING BELOW ITS BEST".to_string(), bold(BRIGHT))
     } else if d.running.is_some() && d.capable.is_some() {
-        ("● FULL SPEED".to_string(), bold(FG))
+        ("â— FULL SPEED".to_string(), bold(FG))
     } else {
-        ("● CONNECTED".to_string(), st(FG))
+        ("â— CONNECTED".to_string(), st(FG))
     };
     lines.push(Line::from(Span::styled(status.0, status.1)));
 
@@ -587,14 +587,14 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
             0.0
         };
         let filled = (ratio * 20.0).round() as usize;
-        let bar = format!("{}{}", "█".repeat(filled), "░".repeat(20 - filled));
+        let bar = format!("{}{}", "â–ˆ".repeat(filled), "â–‘".repeat(20 - filled));
         lines.push(Line::from(vec![
             Span::styled("LINK ", st(DIM)),
             Span::styled(bar, if d.is_slow() { bold(BRIGHT) } else { st(FG) }),
             Span::styled(format!(" {} / {}", r.short(), c.short()), st(FG)),
         ]));
         lines.push(Line::from(Span::styled(
-            format!("     {} · capable {}", r.standard(), c.standard()),
+            format!("     {} Â· capable {}", r.standard(), c.standard()),
             st(FAINT),
         )));
     }
@@ -603,7 +603,7 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
             Limit::Port => "Limited by the port or slot it is in.",
             Limit::Hub => "Limited by a hub between it and the port.",
             Limit::CableOrAdapter => {
-                "The port can do more — the cable or an adapter is the likely limit."
+                "The port can do more â€” the cable or an adapter is the likely limit."
             }
             Limit::Unknown => "Running below its best; the limiting part is not clear.",
         };
@@ -666,7 +666,7 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
             &mut lines,
             "Removable",
             if d.eject.is_some() {
-                "yes · E = safe eject".into()
+                "yes Â· E = safe eject".into()
             } else {
                 "yes".into()
             },
@@ -685,14 +685,14 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
             fact(
                 &mut lines,
                 "Errors",
-                format!("rx {} · tx {}", link.rx_errors, link.tx_errors),
+                format!("rx {} Â· tx {}", link.rx_errors, link.tx_errors),
             );
         }
     }
     if let Some(h) = &d.health {
         fact(&mut lines, "Health", format!("{:?}", h.status));
         if let Some(t) = h.temperature_c {
-            fact(&mut lines, "Temperature", format!("{t} °C"));
+            fact(&mut lines, "Temperature", format!("{t} Â°C"));
         }
         if let Some(w) = h.wear_pct {
             fact(&mut lines, "Wear", format!("{w}% of rated endurance"));
@@ -726,7 +726,7 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
     if !d.raw.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
-            format!("RAW PROPERTIES ({}) · Shift+J/K scrolls", d.raw.len()),
+            format!("RAW PROPERTIES ({}) Â· Shift+J/K scrolls", d.raw.len()),
             st(FAINT),
         )));
         for (k, v) in &d.raw {
@@ -761,12 +761,12 @@ fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
         let selected = i == app.selected;
         let (glyph, glyph_style) = match issue.severity {
             Severity::Bad => ("!", reversed()),
-            Severity::Warn => ("▲", bold(BRIGHT)),
-            Severity::Info => ("·", st(DIM)),
+            Severity::Warn => ("â–²", bold(BRIGHT)),
+            Severity::Info => ("Â·", st(DIM)),
         };
         let text_style = if selected { reversed() } else { st(FG) };
         lines.push(Line::from(vec![
-            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
             Span::styled(
                 format!("{glyph} "),
                 if selected { reversed() } else { glyph_style },
@@ -782,7 +782,7 @@ fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
     }
     if issues.is_empty() {
         lines.push(Line::from(Span::styled(
-            "   ● NOTHING WRONG — every link at full speed",
+            "   â— NOTHING WRONG â€” every link at full speed",
             bold(FG),
         )));
     }
@@ -858,8 +858,8 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
             st(DIM)
         };
         lines.push(Line::from(vec![
-            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
-            Span::styled(format!("{} ", if free { "○" } else { "●" }), state_style),
+            Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
+            Span::styled(format!("{} ", if free { "â—‹" } else { "â—" }), state_style),
             Span::styled(format!("{} ", pad(&p.name, name_w)), text_style),
             Span::styled(
                 format!("{} ", pad(if free { "FREE" } else { "IN USE" }, 11)),
@@ -890,7 +890,7 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
             fact(
                 &mut detail,
                 "Capable",
-                format!("{} · {}", c.short(), c.standard()),
+                format!("{} Â· {}", c.short(), c.standard()),
             );
         }
         if !p.spec.is_empty() {
@@ -914,10 +914,10 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
         for d in here {
             let speed = d
                 .running
-                .map(|s| format!(" · {}", s.short()))
+                .map(|s| format!(" Â· {}", s.short()))
                 .unwrap_or_default();
             detail.push(Line::from(Span::styled(
-                format!("● {}{speed}", d.name),
+                format!("â— {}{speed}", d.name),
                 st(FG),
             )));
         }
@@ -937,7 +937,7 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
     let (list_area, detail_area) = split_body(area);
     let printers = app.filtered_printers();
     let inner_w = list_area.width.saturating_sub(2) as usize;
-    // marker+glyph (4) · state (10) · driver (rest split)
+    // marker+glyph (4) Â· state (10) Â· driver (rest split)
     let name_w = inner_w.saturating_sub(5 + 11 + 26).max(14);
     let (visible, offset) = window(list_area, app.selected, true);
     record_rows(
@@ -969,13 +969,13 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
             }
         };
         let glyph = match p.state {
-            PrinterState::Ready => "●",
+            PrinterState::Ready => "â—",
             PrinterState::Error => "!",
-            _ => "○",
+            _ => "â—‹",
         };
         let star = if p.is_default { "*" } else { " " };
         lines.push(Line::from(vec![
-            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
             Span::styled(format!("{glyph}{star}"), state_style),
             Span::styled(format!("{} ", pad(&p.name, name_w)), text_style),
             Span::styled(format!("{} ", pad(p.state.label(), 10)), state_style),
@@ -988,7 +988,7 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
     if printers.is_empty() {
         lines.push(Line::from(Span::styled(
             if app.printers.is_none() {
-                "    READING PRINTERS…"
+                "    READING PRINTERSâ€¦"
             } else {
                 "    NO PRINTERS FOUND"
             },
@@ -1006,7 +1006,34 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
     if let Some(p) = printers.get(app.selected) {
         detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
         detail.push(Line::from(""));
-        fact(&mut detail, "Driver", p.driver_label());
+        detail.push(Line::from(Span::styled("DRIVER", bold(BRIGHT))));
+        let di = &p.driver_info;
+        let dfact = |detail: &mut Vec<Line>, key: &str, value: &str| {
+            if !value.is_empty() {
+                fact(detail, key, value.to_string());
+            }
+        };
+        dfact(&mut detail, "Name", &p.driver);
+        dfact(&mut detail, "Make/model", &di.make_model);
+        dfact(&mut detail, "Model", &di.model);
+        dfact(&mut detail, "Version", &di.version_number);
+        dfact(&mut detail, "Date", &di.date);
+        dfact(&mut detail, "Provider", &di.provider);
+        dfact(&mut detail, "Manufacturer", &di.manufacturer);
+        dfact(&mut detail, "Environment", &di.environment);
+        dfact(&mut detail, "Processor", &p.print_processor);
+        dfact(&mut detail, "Datatype", &p.datatype);
+        dfact(&mut detail, "Driver file", &di.driver_file);
+        dfact(&mut detail, "Config file", &di.config_file);
+        dfact(&mut detail, "Data file", &di.data_file);
+        dfact(&mut detail, "Help file", &di.help_file);
+        dfact(&mut detail, "Monitor", &di.monitor);
+        dfact(&mut detail, "Def. datatype", &di.default_datatype);
+        dfact(&mut detail, "OEM URL", &di.oem_url);
+        dfact(&mut detail, "Hardware ID", &di.hardware_id);
+        dfact(&mut detail, "PPD", &di.ppd_path);
+        detail.push(Line::from(""));
+        detail.push(Line::from(Span::styled("PRINTER", bold(BRIGHT))));
         fact(&mut detail, "Port", p.port.clone());
         fact(
             &mut detail,
@@ -1014,7 +1041,7 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
             if p.status_detail.is_empty() {
                 p.state.label().to_string()
             } else {
-                format!("{} · {}", p.state.label(), p.status_detail)
+                format!("{} Â· {}", p.state.label(), p.status_detail)
             },
         );
         fact(
@@ -1029,7 +1056,7 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
                 if p.share_name.is_empty() {
                     "yes".into()
                 } else {
-                    format!("yes · {}", p.share_name)
+                    format!("yes Â· {}", p.share_name)
                 }
             } else {
                 "no".into()
@@ -1070,7 +1097,7 @@ fn draw_rename_confirm(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(Span::styled("Rename printer?", bold(BRIGHT))),
         Line::from(""),
         Line::from(Span::styled(format!("{old}"), st(DIM))),
-        Line::from(Span::styled(format!("→ {new}"), bold(BRIGHT))),
+        Line::from(Span::styled(format!("â†’ {new}"), bold(BRIGHT))),
         Line::from(""),
         Line::from(Span::styled("  [Y] RENAME        [N] CANCEL", st(FG))),
     ];
@@ -1104,7 +1131,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
             if let Some(chipset) = &board.chipset {
                 let link = board
                     .chipset_link
-                    .map(|s| format!(" · uplink {}", s.short()))
+                    .map(|s| format!(" Â· uplink {}", s.short()))
                     .unwrap_or_default();
                 fact(&mut lines, "Chipset", format!("{chipset}{link}"));
             }
@@ -1136,7 +1163,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
                     pad("SLOT", 14),
                     pad("KIND", 8),
                     pad("LANES", 8),
-                    "STATE · LANES FROM"
+                    "STATE Â· LANES FROM"
                 ),
                 st(FAINT),
             )));
@@ -1156,7 +1183,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
                 let state = if slot.in_use { "IN USE" } else { "FREE" };
                 let from = slot
                     .lanes_from
-                    .map(|s| format!(" · {}", s.label()))
+                    .map(|s| format!(" Â· {}", s.label()))
                     .unwrap_or_default();
                 lines.push(Line::from(vec![
                     Span::styled(format!("{} ", pad(&slot.name, 13)), st(FG)),
@@ -1172,7 +1199,7 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
                 lines.push(Line::from(""));
                 lines.push(Line::from(Span::styled("HEADERS", st(FAINT))));
                 for h in &board.headers {
-                    lines.push(Line::from(Span::styled(format!("· {h}"), st(DIM))));
+                    lines.push(Line::from(Span::styled(format!("Â· {h}"), st(DIM))));
                 }
             }
         }
@@ -1192,11 +1219,11 @@ fn draw_board(frame: &mut Frame, app: &App, area: Rect) {
     {
         let speed = d
             .running
-            .map(|s| format!(" · {}", s.short()))
+            .map(|s| format!(" Â· {}", s.short()))
             .unwrap_or_default();
         lines.push(Line::from(Span::styled(
             format!(
-                "{} {} — {}{speed}",
+                "{} {} â€” {}{speed}",
                 pad(d.lanes_from.map(|s| s.label()).unwrap_or(""), 8),
                 d.slot.as_deref().unwrap_or(""),
                 d.name
@@ -1218,7 +1245,7 @@ fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
     record_detail(app, area);
     let mut lines: Vec<Line> = Vec::new();
     for note in &app.snap.notes {
-        lines.push(Line::from(Span::styled(format!("NOTE · {note}"), st(DIM))));
+        lines.push(Line::from(Span::styled(format!("NOTE Â· {note}"), st(DIM))));
     }
     if !app.snap.notes.is_empty() {
         lines.push(Line::from(""));
@@ -1230,7 +1257,7 @@ fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
             st(DIM),
         )));
         lines.push(Line::from(Span::styled(
-            "Plug something in or out — the watcher rescans live.",
+            "Plug something in or out â€” the watcher rescans live.",
             st(DIM),
         )));
     }
@@ -1369,7 +1396,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
                     ),
                     LeftoverRow::Package(p) => (
                         format!(
-                            "{} · {}",
+                            "{} Â· {}",
                             l.packages[p].inf,
                             l.packages[p].provider.as_deref().unwrap_or("Unknown maker")
                         ),
@@ -1378,7 +1405,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
                 };
                 let text_style = if selected { reversed() } else { st(FG) };
                 lines.push(Line::from(vec![
-                    Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+                    Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
                     Span::styled(
                         format!("{} ", pad(badge, 8)),
                         if selected { reversed() } else { badge_style },
@@ -1394,7 +1421,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
     }
     if rows.is_empty() {
         let msg = if cfg!(windows) || app.demo {
-            "   ● NOTHING LEFT OVER"
+            "   â— NOTHING LEFT OVER"
         } else {
             "   Only Windows keeps devices and drivers that aren't connected."
         };
@@ -1402,7 +1429,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
     }
     for note in &l.notes {
         lines.push(Line::from(Span::styled(
-            format!("  NOTE · {note}"),
+            format!("  NOTE Â· {note}"),
             st(DIM),
         )));
     }
@@ -1455,7 +1482,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
                 }
                 detail.push(Line::from(""));
                 detail.push(Line::from(Span::styled(
-                    "Remove it in Settings › Bluetooth & devices.",
+                    "Remove it in Settings â€º Bluetooth & devices.",
                     st(FG),
                 )));
             }
@@ -1463,7 +1490,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
                 let p = &l.packages[p];
                 detail.push(Line::from(Span::styled(
                     format!(
-                        "{} · {}",
+                        "{} Â· {}",
                         p.inf,
                         p.provider.as_deref().unwrap_or("Unknown maker")
                     ),
@@ -1516,7 +1543,7 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
     if app.fleet_dir.is_none() && !app.demo {
         let text = vec![
             Line::from(Span::styled(
-                "MANY COMPUTERS, ONE VIEW — NO SERVER",
+                "MANY COMPUTERS, ONE VIEW â€” NO SERVER",
                 bold(BRIGHT),
             )),
             Line::from(""),
@@ -1551,7 +1578,7 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
         );
         frame.render_widget(
             Paragraph::new(
-                "On another computer, either open Plugged TUI, set the same folder and turn sharing on with s — or run once:\n\n  plugged-tui report --json --to <folder>",
+                "On another computer, either open Plugged TUI, set the same folder and turn sharing on with s â€” or run once:\n\n  plugged-tui report --json --to <folder>",
             )
             .block(block(" DETAIL ".into()))
             .style(st(DIM))
@@ -1615,14 +1642,14 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
         let (glyph, glyph_style, status) = if bad > 0 {
             ("!", reversed(), format!("{bad} problems"))
         } else if warn > 0 {
-            ("▲", bold(BRIGHT), format!("{warn} warnings"))
+            ("â–²", bold(BRIGHT), format!("{warn} warnings"))
         } else {
-            ("●", st(DIM), "OK".to_string())
+            ("â—", st(DIM), "OK".to_string())
         };
         let text_style = if selected { reversed() } else { st(FG) };
         let dim_style = if selected { reversed() } else { st(DIM) };
         lines.push(Line::from(vec![
-            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
             Span::styled(
                 format!("{glyph} "),
                 if selected { reversed() } else { glyph_style },
@@ -1692,7 +1719,7 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
         detail.push(Line::from(""));
         if h.issues.is_empty() {
             detail.push(Line::from(Span::styled(
-                "● No issues — every link at full speed.",
+                "â— No issues â€” every link at full speed.",
                 bold(FG),
             )));
         }
@@ -1757,13 +1784,13 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
         let text_style = if selected { reversed() } else { st(FG) };
         let dim_style = if selected { reversed() } else { st(DIM) };
         let count = if row.pids.len() > 1 {
-            format!("× {}", row.pids.len())
+            format!("Ã— {}", row.pids.len())
         } else {
             row.pids[0].to_string()
         };
-        let lock = if row.protected.is_some() { "■" } else { " " };
+        let lock = if row.protected.is_some() { "â– " } else { " " };
         lines.push(Line::from(vec![
-            Span::styled(if selected { " ▶ " } else { "   " }, text_style),
+            Span::styled(if selected { " â–¶ " } else { "   " }, text_style),
             Span::styled(
                 format!("{lock} "),
                 if selected { reversed() } else { st(FAINT) },
@@ -1791,14 +1818,14 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
     }
     if rows.is_empty() {
         lines.push(Line::from(Span::styled(
-            "  READING PROCESSES…",
+            "  READING PROCESSESâ€¦",
             bold(BRIGHT),
         )));
     }
     frame.render_widget(
         Paragraph::new(lines)
             .block(block(format!(
-                " APPS RUNNING ({}) · {} · SORT {} ",
+                " APPS RUNNING ({}) Â· {} Â· SORT {} ",
                 app.procs.len(),
                 if app.procs_grouped {
                     "GROUPED"
@@ -1836,7 +1863,7 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
         detail.push(Line::from(""));
         if let Some(why) = row.protected {
             detail.push(Line::from(Span::styled(
-                format!("■ Protected ({why}) — End task is disabled for it."),
+                format!("â–  Protected ({why}) â€” End task is disabled for it."),
                 st(DIM),
             )));
         } else {
@@ -1851,7 +1878,7 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
         }
         detail.push(Line::from(""));
         detail.push(Line::from(Span::styled(
-            "t grouped/each · o sort · / find · r refresh",
+            "t grouped/each Â· o sort Â· / find Â· r refresh",
             st(FAINT),
         )));
     }
@@ -1936,7 +1963,7 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
         let dim_style = if selected { reversed() } else { st(DIM) };
         lines.push(Line::from(vec![
             Span::styled(
-                if selected { " ▶ " } else { "   " },
+                if selected { " â–¶ " } else { "   " },
                 if selected { reversed() } else { st(FG) },
             ),
             Span::styled(
@@ -1955,27 +1982,27 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
                 },
             ),
             Span::styled(
-                format!("{} ", pad(&format!("{}×", row.count), 9)),
+                format!("{} ", pad(&format!("{}Ã—", row.count), 9)),
                 if selected { reversed() } else { bold(BRIGHT) },
             ),
             Span::styled(
                 if row.now > 0 {
                     row.now.to_string()
                 } else {
-                    "—".into()
+                    "â€”".into()
                 },
                 dim_style,
             ),
         ]));
     }
     if rows.is_empty() {
-        lines.push(Line::from(Span::styled("  READING SOCKETS…", bold(BRIGHT))));
+        lines.push(Line::from(Span::styled("  READING SOCKETSâ€¦", bold(BRIGHT))));
     }
     let open_ports = rows.iter().filter(|r| r.listening && r.now > 0).count();
     frame.render_widget(
         Paragraph::new(lines)
             .block(block(format!(
-                " OPEN PORTS & CONNECTIONS · {} LISTENING · {} ",
+                " OPEN PORTS & CONNECTIONS Â· {} LISTENING Â· {} ",
                 open_ports,
                 app.net_filter.label()
             )))
@@ -2001,7 +2028,7 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
         fact(
             &mut detail,
             "Interactions",
-            format!("{}× since Plugged TUI started", row.count),
+            format!("{}Ã— since Plugged TUI started", row.count),
         );
         fact(&mut detail, "Open now", row.now.to_string());
         fact(&mut detail, "First seen", row.first.clone());
@@ -2023,12 +2050,12 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
             st(DIM),
         )));
         detail.push(Line::from(Span::styled(
-            "repeat talks only raise the × count.",
+            "repeat talks only raise the Ã— count.",
             st(DIM),
         )));
         detail.push(Line::from(""));
         detail.push(Line::from(Span::styled(
-            "l all/listen/outgoing · o sort · / find · r refresh",
+            "l all/listen/outgoing Â· o sort Â· / find Â· r refresh",
             st(FAINT),
         )));
     }
@@ -2060,7 +2087,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     let text = vec![
         Line::from(Span::styled("KEYS", bold(BRIGHT))),
         Line::from(""),
-        Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
+        Line::from("  â†‘â†“ / j k      move            PgUp PgDn   page"),
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
         Line::from(
             "  Tab / Shift+Tab  view: Devices Issues Ports Printers Leftovers Fleet Apps Net Board Log",
@@ -2069,7 +2096,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
         Line::from("  1-9           sub-item of this view (row under the tabs)"),
         Line::from("  b / B         cycle sub-item  /           find box"),
         Line::from("  r / F5        rescan now      h           show hidden"),
-        Line::from("  Enter         issue → device / rename printer (Printers view)"),
+        Line::from("  Enter         issue â†’ device / rename printer (Printers view)"),
         Line::from("  x             export report .md"),
         Line::from("  E             safe eject      c           copy remove command"),
         Line::from("  f / s         Fleet folder / share this computer (Fleet view)"),
@@ -2252,7 +2279,7 @@ mod tests {
         let (text, _) = render(&app, 132, 38);
         assert!(text.contains("OPEN PORTS"), "{text}");
         assert!(text.contains("LISTEN :8080"), "{text}");
-        assert!(text.contains('×'), "{text}");
+        assert!(text.contains('Ã—'), "{text}");
     }
 
     #[test]
@@ -2304,7 +2331,7 @@ mod tests {
         let first = &hits.rows[0].0;
         let line = text.lines().nth(first.y as usize).unwrap();
         assert!(
-            line.contains("▶"),
+            line.contains("â–¶"),
             "first row is the selected device: {line}"
         );
         assert!(hits.detail.is_some());

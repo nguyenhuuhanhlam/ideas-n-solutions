@@ -137,6 +137,33 @@ fn print_plain(args: &[&str], demo: bool) {
                     p.driver_label().chars().take(40).collect::<String>(),
                     p.port
                 );
+                let di = &p.driver_info;
+                let mut parts: Vec<String> = Vec::new();
+                if !di.version_number.is_empty() {
+                    parts.push(format!("version {}", di.version_number));
+                }
+                if !di.date.is_empty() {
+                    parts.push(format!("date {}", di.date));
+                }
+                if !di.manufacturer.is_empty() {
+                    parts.push(di.manufacturer.clone());
+                }
+                if !p.print_processor.is_empty() {
+                    parts.push(format!("processor {}", p.print_processor));
+                }
+                let file = if !di.driver_file.is_empty() {
+                    &di.driver_file
+                } else if !di.config_file.is_empty() {
+                    &di.config_file
+                } else {
+                    &di.ppd_path
+                };
+                if !file.is_empty() {
+                    parts.push(file.clone());
+                }
+                if !parts.is_empty() {
+                    println!("    driver: {}", parts.join(" · "));
+                }
             }
             if app.filtered_printers().is_empty() {
                 println!("No printers found on this computer.");

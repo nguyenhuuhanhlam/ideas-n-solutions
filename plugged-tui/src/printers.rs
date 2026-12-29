@@ -1,7 +1,7 @@
 //! Printers on this computer: name, driver, port, status.
 //!
 //! Windows reads the spooler directly (EnumPrintersW /
-//! EnumPrinterDriversW / GetDefaultPrinterW in winspool.drv) — no
+//! EnumPrinterDriversW level 6 / GetDefaultPrinterW in winspool.drv) â€” no
 //! PowerShell, no WMI. Rename goes through OpenPrinterW +
 //! SetPrinterW level 2 with the name pointer patched, which needs
 //! PRINTER_ACCESS_ADMINISTER; failure is reported, never a crash.
@@ -27,6 +27,71 @@ impl PrinterState {
     }
 }
 
+/// Full driver record for one printer (Windows DRIVER_INFO_6, or the
+/// CUPS PPD on macOS/Linux). Empty fields are omitted in the UI.
+#[derive(Clone, Debug, Default)]
+pub struct DriverInfo {
+    /// Driver model version on Windows ("v3" / "v4").
+    pub model: String,
+    /// Four-part driver version number, e.g. "10.0.26100.10248".
+    pub version_number: String,
+    /// Driver date, YYYY-MM-DD.
+    pub date: String,
+    pub provider: String,
+    pub manufacturer: String,
+    pub environment: String,
+    pub driver_file: String,
+    pub config_file: String,
+    pub data_file: String,
+    pub help_file: String,
+    pub monitor: String,
+    pub default_datatype: String,
+    pub oem_url: String,
+    pub hardware_id: String,
+    /// CUPS only: path of the queue's PPD file.
+    pub ppd_path: String,
+    /// CUPS only: *ModelName / *NickName from the PPD.
+    pub make_model: String,
+}
+
+/// dwlDriverVersion packs four u16 parts, most significant first:
+/// 0x000A_0000_65F4_2808 -> "10.0.26100.10248".
+pub fn format_driver_version(v: u64) -> String {
+    if v == 0 {
+        return String::new();
+    }
+    format!(
+        "{}.{}.{}.{}",
+        (v >> 48) & 0xffff,
+        (v >> 32) & 0xffff,
+        (v >> 16) & 0xffff,
+        v & 0xffff
+    )
+}
+
+/// FILETIME (100 ns ticks since 1601-01-01) -> "YYYY-MM-DD".
+pub fn format_filetime(ticks: u64) -> String {
+    if ticks == 0 {
+        return String::new();
+    }
+    let days = (ticks / 864_000_000_000) as i64 - 134_774; // 1601 -> 1970
+                                                           // Civil-from-days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    if !(1990..=2100).contains(&y) {
+        return String::new();
+    }
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 #[derive(Clone, Debug)]
 pub struct Printer {
     pub name: String,
@@ -35,7 +100,7 @@ pub struct Printer {
     pub driver_version: Option<String>,
     pub port: String,
     pub state: PrinterState,
-    /// Raw status words (paused, paper out, …), empty when ready.
+    /// Raw status words (paused, paper out, â€¦), empty when ready.
     pub status_detail: String,
     pub is_default: bool,
     pub shared: bool,
@@ -43,6 +108,9 @@ pub struct Printer {
     pub location: String,
     pub comment: String,
     pub jobs: u32,
+    pub print_processor: String,
+    pub datatype: String,
+    pub driver_info: DriverInfo,
 }
 
 impl Printer {
@@ -97,7 +165,7 @@ pub fn rename(old: &str, new: &str) -> Result<(), String> {
     {
         let _ = old;
         Err(
-            "Renaming a CUPS queue is not supported — delete and re-add it in system settings"
+            "Renaming a CUPS queue is not supported â€” delete and re-add it in system settings"
                 .into(),
         )
     }
@@ -149,8 +217,6 @@ mod windows_impl {
     const PRINTER_ENUM_CONNECTIONS: u32 = 0x0000_0004;
     /// PRINTER_INFO_2W size on 64-bit (13 pointers + 8 u32, padded).
     const INFO2_SIZE: usize = 136;
-    /// DRIVER_INFO_2W: cVersion u32 + padding + 5 pointers.
-    const DRIVER2_SIZE: usize = 48;
 
     fn wide(s: &str) -> Vec<u16> {
         OsStr::new(s).encode_wide().chain([0]).collect()
@@ -189,15 +255,19 @@ mod windows_impl {
         }
     }
 
-    /// Driver name → "v3"/"v4" model version.
-    fn driver_versions() -> std::collections::HashMap<String, String> {
-        let mut out = std::collections::HashMap::new();
+    /// Driver name -> full DRIVER_INFO_6 record. 64-bit layout:
+    /// cVersion u32, padding, 10 pointers, FILETIME, u64 version,
+    /// 4 pointers = 136 bytes.
+    fn driver_infos() -> std::collections::HashMap<String, super::DriverInfo> {
+        const DRIVER6_SIZE: usize = 136;
+        let mut out: std::collections::HashMap<String, super::DriverInfo> =
+            std::collections::HashMap::new();
         unsafe {
             let (mut needed, mut returned) = (0u32, 0u32);
             EnumPrinterDriversW(
                 std::ptr::null(),
                 std::ptr::null(),
-                2,
+                6,
                 std::ptr::null_mut(),
                 0,
                 &mut needed,
@@ -210,7 +280,7 @@ mod windows_impl {
             if EnumPrinterDriversW(
                 std::ptr::null(),
                 std::ptr::null(),
-                2,
+                6,
                 buf.as_mut_ptr(),
                 needed,
                 &mut needed,
@@ -220,11 +290,42 @@ mod windows_impl {
                 return out;
             }
             for i in 0..returned as usize {
-                let base = buf.as_ptr().add(i * DRIVER2_SIZE);
-                let version = u32_at(base, 0);
+                let base = buf.as_ptr().add(i * DRIVER6_SIZE);
                 let name = wstr(ptr_at(base, 8));
-                if !name.is_empty() && version > 0 {
-                    out.insert(name, format!("v{version}"));
+                if name.is_empty() {
+                    continue;
+                }
+                let model = u32_at(base, 0);
+                let info = super::DriverInfo {
+                    model: if model > 0 {
+                        format!("v{model}")
+                    } else {
+                        String::new()
+                    },
+                    environment: wstr(ptr_at(base, 16)),
+                    driver_file: wstr(ptr_at(base, 24)),
+                    data_file: wstr(ptr_at(base, 32)),
+                    config_file: wstr(ptr_at(base, 40)),
+                    help_file: wstr(ptr_at(base, 48)),
+                    monitor: wstr(ptr_at(base, 64)),
+                    default_datatype: wstr(ptr_at(base, 72)),
+                    date: super::format_filetime(*(base.add(88) as *const u64)),
+                    version_number: super::format_driver_version(*(base.add(96) as *const u64)),
+                    manufacturer: wstr(ptr_at(base, 104)),
+                    oem_url: wstr(ptr_at(base, 112)),
+                    hardware_id: wstr(ptr_at(base, 120)),
+                    provider: wstr(ptr_at(base, 128)),
+                    ppd_path: String::new(),
+                    make_model: String::new(),
+                };
+                // Same driver name can exist per environment (x64 + x86);
+                // keep the x64 record for this 64-bit build.
+                let keep_existing = out
+                    .get(&name)
+                    .is_some_and(|old| old.environment.contains("x64"))
+                    && !info.environment.contains("x64");
+                if !keep_existing {
+                    out.insert(name, info);
                 }
             }
         }
@@ -283,7 +384,7 @@ mod windows_impl {
 
     pub fn list() -> Vec<Printer> {
         let default = default_printer();
-        let versions = driver_versions();
+        let infos = driver_infos();
         let mut out = Vec::new();
         unsafe {
             let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
@@ -322,11 +423,19 @@ mod windows_impl {
                 }
                 let driver = wstr(ptr_at(base, 32));
                 let attributes = u32_at(base, 104);
-                let status = u32_at(base, 124); // after Attributes/Priority/…/UntilTime
+                let status = u32_at(base, 124); // after Attributes/Priority/â€¦/UntilTime
                 let (state, detail) = status_words(status, attributes);
+                let driver_info = infos.get(&driver).cloned().unwrap_or_default();
                 out.push(Printer {
                     is_default: !default.is_empty() && name.eq_ignore_ascii_case(&default),
-                    driver_version: versions.get(&driver).cloned(),
+                    driver_version: if driver_info.model.is_empty() {
+                        None
+                    } else {
+                        Some(driver_info.model.clone())
+                    },
+                    print_processor: wstr(ptr_at(base, 72)),
+                    datatype: wstr(ptr_at(base, 80)),
+                    driver_info,
                     name,
                     driver,
                     port: wstr(ptr_at(base, 24)),
@@ -388,7 +497,7 @@ mod windows_impl {
 
     fn error_message(what: &str, code: u32) -> String {
         match code {
-            5 => format!("Cannot {what}: access denied — renaming needs administrator rights"),
+            5 => format!("Cannot {what}: access denied â€” renaming needs administrator rights"),
             1801 => format!("Cannot {what}: invalid printer name"),
             1797 => format!("Cannot {what}: unknown printer driver"),
             _ => format!("Cannot {what}: Windows error {code}"),
@@ -409,23 +518,40 @@ mod cups_impl {
             .unwrap_or_default()
     }
 
-    fn ppd_driver(name: &str) -> String {
+    /// (driver label, DriverInfo) from the queue's PPD file.
+    fn ppd_info(name: &str) -> (String, super::DriverInfo) {
+        let mut info = super::DriverInfo::default();
         for dir in ["/etc/cups/ppd", "/private/etc/cups/ppd"] {
             let path = format!("{dir}/{name}.ppd");
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                for line in text.lines() {
-                    for key in ["*NickName:", "*ModelName:"] {
-                        if let Some(rest) = line.strip_prefix(key) {
-                            let v = rest.trim().trim_matches('"').trim().to_string();
-                            if !v.is_empty() {
-                                return v;
-                            }
-                        }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            info.ppd_path = path;
+            for line in text.lines() {
+                let value = |key: &str| {
+                    line.strip_prefix(key)
+                        .map(|rest| rest.trim().trim_matches('"').trim().to_string())
+                        .filter(|v| !v.is_empty())
+                };
+                if info.make_model.is_empty() {
+                    if let Some(v) = value("*NickName:").or_else(|| value("*ModelName:")) {
+                        info.make_model = v;
+                    }
+                }
+                if info.manufacturer.is_empty() {
+                    if let Some(v) = value("*Manufacturer:") {
+                        info.manufacturer = v;
+                    }
+                }
+                if info.version_number.is_empty() {
+                    if let Some(v) = value("*cupsVersion:") {
+                        info.version_number = v;
                     }
                 }
             }
+            break;
         }
-        String::new()
+        (info.make_model.clone(), info)
     }
 
     pub fn list() -> Vec<Printer> {
@@ -444,8 +570,8 @@ mod cups_impl {
                 }
             }
         }
-        // lpstat -p: "printer NAME is idle.  enabled since …"
-        //            "printer NAME disabled since … - reason"
+        // lpstat -p: "printer NAME is idle.  enabled since â€¦"
+        //            "printer NAME disabled since â€¦ - reason"
         let mut out = Vec::new();
         for line in run(&["-p"]).lines() {
             let Some(rest) = line.strip_prefix("printer ") else {
@@ -464,9 +590,13 @@ mod cups_impl {
             } else {
                 PrinterState::Other("UNKNOWN".into())
             };
+            let (driver, driver_info) = ppd_info(&name);
             out.push(Printer {
                 is_default: name == default,
-                driver: ppd_driver(&name),
+                driver,
+                print_processor: String::new(),
+                datatype: String::new(),
+                driver_info,
                 driver_version: None,
                 port: ports.get(&name).cloned().unwrap_or_default(),
                 state,
@@ -491,6 +621,20 @@ mod cups_impl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn driver_version_and_date_formatting() {
+        // Real values read from the desktop spooler (Get-PrinterDriver).
+        assert_eq!(
+            format_driver_version(2_814_751_477_606_408),
+            "10.0.26100.10248"
+        );
+        assert_eq!(format_driver_version(844_437_815_033_856), "3.3.0.0");
+        assert_eq!(format_driver_version(0), "");
+        // 2024-01-15 00:00 UTC as FILETIME ticks.
+        assert_eq!(format_filetime(133_497_504_000_000_000), "2024-01-15");
+        assert_eq!(format_filetime(0), "");
+    }
 
     #[test]
     fn new_name_validation() {

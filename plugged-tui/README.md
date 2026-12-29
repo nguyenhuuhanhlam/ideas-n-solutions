@@ -91,8 +91,14 @@ jumps. Digits type normally in the find box / Fleet folder input.
 - **Issues** — every slow link / problem / network / health issue with
   one sentence on what to try.
 - **Ports** — free ports first, what is plugged in where.
-- **Printers** — every printer queue on this computer with its driver
-  (name + v3/v4 model version on Windows), port, state
+- **Printers** — every printer queue on this computer with its driver,
+  port, state. Clicking (or selecting) a printer shows a DRIVER section
+  in the detail panel: driver name, v3/v4 model, four-part version
+  number, driver date, provider/manufacturer, environment, print
+  processor, datatype and the driver/config/data/help file paths
+  (Windows `DRIVER_INFO_6`; CUPS shows the PPD path and make/model).
+  The plain `plugged-tui printers` command prints the same driver
+  version/date/file under each queue. Also shown: state
   (READY / OFFLINE / ERROR), default marker (`*`), shared, location,
   comment and queued jobs. Windows reads the spooler directly
   (EnumPrinters); macOS/Linux read CUPS (`lpstat`). `Enter` renames

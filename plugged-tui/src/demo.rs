@@ -586,6 +586,9 @@ pub fn printers() -> Vec<crate::printers::Printer> {
         location: String::new(),
         comment: String::new(),
         jobs: 0,
+        print_processor: "winprint".into(),
+        datatype: "RAW".into(),
+        driver_info: Default::default(),
     };
     let mut office = base(
         "RICOH MP C6503 PCL 6",
@@ -599,6 +602,17 @@ pub fn printers() -> Vec<crate::printers::Printer> {
     office.share_name = "RICOH-C6503".into();
     office.location = "Office, floor 2".into();
     office.comment = "PCL6 Driver (For Windows)".into();
+    office.driver_info = crate::printers::DriverInfo {
+        model: "v3".into(),
+        version_number: "3.3.0.0".into(),
+        date: "2023-08-21".into(),
+        manufacturer: "Ricoh".into(),
+        environment: "Windows x64".into(),
+        config_file: r"C:\Windows\system32\spool\DRIVERS\x64\3\rica6Uui.dll".into(),
+        data_file: r"C:\Windows\system32\spool\DRIVERS\x64\3\rica6Ucd.psz".into(),
+        help_file: r"C:\Windows\system32\spool\DRIVERS\x64\3\rica6Uch.chm".into(),
+        ..Default::default()
+    };
     let mut pdf = base(
         "Microsoft Print to PDF",
         "Microsoft Print To PDF",
