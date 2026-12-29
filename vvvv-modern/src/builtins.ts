@@ -53,17 +53,26 @@ export function createRegistry(): Registry {
     N.add(a, b.map((x) => -x)),
   true));
   registry.register(binaryValue("multiply-value", "Multiply (Value)", N.multiply, true));
-  registry.register(
-    binaryValue("divide-value", "Divide (Value)", (a, b) =>
-      a.isNil || b.isNil
-        ? spreadFrom([])
-        : spreadFrom(
-            Array.from({ length: Math.max(a.count, b.count) }, (_, i) =>
-              (a.get(i) as number) / (b.get(i) as number),
-            ),
-          ),
-    ),
-  );
+  registry.register({
+    id: "divide-value", name: "Divide (Value)", category: "Value", family: "map",
+    pins: [
+      { name: "Input", type: "Value", direction: "input", default: [0] },
+      { name: "Input 2", type: "Value", direction: "input", default: [0] },
+      { name: "Output", type: "Value", direction: "output" },
+      { name: "Inputs Count", type: "Value", direction: "config", default: [2] },
+    ],
+    evaluate: (ctx) => {
+      const a = num(ctx, "Input");
+      const d = num(ctx, "Input 2");
+      const count = Math.max(a.count, d.count);
+      return {
+        Output: spreadFrom(
+          Array.from({ length: count }, (_, i) =>
+            ((a.get(i) as number) ?? 0) / ((d.get(i) as number) ?? 0)),
+        ),
+      };
+    },
+  });
 
   registry.register({
     id: "iobox-value",
@@ -72,11 +81,16 @@ export function createRegistry(): Registry {
     family: "source",
     nilPolicy: "handle",
     pins: [
+      { name: "X Input Value", type: "Value", direction: "input", default: [0] },
       { name: "Y Input Value", type: "Value", direction: "input", default: [0] },
+      { name: "X Output Value", type: "Value", direction: "output" },
       { name: "Y Output Value", type: "Value", direction: "output" },
       { name: "Descriptive Name", type: "String", direction: "config", default: [""] },
     ],
-    evaluate: (ctx) => ({ "Y Output Value": num(ctx, "Y Input Value") }),
+    evaluate: (ctx) => ({
+      "X Output Value": num(ctx, "X Input Value"),
+      "Y Output Value": num(ctx, "Y Input Value"),
+    }),
   });
 
   registry.register({
@@ -144,10 +158,19 @@ export function createRegistry(): Registry {
     category: "Spreads",
     family: "generate",
     pins: [
-      { name: "Spread Count", type: "Value", direction: "input", cardinality: "single", default: [1] },
+      { name: "[ From ..", type: "Value", direction: "input", default: [0] },
+      { name: ".. To [", type: "Value", direction: "input", default: [1] },
       { name: "Output", type: "Value", direction: "output" },
     ],
-    evaluate: (ctx) => ({ Output: N.iSpread(num(ctx, "Spread Count")) }),
+    evaluate: (ctx) => {
+      const from = Math.floor(singleValue(num(ctx, "[ From .."), 0));
+      const to = Math.floor(singleValue(num(ctx, ".. To ["), 1));
+      return {
+        Output: spreadFrom(
+          Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i),
+        ),
+      };
+    },
   });
 
   registry.register({
@@ -156,14 +179,36 @@ export function createRegistry(): Registry {
     category: "Spreads",
     family: "generate",
     pins: [
+      { name: "Input", type: "Value", direction: "input", default: [0] },
       { name: "Width", type: "Value", direction: "input", default: [1] },
       { name: "Phase", type: "Value", direction: "input", default: [0] },
       { name: "Spread Count", type: "Value", direction: "input", cardinality: "single", default: [1] },
+      { name: "Alignment", type: "Enum", direction: "input", default: ["Centered"] },
       { name: "Output", type: "Value", direction: "output" },
     ],
-    evaluate: (ctx) => ({
-      Output: N.linearSpread(num(ctx, "Spread Count"), num(ctx, "Width"), num(ctx, "Phase")),
-    }),
+    evaluate: (ctx) => {
+      const center = singleValue(num(ctx, "Input"), 0);
+      const width = singleValue(num(ctx, "Width"), 1);
+      const phase = singleValue(num(ctx, "Phase"), 0);
+      const count = Math.max(0, Math.floor(singleValue(num(ctx, "Spread Count"), 1)));
+      const alignment = String(
+        (ctx.inputs["Alignment"] as Spread<string>).get(0) ?? "Centered",
+      );
+      const align = alignment === "" ? "Centered" : alignment;
+      let stepSize = width / count;
+      if (align === "Block") stepSize = width / (count - 1);
+      let shift = stepSize / 2;
+      if (align === "Block" || align === "LeftJustified") shift = 0;
+      if (align === "RightJustified") shift = stepSize;
+      const out: number[] = [];
+      for (let i = 0; i < count; i++) {
+        let result = i * stepSize + shift;
+        if (align !== "Block") result = (result + phase * width) % width;
+        result = center - width / 2 + result;
+        out.push(Number(result.toFixed(4)));
+      }
+      return { Output: spreadFrom(out) };
+    },
   });
 
   registry.register({
@@ -266,17 +311,26 @@ export function createRegistry(): Registry {
     family: "stateful",
     nilPolicy: "handle",
     pins: [
-      { name: "Input", type: "Generic", direction: "input" },
-      { name: "Set", type: "Value", direction: "input", cardinality: "single", default: [0] },
-      { name: "Output", type: "Generic", direction: "output" },
+      { name: "Input", type: "Value", direction: "input", default: [0] },
+      { name: "Set", type: "Value", direction: "input", default: [0] },
+      { name: "Output", type: "Value", direction: "output" },
     ],
-    createState: () => ({ node: new N.SampleHold<unknown>(spreadFrom([])) }),
-    evaluate: (ctx) => ({
-      Output: (ctx.state as { node: N.SampleHold<unknown> }).node.step(
-        ctx.inputs["Input"] as Spread<unknown>,
-        num(ctx, "Set"),
-      ),
-    }),
+    createState: () => ({ held: [] as number[] }),
+    evaluate: (ctx) => {
+      const state = ctx.state as { held: number[] };
+      const input = num(ctx, "Input");
+      const set = num(ctx, "Set");
+      const count = Math.max(input.count, set.count);
+      const output: number[] = [];
+      for (let i = 0; i < count; i++) {
+        if (state.held[i] === undefined) state.held[i] = 0;
+        if (Math.round((set.get(i) as number) ?? 0) >= 1) {
+          state.held[i] = (input.get(i) as number) ?? 0;
+        }
+        output.push(state.held[i] as number);
+      }
+      return { Output: spreadFrom(output) };
+    },
   });
 
   registry.register({
@@ -388,14 +442,20 @@ export function createRegistry(): Registry {
     nodes: [
       { id: "phase", def: "iobox-value", x: 0, y: 0, values: { "Descriptive Name": ["Phase"], "Y Input Value": [0] } },
       { id: "amount", def: "iobox-value", x: 0, y: 80, values: { "Descriptive Name": ["Amount"], "Y Input Value": [0.5] } },
-      { id: "wave", def: "wave-shaper", x: 380, y: 40, values: {} },
+      { id: "phaseShift", def: "add-value", x: 300, y: 40, values: { "Input 2": [-0.25] } },
+      { id: "wave", def: "wave-shaper", x: 380, y: 40, values: { Shape: ["Sine"] } },
+      { id: "toBipolar", def: "multiply-value", x: 470, y: 40, values: { "Input 2": [2] } },
+      { id: "minusOne", def: "add-value", x: 520, y: 40, values: { "Input 2": [-1] } },
       { id: "scaleMul", def: "multiply-value", x: 560, y: 40, values: {} },
       { id: "addOne", def: "add-value", x: 740, y: 40, values: { "Input 2": [1] } },
       { id: "out", def: "iobox-value", x: 920, y: 40, values: { "Descriptive Name": ["Scale"] } },
     ],
     links: [
-      { fromNode: "phase", fromPin: "Y Output Value", toNode: "wave", toPin: "Input" },
-      { fromNode: "wave", fromPin: "Output", toNode: "scaleMul", toPin: "Input 1" },
+      { fromNode: "phase", fromPin: "Y Output Value", toNode: "phaseShift", toPin: "Input 1" },
+      { fromNode: "phaseShift", fromPin: "Output", toNode: "wave", toPin: "Input" },
+      { fromNode: "wave", fromPin: "Output", toNode: "toBipolar", toPin: "Input 1" },
+      { fromNode: "toBipolar", fromPin: "Output", toNode: "minusOne", toPin: "Input 1" },
+      { fromNode: "minusOne", fromPin: "Output", toNode: "scaleMul", toPin: "Input 1" },
       { fromNode: "amount", fromPin: "Y Output Value", toNode: "scaleMul", toPin: "Input 2" },
       { fromNode: "scaleMul", fromPin: "Output", toNode: "addOne", toPin: "Input 1" },
       { fromNode: "addOne", fromPin: "Output", toNode: "out", toPin: "Y Input Value" },

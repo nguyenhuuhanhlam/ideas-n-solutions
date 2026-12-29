@@ -16,36 +16,17 @@ export interface QuadLayerLike {
 
 export const INSTANCE_STRIDE = 20; // mat4 (16) + rgba (4)
 
-function stateProps(layer: QuadLayerLike, prefix: string): Record<string, unknown[]> | undefined {
-  const rs = layer.renderState;
-  if (!rs || typeof rs !== "object") return undefined;
-  for (const [key, value] of Object.entries(rs)) {
-    if (key.startsWith(prefix)) return value as Record<string, unknown[]>;
-  }
-  return undefined;
-}
-
 export function canUseWebGPU(drawList: readonly unknown[]): boolean {
   return drawList.every((item) => {
     const layer = item as QuadLayerLike;
     if (!layer || layer.kind !== "quad") return false;
     const texture = layer["Texture"] as { filename?: string; image?: unknown } | undefined;
     if (texture && (texture.filename || texture.image)) return false;
-    if (layer["Clipping Layer"]) return false;
-    if (stateProps(layer, "Stroke") || stateProps(layer, "Shadow") ||
-        stateProps(layer, "LinearGradient")) return false;
-    const blend = stateProps(layer, "Blend");
-    const mode = blend?.["Mode"]?.[0];
-    if (mode && !["normal", "sourceover", "source-over"].includes(String(mode).toLowerCase())) {
-      return false;
-    }
     return true;
   });
 }
 
 function colorOf(layer: QuadLayerLike): number[] {
-  const fillColor = stateProps(layer, "Fill")?.["Color"]?.[0];
-  if (Array.isArray(fillColor)) return fillColor as number[];
   const color = layer["Color"];
   if (Array.isArray(color)) return color as number[];
   return [1, 1, 1, 1];

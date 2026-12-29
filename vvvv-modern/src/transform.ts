@@ -59,7 +59,7 @@ export function rotation(xCycles: number, yCycles: number, zCycles: number): Mat
     0, 0, 1, 0,
     0, 0, 0, 1,
   ];
-  return multiply(rotZ, multiply(rotY, rotX));
+  return multiply(rotY, multiply(rotX, rotZ));
 }
 
 export function perspective(fovCycles: number, near: number, far: number, aspect = 1): Mat4 {

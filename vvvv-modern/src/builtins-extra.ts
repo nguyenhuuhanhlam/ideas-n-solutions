@@ -44,20 +44,20 @@ export interface Layer {
 
 function layerNode(
   id: string, name: string, kind: string, extraPins: PinDef[],
+  withRenderState = true,
 ): NodeDef {
   return def({
     id, name, category: "Canvas", family: "map", nilPolicy: "handle",
     pins: [
       inp("Transform", "Transform", []),
-      inp("Render State", "Generic", []),
-      inp("Clipping Layer", "Generic", []),
+      ...(withRenderState ? [inp("Render State", "Generic", [])] : []),
       ...extraPins,
       out("Layer", "Generic"),
     ],
     evaluate: (ctx) => {
       const transforms = gen(ctx, "Transform");
       // Slice count = max của Transform và mọi pin dữ liệu (VD Arc Start Angle spread)
-      let count = Math.max(1, transforms.count);
+      let count = Math.max(transforms.count, withRenderState ? gen(ctx, "Render State").count : 0);
       for (const pin of extraPins) {
         if (pin.direction === "input") {
           count = Math.max(count, gen(ctx, pin.name).count);
@@ -68,7 +68,7 @@ function layerNode(
         const layer: Layer = {
           kind,
           transform: transforms.count > 0 ? transforms.get(i) : T.identity(),
-          renderState: gen(ctx, "Render State").get(i) ?? null,
+          renderState: withRenderState ? (gen(ctx, "Render State").get(i) ?? null) : null,
         };
         const spreads: Record<string, unknown[]> = {};
         for (const pin of extraPins) {
@@ -78,7 +78,6 @@ function layerNode(
           }
         }
         layer.spreads = spreads;
-        layer["Clipping Layer"] = gen(ctx, "Clipping Layer").get(i);
         layers.push(layer);
       }
       return { Layer: spreadFrom(layers) };
@@ -125,7 +124,6 @@ function bezierNode(): NodeDef {
     pins: [
       inp("Transform", "Transform", []),
       inp("Render State", "Generic", []),
-      inp("Clipping Layer", "Generic", []),
       inp("X"), inp("Y"), inp("Control 1 X"), inp("Control 1 Y"),
       inp("Control 2 X"), inp("Control 2 Y"), inp("BinSize", "Value", [-1]),
       out("Layer", "Generic"),
@@ -136,8 +134,9 @@ function bezierNode(): NodeDef {
       const transforms = gen(ctx, "Transform");
       const binSizes = num(ctx, "BinSize");
       const fields = ["X", "Y", "Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"];
+      if ((binSizes.get(0) as number) === 0) return { Layer: spreadFrom([]) };
       const maxSpread = Math.max(
-        transforms.count, binSizes.count,
+        transforms.count, binSizes.count, gen(ctx, "Render State").count,
         ...fields.map((f) => num(ctx, f).count),
       );
       const layers: Layer[] = [];
@@ -176,19 +175,51 @@ function bezierNode(): NodeDef {
   });
 }
 
-function renderStateNode(id: string, name: string, extraPins: PinDef[]): NodeDef {
+export interface RenderState {
+  fillColor: number[]; strokeColor: number[]; lineWidth: number;
+  lineCap: string; lineJoin: string;
+  shadowColor: number[]; shadowBlur: number;
+  shadowOffsetX: number; shadowOffsetY: number;
+  blendMode: string;
+  gradient: null | {
+    startX: number; startY: number; endX: number; endY: number;
+    colors: number[][]; positions: number[];
+  };
+}
+export const defaultRenderState = (): RenderState => ({
+  fillColor: [1, 1, 1, 1], strokeColor: [0, 0, 0, 0], lineWidth: 1,
+  lineCap: "butt", lineJoin: "miter",
+  shadowColor: [0, 0, 0, 1], shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0,
+  blendMode: "source-over", gradient: null,
+});
+
+function renderStateNode(
+  id: string, name: string, extraPins: PinDef[],
+  apply: (state: RenderState, ctx: EvalContext, i: number) => void,
+  excludeFromCount: string[] = [],
+): NodeDef {
   return def({
     id, name, category: "Canvas RenderState", family: "map", nilPolicy: "handle",
     pins: [inp("Render State In", "Generic", []), ...extraPins, out("Render State Out", "Generic")],
     evaluate: (ctx) => {
-      const base = (gen(ctx, "Render State In").get(0) as Record<string, unknown>) ?? {};
-      const state: Record<string, unknown> = { ...base, [name]: {} };
-      const props: Record<string, unknown> = {};
+      const base = gen(ctx, "Render State In");
+      let count = base.count;
       for (const pin of extraPins) {
-        if (pin.direction === "input") props[pin.name] = gen(ctx, pin.name).toArray();
+        if (pin.direction === "input" && !excludeFromCount.includes(pin.name)) {
+          count = Math.max(count, gen(ctx, pin.name).count);
+        }
       }
-      state[name] = props;
-      return { "Render State Out": spreadFrom([state]) };
+      count = Math.max(1, count);
+      const states: RenderState[] = [];
+      for (let i = 0; i < count; i++) {
+        const inherited = base.get(i) as RenderState | undefined;
+        const state: RenderState = inherited
+          ? { ...inherited, gradient: inherited.gradient ? { ...inherited.gradient } : null }
+          : defaultRenderState();
+        apply(state, ctx, i);
+        states.push(state);
+      }
+      return { "Render State Out": spreadFrom(states) };
     },
   });
 }
@@ -225,16 +256,21 @@ export function registerExtra(registry: Registry): Registry {
   // ---- Value / Boolean / String ----
   r(def({
     id: "select-value", name: "Select (Value)", category: "Value", nilPolicy: "handle",
-    pins: [inp("Input"), inp("Select"), out("Output"), out("Former Slice")],
+    pins: [inp("Input"), inp("Select", "Value", [1]), out("Output"), out("Former Slice")],
     evaluate: (ctx) => {
       const input = num(ctx, "Input");
       const select = num(ctx, "Select");
+      const output: number[] = [];
       const former: number[] = [];
-      const output = mapSpread([input, select], (value, sel) => {
-        former.push(sel >= 0.5 ? value : 0);
-        return sel >= 0.5 ? value : 0;
-      });
-      return { Output: output, "Former Slice": spreadFrom(former) };
+      const count = Math.max(input.count, select.count);
+      for (let i = 0; i < count; i++) {
+        const times = Math.floor((select.get(i) as number) ?? 0);
+        for (let j = 0; j < times; j++) {
+          output.push((input.get(i) as number) ?? 0);
+          former.push(i);
+        }
+      }
+      return { Output: spreadFrom(output), "Former Slice": spreadFrom(former) };
     },
   }), ["Select (Value)"]);
 
@@ -242,29 +278,40 @@ export function registerExtra(registry: Registry): Registry {
     id: "switch-value", name: "Switch (Value Input)", category: "Value", nilPolicy: "handle",
     pins: [inp("Input 1"), inp("Input 2"), inp("Switch"), out("Output")],
     evaluate: (ctx) => {
-      const sw = singleValue(num(ctx, "Switch"), 0) >= 0.5;
-      return { Output: sw ? num(ctx, "Input 2") : num(ctx, "Input 1") };
+      const a = num(ctx, "Input 1");
+      const b = num(ctx, "Input 2");
+      const sw = num(ctx, "Switch");
+      const count = Math.max(a.count, b.count, sw.count);
+      return {
+        Output: spreadFrom(Array.from({ length: count }, (_, i) =>
+          Math.round(Math.abs((sw.get(i) as number) ?? 0)) % 2 === 1
+            ? ((b.get(i) as number) ?? 0)
+            : ((a.get(i) as number) ?? 0))),
+      };
     },
   }), ["Switch (Value Input)"]);
 
-  const compare = (id: string, name: string, fn: (a: number, b: number) => boolean): NodeDef =>
-    def({
-      id, name, category: "Value",
-      pins: [inp("Input 1"), inp("Input 2"), inp("Epsilon", "Value", [0.00001]), out("Output")],
-      evaluate: (ctx) => ({
-        Output: mapSpread([num(ctx, "Input 1"), num(ctx, "Input 2")], (a, b) =>
-          fn(a, b) ? 1 : 0),
-      }),
-    });
-  r(compare("gt-value", "GT (Value)", (a, b) => a > b), ["GT (Value)"]);
+  r(def({
+    id: "gt-value", name: "GT (Value)", category: "Value",
+    pins: [inp("Input 1"), inp("Input 2"), out("Output")],
+    evaluate: (ctx) => ({
+      Output: mapSpread([num(ctx, "Input 1"), num(ctx, "Input 2")], (a, b) => (a > b ? 1 : 0)),
+    }),
+  }), ["GT (Value)"]);
   r(def({
     id: "eq-value", name: "EQ (Value)", category: "Value",
-    pins: [inp("Input 1"), inp("Input 2"), inp("Epsilon", "Value", [0.00001]), out("Output")],
+    pins: [inp("Input 1"), inp("Input 2"), inp("Epsilon"), out("Output"), out("Inverse Output")],
     evaluate: (ctx) => {
-      const eps = singleValue(num(ctx, "Epsilon"), 0.00001);
+      const a = num(ctx, "Input 1");
+      const b = num(ctx, "Input 2");
+      const eps = num(ctx, "Epsilon");
+      const count = Math.max(a.count, b.count, eps.count);
+      const output = Array.from({ length: count }, (_, i) =>
+        Math.abs(((a.get(i) as number) ?? 0) - ((b.get(i) as number) ?? 0)) <=
+          ((eps.get(i) as number) ?? 0) ? 1 : 0);
       return {
-        Output: mapSpread([num(ctx, "Input 1"), num(ctx, "Input 2")], (a, b) =>
-          Math.abs(a - b) <= eps ? 1 : 0),
+        Output: spreadFrom(output),
+        "Inverse Output": spreadFrom(output.map((v) => 1 - v)),
       };
     },
   }), ["EQ (Value)"]);
@@ -272,20 +319,31 @@ export function registerExtra(registry: Registry): Registry {
   r(def({
     id: "map-value", name: "Map (Value)", category: "Value",
     pins: [
-      inp("Input"), inp("Source Minimum"), inp("Source Maximum", "Value", [1]),
+      inp("Input", "Value", [0.5]), inp("Source Minimum"), inp("Source Maximum", "Value", [1]),
       inp("Destination Minimum"), inp("Destination Maximum", "Value", [1]),
-      inp("Mapping", "Enum", ["Linear"]), out("Output"),
+      inp("Mapping", "Enum", ["Float"]), out("Output"),
     ],
     evaluate: (ctx) => {
-      const sMin = singleValue(num(ctx, "Source Minimum"), 0);
-      const sMax = singleValue(num(ctx, "Source Maximum"), 1);
-      const dMin = singleValue(num(ctx, "Destination Minimum"), 0);
-      const dMax = singleValue(num(ctx, "Destination Maximum"), 1);
-      return {
-        Output: num(ctx, "Input").map(
-          (x) => dMin + ((x - sMin) / (sMax - sMin || 1)) * (dMax - dMin),
-        ),
-      };
+      const input = num(ctx, "Input");
+      const sMin = num(ctx, "Source Minimum");
+      const sMax = num(ctx, "Source Maximum");
+      const dMin = num(ctx, "Destination Minimum");
+      const dMax = num(ctx, "Destination Maximum");
+      const mapping = gen(ctx, "Mapping") as Spread<string>;
+      const count = Math.max(input.count, sMin.count, sMax.count, dMin.count, dMax.count, mapping.count);
+      const output: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const lo = (sMin.get(i) as number) ?? 0;
+        const hi = (sMax.get(i) as number) ?? 1;
+        const dLo = (dMin.get(i) as number) ?? 0;
+        const dHi = (dMax.get(i) as number) ?? 1;
+        let t = (((input.get(i) as number) ?? 0) - lo) / (hi - lo);
+        const mode = String(mapping.get(i) ?? "Float");
+        if (mode === "Clamp") t = Math.min(1, Math.max(0, t));
+        else if (mode === "Wrap") t = ((t % 1) + 1) % 1;
+        output.push(dLo + t * (dHi - dLo));
+      }
+      return { Output: spreadFrom(output) };
     },
   }), ["Map (Value)"]);
 
@@ -300,8 +358,8 @@ export function registerExtra(registry: Registry): Registry {
 
   r(def({
     id: "not-boolean", name: "NOT (Boolean)", category: "Boolean",
-    pins: [inp("Input"), out("Output")],
-    evaluate: (ctx) => ({ Output: num(ctx, "Input").map((x) => (x >= 0.5 ? 0 : 1)) }),
+    pins: [inp("Input", "Value", [1]), out("Output")],
+    evaluate: (ctx) => ({ Output: num(ctx, "Input").map((x) => 1 - Math.round(x)) }),
   }), ["NOT (Boolean)"]);
 
   r(def({
@@ -316,20 +374,30 @@ export function registerExtra(registry: Registry): Registry {
 
   r(def({
     id: "add-string", name: "Add (String)", category: "String",
-    pins: [inp("Input 1", "String", [""]), inp("Input 2", "String", [""]), out("Output", "String")],
-    evaluate: (ctx) => ({
-      Output: mapSpread(
-        [gen(ctx, "Input 1") as Spread<string>, gen(ctx, "Input 2") as Spread<string>],
-        (a, b) => a + b,
-      ),
-    }),
+    pins: [
+      inp("Input 1", "String", ["text"]), inp("Input 2", "String", ["text"]),
+      inp("Intersperse String", "String", [""]), out("Output", "String"),
+    ],
+    evaluate: (ctx) => {
+      const a = gen(ctx, "Input 1") as Spread<string>;
+      const b = gen(ctx, "Input 2") as Spread<string>;
+      const mid = gen(ctx, "Intersperse String") as Spread<string>;
+      const count = Math.max(a.count, b.count, mid.count);
+      return {
+        Output: spreadFrom(Array.from({ length: count }, (_, i) =>
+          String(a.get(i) ?? "") + String(mid.get(i) ?? "") + String(b.get(i) ?? ""))),
+      };
+    },
   }), ["Add (String)"]);
 
   r(def({
     id: "count-value", name: "Count (Value)", category: "Value", nilPolicy: "handle",
     family: "reduce-bin",
-    pins: [inp("Input", "Generic", []), out("Count")],
-    evaluate: (ctx) => ({ Count: spreadFrom([gen(ctx, "Input").count]) }),
+    pins: [inp("Input", "Generic", [0]), out("Count"), out("High")],
+    evaluate: (ctx) => ({
+      Count: spreadFrom([gen(ctx, "Input").count]),
+      High: spreadFrom([gen(ctx, "Input").count - 1]),
+    }),
   }), ["Count (Value)"]);
 
   // ---- Spreads ----
@@ -392,19 +460,20 @@ export function registerExtra(registry: Registry): Registry {
     id: "swap-dim", name: "SwapDim (Spreads)", category: "Spreads",
     family: "reshape", nilPolicy: "handle",
     pins: [
-      inp("Input", "Generic", []), inp("Column Count", "Value", [1]),
-      out("Output", "Generic"), out("Row Count"),
+      inp("Input", "Generic", []), inp("Column Count"), inp("Row Count"),
+      out("Output", "Generic"),
     ],
     evaluate: (ctx) => {
       const input = gen(ctx, "Input");
-      const cols = Math.max(1, Math.floor(singleValue(num(ctx, "Column Count"), 1)));
-      const bins = binsOf(input, spreadFrom([cols])) ?? [];
-      const rows = Math.max(0, ...bins.map((b) => b.length));
+      const cols = Math.floor(singleValue(num(ctx, "Column Count"), 0));
+      const rows = Math.floor(singleValue(num(ctx, "Row Count"), 0));
       const result: unknown[] = [];
       for (let row = 0; row < rows; row++) {
-        for (const bin of bins) if (row < bin.length) result.push(bin[row]);
+        for (let col = 0; col < cols; col++) {
+          result.push(input.get(col * rows + row));
+        }
       }
-      return { Output: spreadFrom(result), "Row Count": spreadFrom([rows]) };
+      return { Output: spreadFrom(result) };
     },
   }), ["SwapDim (Spreads)"]);
 
@@ -412,19 +481,49 @@ export function registerExtra(registry: Registry): Registry {
   r(def({
     id: "linear-filter", name: "LinearFilter (Animation)", category: "Animation",
     family: "stateful", alwaysEvaluate: true, nilPolicy: "handle",
-    pins: [inp("Go To Position"), inp("FilterTime", "Value", [1]), out("Position Out")],
-    createState: () => ({ pos: null as number[] | null }),
+    pins: [
+      inp("Go To Position"), inp("FilterTime", "Value", [1]),
+      out("Position Out"), out("Velocity Out"), out("Acceleration Out"),
+    ],
+    createState: () => ({
+      pos: [] as number[], velocity: [] as number[], prevTarget: [] as (number | undefined)[],
+    }),
     evaluate: (ctx) => {
-      const state = ctx.state as { pos: number[] | null };
+      const state = ctx.state as {
+        pos: number[]; velocity: number[]; prevTarget: (number | undefined)[];
+      };
       const target = num(ctx, "Go To Position");
-      const filterTime = Math.max(0.0001, singleValue(num(ctx, "FilterTime"), 1));
-      const alpha = Math.min(1, ctx.delta / filterTime);
-      if (!state.pos || state.pos.length !== target.count) {
-        state.pos = target.toArray();
-      } else {
-        state.pos = state.pos.map((p, i) => p + ((target.get(i) as number) - p) * alpha);
+      const filterTime = num(ctx, "FilterTime");
+      const count = Math.max(target.count, filterTime.count);
+      const output: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const goal = (target.get(i) as number) ?? 0;
+        if (state.pos[i] === undefined) {
+          state.pos[i] = goal;
+          state.velocity[i] = 0;
+        }
+        if (state.prevTarget[i] !== goal) {
+          const time = (filterTime.get(i) as number) ?? 1;
+          state.velocity[i] = time > 0 ? (goal - (state.pos[i] as number)) / time : 0;
+          if (time <= 0) state.pos[i] = goal;
+          state.prevTarget[i] = goal;
+        }
+        const velocity = state.velocity[i] as number;
+        if (velocity !== 0) {
+          let next = (state.pos[i] as number) + velocity * ctx.delta;
+          if ((velocity > 0 && next >= goal) || (velocity < 0 && next <= goal)) {
+            next = goal;
+            state.velocity[i] = 0;
+          }
+          state.pos[i] = next;
+        }
+        output.push(state.pos[i] as number);
       }
-      return { "Position Out": spreadFrom(state.pos) };
+      return {
+        "Position Out": spreadFrom(output),
+        "Velocity Out": spreadFrom([0]),
+        "Acceleration Out": spreadFrom([0]),
+      };
     },
   }), ["LinearFilter (Animation)"]);
 
@@ -464,29 +563,46 @@ export function registerExtra(registry: Registry): Registry {
     evaluate: (ctx) => {
       const state = ctx.state as { prev: unknown[] | null };
       const input = gen(ctx, "Input");
-      const changed =
-        state.prev === null ||
-        state.prev.length !== input.count ||
-        input.items.some((v, i) => v !== state.prev?.[i]);
+      const output = input.items.map((v, i) =>
+        state.prev === null || v !== state.prev[i] ? 1 : 0);
       state.prev = input.toArray();
-      return { OnChange: spreadFrom([changed ? 1 : 0]) };
+      return { OnChange: spreadFrom(output) };
     },
   }), ["Change (Animation)"]);
 
   r(def({
     id: "delay-animation", name: "Delay (Animation)", category: "Animation",
     family: "stateful", alwaysEvaluate: true, nilPolicy: "handle",
-    pins: [inp("Input", "Generic", []), inp("Time", "Value", [1]), inp("Insert"), out("Output", "Generic")],
-    createState: () => ({ queue: [] as { at: number; value: Spread<unknown> }[] }),
+    pins: [inp("Input"), inp("Time", "Value", [1]), inp("Insert", "Value", [1]), out("Output")],
+    createState: () => ({
+      samples: [] as { at: number; values: number[] }[],
+      prevInput: null as string | null,
+    }),
     evaluate: (ctx) => {
-      const state = ctx.state as { queue: { at: number; value: Spread<unknown> }[] };
-      const delay = singleValue(num(ctx, "Time"), 1);
-      state.queue.push({ at: ctx.time + delay, value: gen(ctx, "Input") });
-      let current: Spread<unknown> = spreadFrom([]);
-      while (state.queue.length > 0 && (state.queue[0] as { at: number }).at <= ctx.time) {
-        current = (state.queue.shift() as { value: Spread<unknown> }).value;
+      const state = ctx.state as {
+        samples: { at: number; values: number[] }[]; prevInput: string | null;
+      };
+      const input = num(ctx, "Input");
+      const time = num(ctx, "Time");
+      const insert = singleValue(num(ctx, "Insert"), 1) >= 0.5;
+      const key = input.toArray().join(",");
+      if (insert && key !== state.prevInput) {
+        state.samples.push({ at: ctx.time, values: input.toArray() });
+        if (state.samples.length > 1024) state.samples.shift();
+        state.prevInput = key;
       }
-      return { Output: current };
+      const count = Math.max(input.count, time.count);
+      const output: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const wanted = ctx.time - ((time.get(i) as number) ?? 0);
+        let value = 0;
+        for (const sample of state.samples) {
+          if (sample.at <= wanted) value = sample.values[i % Math.max(1, sample.values.length)] ?? 0;
+          else break;
+        }
+        output.push(value);
+      }
+      return { Output: spreadFrom(output) };
     },
   }), ["Delay (Animation)"]);
 
@@ -571,12 +687,13 @@ export function registerExtra(registry: Registry): Registry {
   r(def({
     id: "rgb-join", name: "RGB (Color Join)", category: "Color",
     pins: [
-      inp("Red"), inp("Green"), inp("Blue"), inp("Alpha", "Value", [1]), out("Output", "Color"),
+      inp("Red", "Value", [1]), inp("Green", "Value", [1]), inp("Blue", "Value", [1]),
+      inp("Alpha", "Value", [1]), out("Output", "Color"),
     ],
     evaluate: (ctx) => ({
       Output: mapSpread(
         [num(ctx, "Red"), num(ctx, "Green"), num(ctx, "Blue"), num(ctx, "Alpha")],
-        (red, green, blue, alpha) => [red, green, blue, alpha],
+        (red, green, blue, alpha) => [red || 0, green || 0, blue || 0, alpha || 0],
       ),
     }),
   }), ["RGB (Color Join)"]);
@@ -621,24 +738,22 @@ export function registerExtra(registry: Registry): Registry {
   r(transformNode("perspective", "Perspective (Transform)",
     (ctx, i) => T.perspective(
       num(ctx, "FOV").get(i) ?? 0.25,
-      num(ctx, "Near Plane").get(i) ?? 0.1,
+      num(ctx, "Near Plane").get(i) ?? 0.05,
       num(ctx, "Far Plane").get(i) ?? 100,
     ),
-    [inp("FOV", "Value", [0.25]), inp("Near Plane", "Value", [0.1]), inp("Far Plane", "Value", [100])]),
+    [inp("FOV", "Value", [0.25]), inp("Near Plane", "Value", [0.05]), inp("Far Plane", "Value", [100])]),
     ["Perspective (Transform)"]);
 
   // ---- Canvas layer / render state / renderer ----
   r(layerNode("quad-canvas", "Quad (Canvas VVVVjs)", "quad", [
-    inp("Color", "Color", []), inp("Texture", "Generic", []),
-  ]), ["Quad (Canvas VVVVjs)", "Quad (DX9)"]);
+    inp("Color", "Color", [[1, 1, 1, 1]]), inp("Texture", "Generic", []),
+  ], false), ["Quad (Canvas VVVVjs)", "Quad (DX9)"]);
   r(layerNode("arc-canvas", "Arc (Canvas VVVVjs)", "arc", [
-    inp("X"), inp("Radius", "Value", [0.5]), inp("Start Angle"), inp("End Angle", "Value", [1]),
-    inp("Draw Segment", "Value", [1]), inp("Line Width", "Value", [0.01]),
-    inp("Fill Color", "Color", []), inp("Stroke Color", "Color", []),
+    inp("Start Angle"), inp("End Angle", "Value", [0.5]),
   ]), ["Arc (Canvas VVVVjs)"]);
   r(layerNode("text-canvas", "Text (Canvas VVVVjs)", "text", [
-    inp("Text", "String", [""]), inp("Font", "String", [""]), inp("Align", "Enum", ["Left"]),
-    inp("Baseline", "Enum", ["Alphabetic"]), inp("Color", "Color", []),
+    inp("Text", "String", ["VVVV.js"]), inp("Font", "String", ["10px sans-serif"]),
+    inp("Align", "Enum", ["start"]), inp("Baseline", "Enum", ["alphabetic"]),
   ]), ["Text (Canvas VVVVjs)"]);
   r(bezierNode(), ["BezierCurve (Canvas VVVVjs)"]);
 
@@ -664,39 +779,66 @@ export function registerExtra(registry: Registry): Registry {
     },
   }), ["Group (Canvas VVVVjs)"]);
 
-  r(renderStateNode("fill-canvas", "Fill (Canvas VVVVjs RenderState)", [inp("Color", "Color", [])]),
+  const colorAt = (ctx: EvalContext, name: string, i: number): number[] =>
+    (gen(ctx, name).get(i) as number[]) ?? [1, 1, 1, 1];
+  r(renderStateNode("fill-canvas", "Fill (Canvas VVVVjs RenderState)",
+    [inp("Color", "Color", [[1, 1, 1, 1]])],
+    (state, ctx, i) => { state.fillColor = colorAt(ctx, "Color", i); }),
     ["Fill (Canvas VVVVjs RenderState)"]);
   r(renderStateNode("stroke-canvas", "Stroke (Canvas VVVVjs RenderState)", [
-    inp("Color", "Color", []), inp("Width", "Value", [0.01]),
-    inp("Cap Style", "Enum", ["Butt"]), inp("Join Style", "Enum", ["Miter"]),
-  ]), ["Stroke (Canvas VVVVjs RenderState)"]);
+    inp("Color", "Color", [[1, 1, 1, 1]]), inp("Width", "Value", [1]),
+    inp("Cap Style", "Enum", ["butt"]), inp("Join Style", "Enum", ["miter"]),
+  ], (state, ctx, i) => {
+    state.strokeColor = colorAt(ctx, "Color", i);
+    state.lineWidth = (num(ctx, "Width").get(i) as number) ?? 1;
+    state.lineCap = String(gen(ctx, "Cap Style").get(i) ?? "butt");
+    state.lineJoin = String(gen(ctx, "Join Style").get(i) ?? "miter");
+  }), ["Stroke (Canvas VVVVjs RenderState)"]);
   r(renderStateNode("shadow-canvas", "Shadow (Canvas VVVVjs RenderState)", [
-    inp("Color", "Color", []), inp("Blur"), inp("Offset X"), inp("Offset Y"),
-  ]), ["Shadow (Canvas VVVVjs RenderState)"]);
+    inp("Color", "Color", [[0, 0, 0, 1]]), inp("Blur"), inp("Offset X"), inp("Offset Y"),
+  ], (state, ctx, i) => {
+    state.shadowColor = colorAt(ctx, "Color", i);
+    state.shadowBlur = (num(ctx, "Blur").get(i) as number) ?? 0;
+    state.shadowOffsetX = (num(ctx, "Offset X").get(i) as number) ?? 0;
+    state.shadowOffsetY = (num(ctx, "Offset Y").get(i) as number) ?? 0;
+  }), ["Shadow (Canvas VVVVjs RenderState)"]);
   r(renderStateNode("blend-canvas", "Blend (Canvas VVVVjs RenderState)", [
-    inp("Mode", "Enum", ["SourceOver"]),
-  ]), ["Blend (Canvas VVVVjs RenderState)"]);
+    inp("Mode", "Enum", ["source-over"]),
+  ], (state, ctx, i) => {
+    state.blendMode = String(gen(ctx, "Mode").get(i) ?? "source-over");
+  }), ["Blend (Canvas VVVVjs RenderState)"]);
   r(renderStateNode("linear-gradient", "LinearGradient (Canvas VVVVjs RenderState)", [
     inp("Start X"), inp("Start Y"), inp("End X"), inp("End Y"),
-    inp("Colors", "Color", []), inp("Color Positions"),
-  ]), ["LinearGradient (Canvas VVVVjs RenderState)"]);
+    inp("Colors", "Color", [[1, 1, 1, 1], [0, 0, 0, 1]]),
+    inp("Color Positions", "Value", [0, 1]),
+  ], (state, ctx, i) => {
+    state.gradient = {
+      startX: (num(ctx, "Start X").get(i) as number) ?? 0,
+      startY: (num(ctx, "Start Y").get(i) as number) ?? 0,
+      endX: (num(ctx, "End X").get(i) as number) ?? 0,
+      endY: (num(ctx, "End Y").get(i) as number) ?? 0,
+      colors: gen(ctx, "Colors").toArray() as number[][],
+      positions: num(ctx, "Color Positions").toArray(),
+    };
+  }, ["Colors", "Color Positions"]), ["LinearGradient (Canvas VVVVjs RenderState)"]);
 
   const renderer = (id: string, name: string): NodeDef => def({
     id, name, category: "Renderer", family: "sink", nilPolicy: "handle",
     alwaysEvaluate: true,
     pins: [
       inp("Layers", "Generic", []), inp("Background Color", "Color", []),
-      inp("Backbuffer Width", "Value", [800]), inp("Backbuffer Height", "Value", [600]),
+      inp("Backbuffer Width", "Value", [512]), inp("Backbuffer Height", "Value", [512]),
       inp("Clear", "Value", [1]), inp("View", "Transform", []),
       inp("Projection", "Transform", []), inp("View Transform", "Transform", []),
       inp("Projection Transform", "Transform", []),
+      out("Canvas Out", "Generic"),
     ],
     createState: () => ({ drawList: [] as unknown[], frames: 0 }),
     evaluate: (ctx) => {
       const state = ctx.state as { drawList: unknown[]; frames: number };
       state.drawList = gen(ctx, "Layers").toArray();
       state.frames++;
-      return undefined;
+      return { "Canvas Out": spreadFrom([{ kind: "canvas" }]) };
     },
   });
   r(renderer("renderer-canvas", "Renderer (Canvas VVVVjs)"), ["Renderer (Canvas VVVVjs)"]);
@@ -705,18 +847,37 @@ export function registerExtra(registry: Registry): Registry {
   // ---- Texture / media / system placeholder có hành vi tối thiểu ----
   const textureNode = (id: string, name: string): NodeDef => def({
     id, name, category: "Texture", family: "source", nilPolicy: "handle",
+    alwaysEvaluate: true,
     pins: [
-      inp("Filename", "String", [""]), out("Texture Out", "Generic"),
+      inp("Filename", "String", []), out("Texture Out", "Generic"),
       out("Width"), out("Height"), out("Up and Running"),
     ],
-    evaluate: (ctx) => ({
-      "Texture Out": spreadFrom([{ kind: "texture", filename: gen(ctx, "Filename").get(0) ?? "" }]),
-      Width: spreadFrom([0]),
-      Height: spreadFrom([0]),
-      "Up and Running": spreadFrom([0]),
-    }),
+    evaluate: (ctx) => {
+      const filenames = gen(ctx, "Filename") as Spread<string>;
+      const info = (globalThis as Record<string, unknown>).__vvvvTextureInfo as
+        Map<string, { width: number; height: number; loaded: boolean }> | undefined;
+      const textures: unknown[] = [];
+      const widths: number[] = [];
+      const heights: number[] = [];
+      const running: number[] = [];
+      for (let i = 0; i < filenames.count; i++) {
+        const filename = String(filenames.get(i) ?? "");
+        const entry = info?.get(filename);
+        textures.push({ kind: "texture", filename, loaded: entry?.loaded ?? false });
+        widths.push(entry?.width ?? 0);
+        heights.push(entry?.height ?? 0);
+        running.push(entry?.loaded ? 1 : 0);
+      }
+      return {
+        "Texture Out": spreadFrom(textures),
+        Width: spreadFrom(widths),
+        Height: spreadFrom(heights),
+        "Up and Running": spreadFrom(running),
+      };
+    },
   });
-  r(textureNode("file-texture", "FileTexture"), ["FileTexture (HTML5 VVVVjs)", "FileTexture (EX9.Texture)"]);
+  r(textureNode("file-texture", "FileTexture"),
+    ["FileTexture (HTML5 VVVVjs)", "FileTexture (EX9.Texture)", "FileTexture (Canvas VVVVjs)"]);
 
   r(def({
     id: "dx9-texture", name: "DX9Texture (EX9.Texture)", category: "Texture",
@@ -742,12 +903,24 @@ export function registerExtra(registry: Registry): Registry {
   }), ["Grid (EX9.Geometry)"]);
 
   r(def({
-    id: "mouse", name: "Mouse (System)", category: "System", family: "source",
+    id: "mouse", name: "Mouse (System Global)", category: "System", family: "source",
     alwaysEvaluate: true, nilPolicy: "handle",
-    pins: [out("X"), out("Y"), out("Maximum Touch Points")],
-    evaluate: () => ({
-      X: spreadFrom([0]), Y: spreadFrom([0]), "Maximum Touch Points": spreadFrom([0]),
-    }),
+    pins: [
+      out("X"), out("Y"), out("Mouse Wheel"),
+      out("Left Button"), out("Middle Button"), out("Right Button"),
+    ],
+    evaluate: () => {
+      const mouse = ((globalThis as Record<string, unknown>).__vvvvMouse ?? {}) as
+        Record<string, number>;
+      return {
+        X: spreadFrom([mouse.x ?? 0]),
+        Y: spreadFrom([mouse.y ?? 0]),
+        "Mouse Wheel": spreadFrom([mouse.wheel ?? 0]),
+        "Left Button": spreadFrom([mouse.lb ?? 0]),
+        "Middle Button": spreadFrom([mouse.mb ?? 0]),
+        "Right Button": spreadFrom([mouse.rb ?? 0]),
+      };
+    },
   }), ["Mouse (System Global)", "Mouse (System Window)"]);
 
   // Sink không thực thi tác vụ ngoài: chỉ ghi lại, không chạy lệnh/ghi file.
@@ -768,15 +941,16 @@ export function registerExtra(registry: Registry): Registry {
     inp("Append"), inp("Write"),
   ]), ["Writer (String)"]);
   r(noopSink("audio-out", "AudioOut (HTML5 VVVVjs)", [
-    inp("Audio", "Generic", []), inp("Volume", "Value", [1]),
+    inp("Audio", "Generic", []), inp("Volume", "Value", [0.5]),
   ]), ["AudioOut (HTML5 VVVVjs)"]);
 
   r(def({
     id: "file-stream", name: "FileStream (HTML5 VVVVjs)", category: "Media",
     family: "source", nilPolicy: "handle", alwaysEvaluate: true,
     pins: [
-      inp("Filename", "String", [""]), inp("Loop"), inp("Do Seek"), inp("Seek Position"),
-      inp("Start Time"), inp("End Time"),
+      inp("Filename", "String", [""]), inp("Play", "Value", [1]), inp("Loop"),
+      inp("Do Seek"), inp("Seek Position"), inp("Start Time"),
+      inp("End Time", "Value", [-1]),
       out("Video", "Generic"), out("Audio", "Generic"), out("Duration"), out("Position"),
       out("Video Width"), out("Video Height"), out("Ready Status"), out("Network Status"),
     ],
@@ -791,18 +965,49 @@ export function registerExtra(registry: Registry): Registry {
 
   r(def({
     id: "wave-shaper", name: "WaveShaper (Value)", category: "Value", nilPolicy: "handle",
-    pins: [inp("Input"), inp("Shape", "Enum", ["Sine"]), out("Output")],
-    evaluate: (ctx) => ({
-      Output: num(ctx, "Input").map((x) => Math.sin(x * Math.PI * 2)),
-    }),
+    pins: [inp("Input"), inp("Shape", "Enum", ["Linear"]), out("Output")],
+    evaluate: (ctx) => {
+      const input = num(ctx, "Input");
+      const shape = gen(ctx, "Shape") as Spread<string>;
+      const count = Math.max(input.count, shape.count);
+      const output: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const x = (input.get(i) as number) ?? 0;
+        const kind = String(shape.get(i) ?? "Linear");
+        if (kind === "Inverse") output.push(1 - x);
+        else if (kind === "Triangle") output.push(1 - Math.abs(1 - 2 * (((x % 1) + 1) % 1)));
+        else if (kind === "Sine") output.push(0.5 + 0.5 * Math.sin(((x + 0.25) % 1) * Math.PI * 2));
+        else if (kind === "Rectangle") output.push((((x % 1) + 1) % 1) < 0.5 ? 1 : 0);
+        else output.push(x);
+      }
+      return { Output: spreadFrom(output) };
+    },
   }), ["WaveShaper (Value)"]);
 
   r(def({
     id: "string2enum", name: "String2Enum (Enumerations)", category: "Enumerations",
     nilPolicy: "handle",
-    pins: [inp("String Value", "String", [""]), out("Output", "Enum")],
-    evaluate: (ctx) => ({ Output: gen(ctx, "String Value") }),
+    pins: [inp("String Value", "String", []), out("Enum", "Enum")],
+    evaluate: (ctx) => ({ Enum: gen(ctx, "String Value") }),
   }), ["String2Enum (Enumerations)"]);
+
+  r(def({
+    id: "as-value", name: "AsValue (String)", category: "String", nilPolicy: "handle",
+    pins: [inp("Input", "String", []), inp("Default"), out("Output")],
+    evaluate: (ctx) => {
+      const input = gen(ctx, "Input") as Spread<string>;
+      const fallback = num(ctx, "Default");
+      const count = Math.max(input.count, fallback.count);
+      return {
+        Output: spreadFrom(Array.from({ length: count }, (_, i) => {
+          const text = String(input.get(i) ?? "");
+          return /^[0-9.e]+$/.test(text)
+            ? Number(text)
+            : ((fallback.get(i) as number) ?? 0);
+        })),
+      };
+    },
+  }), ["AsValue (String)"]);
 
   return registry;
 }

@@ -5,6 +5,7 @@ import { Patch } from "../src/engine.ts";
 import { createRegistry } from "../src/builtins.ts";
 import { CanvasRenderer, colorCss } from "../src/renderer-canvas.ts";
 import { identity, translation, scaling, multiply } from "../src/transform.ts";
+import { defaultRenderState } from "../src/builtins-extra.ts";
 
 let pass = 0;
 let total = 0;
@@ -63,11 +64,10 @@ const render = (layers: unknown[], opts = {}) => {
   const fake = render([
     { kind: "quad", transform: multiply(translation(0.5, 0, 0), scaling(0.5, 0.5, 1)), Color: [1, 0, 0, 1] },
   ]);
-  check("quad vẽ fill", fake.has("fill"));
-  check("quad màu đỏ", fake.lastSet("fillStyle") === "rgba(255,0,0,1)", String(fake.lastSet("fillStyle")));
-  const transforms = fake.calls.filter((c) => c.method === "setTransform");
-  const last = transforms[transforms.length - 1]?.args as number[];
-  check("transform quad: tâm lệch phải", (last?.[4] ?? 0) > 200, JSON.stringify(last));
+  check("quad vẽ fillRect", fake.has("fillRect"));
+  check("quad màu đỏ", fake.calls.some((c) => c.method === "set:fillStyle" && c.args[0] === "rgba(255,0,0,1)"));
+  const scales = fake.calls.filter((c) => c.method === "scale");
+  check("kéo giãn theo trục như gốc", JSON.stringify(scales[0]?.args) === "[200,-150]", JSON.stringify(scales[0]?.args));
 }
 
 // Texture: có ảnh thì drawImage, chưa có thì fill màu
@@ -78,36 +78,38 @@ const render = (layers: unknown[], opts = {}) => {
   };
   const withImage = render([layer], { resolveTexture: () => ({ fake: "img" }) });
   check("texture drawImage", withImage.has("drawImage"));
-  check("texture alpha từ Color", withImage.lastSet("globalAlpha") === 0.5);
+  check("texture alpha từ Color", withImage.calls.some((c) => c.method === "set:globalAlpha" && c.args[0] === 0.5));
   const without = render([layer], { resolveTexture: () => null });
-  check("texture chưa nạp thì fill", without.has("fill") && !without.has("drawImage"));
+  check("texture chưa nạp thì không vẽ quad", !without.has("drawImage") &&
+    without.calls.filter((c) => c.method === "fillRect").length === 1);
 }
 
-// Render state: fill/shadow/blend/stroke/gradient
+// Render state phẳng như gốc: fill/shadow pixel/blend/stroke/gradient
 {
-  const fake = render([{
-    kind: "quad", transform: identity(), Color: [0, 0, 0, 1],
-    renderState: {
-      "Fill (Canvas VVVVjs RenderState)": { Color: [[0, 1, 0, 1]] },
-      "Shadow (Canvas VVVVjs RenderState)": { Color: [[0, 0, 0, 0.5]], Blur: [0.1], "Offset X": [0.05], "Offset Y": [0.05] },
-      "Blend (Canvas VVVVjs RenderState)": { Mode: ["Lighter"] },
-      "Stroke (Canvas VVVVjs RenderState)": { Color: [[1, 1, 0, 1]], Width: [0.02], "Cap Style": ["Round"], "Join Style": ["Bevel"] },
-    },
-  }]);
-  check("fill render state thắng Color", fake.lastSet("fillStyle") === "rgba(0,255,0,1)");
-  check("shadow blur theo scale", (fake.lastSet("shadowBlur") as number) > 0);
-  check("blend lighter", fake.lastSet("globalCompositeOperation") === "lighter");
-  check("stroke vẽ thêm", fake.has("stroke"));
-  check("lineCap round", fake.lastSet("lineCap") === "round");
-  check("lineJoin bevel", fake.lastSet("lineJoin") === "bevel");
+  const state = {
+    ...defaultRenderState(),
+    fillColor: [0, 1, 0, 1], strokeColor: [1, 1, 0, 1], lineWidth: 2,
+    lineCap: "round", lineJoin: "bevel",
+    shadowColor: [0, 0, 0, 0.5], shadowBlur: 4.22, shadowOffsetX: 3, shadowOffsetY: 5,
+    blendMode: "lighter",
+  };
+  const fake = render([{ kind: "arc", transform: identity(), "Start Angle": 0, "End Angle": 0.5, renderState: state }]);
+  check("fill render state", fake.calls.some((c) => c.method === "set:fillStyle" && c.args[0] === "rgba(0,255,0,1)"));
+  check("shadow blur pixel nguyên giá trị", fake.calls.some((c) => c.method === "set:shadowBlur" && c.args[0] === 4.22));
+  check("shadow offset Y dương xuống", fake.calls.some((c) => c.method === "set:shadowOffsetY" && c.args[0] === 5));
+  check("blend lighter", fake.calls.some((c) => c.method === "set:globalCompositeOperation" && c.args[0] === "lighter"));
+  check("stroke alpha>0 mới vẽ", fake.has("stroke"));
+  check("lineCap round", fake.calls.some((c) => c.method === "set:lineCap" && c.args[0] === "round"));
+  check("lineJoin bevel", fake.calls.some((c) => c.method === "set:lineJoin" && c.args[0] === "bevel"));
 }
 {
   const fake = render([{
-    kind: "quad", transform: identity(),
+    kind: "arc", transform: identity(), "Start Angle": 0, "End Angle": 0.5,
     renderState: {
-      "LinearGradient (Canvas VVVVjs RenderState)": {
-        "Start X": [-0.5], "Start Y": [0], "End X": [0.5], "End Y": [0],
-        Colors: [[1, 0, 0, 1], [0, 0, 1, 1]], "Color Positions": [0, 1],
+      ...defaultRenderState(),
+      gradient: {
+        startX: -0.5, startY: 0, endX: 0.5, endY: 0,
+        colors: [[1, 0, 0, 1], [0, 0, 1, 1]], positions: [0, 1],
       },
     },
   }]);
@@ -130,13 +132,12 @@ const render = (layers: unknown[], opts = {}) => {
 // Arc + bezier + clipping
 {
   const fake = render([
-    { kind: "arc", transform: identity(), X: 0, Radius: 0.5, "Start Angle": 0, "End Angle": 0.5, "Draw Segment": 1, "Line Width": 0.02, "Fill Color": [0, 0, 1, 1], "Stroke Color": [1, 1, 1, 1] },
+    { kind: "arc", transform: identity(), "Start Angle": 0, "End Angle": 0.5 },
     { kind: "bezier", transform: identity(), spreads: { X: [-0.5, 0.5], Y: [0, 0], "Control 1 X": [-0.2], "Control 1 Y": [0.5], "Control 2 X": [0.2], "Control 2 Y": [-0.5] } },
-    { kind: "quad", transform: identity(), Color: [1, 0, 0, 1], "Clipping Layer": { kind: "arc", transform: identity(), Radius: 0.4 } },
   ]);
   check("arc vẽ", fake.has("arc"));
   check("bezier vẽ", fake.has("bezierCurveTo"));
-  check("clipping clip", fake.has("clip"));
+  check("mặc định fill trắng, không stroke", fake.has("fill") && !fake.has("stroke"));
 }
 
 // Qua engine thật: patch mẫu -> drawList -> renderer
@@ -148,7 +149,7 @@ const render = (layers: unknown[], opts = {}) => {
   patch.evaluateFrame(0, 1 / 60);
   const drawList = (patch.nodes.get("renderer")?.state as { drawList: unknown[] }).drawList;
   const fake = render(drawList);
-  check("engine drawList render được", fake.has("fill") && fake.lastSet("fillStyle") === "rgba(0,255,0,1)");
+  check("engine drawList render được", fake.has("fillRect") && fake.calls.some((c) => c.method === "set:fillStyle" && c.args[0] === "rgba(0,255,0,1)"));
 }
 
 check("colorCss fallback", colorCss(undefined, "red") === "red");
@@ -179,16 +180,8 @@ check("colorCss fallback", colorCss(undefined, "red") === "red");
 
   check("text fallback Canvas2D", !canUseWebGPU([{ kind: "text" }]));
   check("quad texture fallback", !canUseWebGPU([{ kind: "quad", Texture: { filename: "a.png" } }]));
-  check("quad shadow fallback", !canUseWebGPU([{
-    kind: "quad",
-    renderState: { "Shadow (Canvas VVVVjs RenderState)": { Blur: [0.1] } },
-  }]));
-  const fill = buildQuadInstances([{
-    kind: "quad",
-    Color: [1, 1, 1, 1],
-    renderState: { "Fill (Canvas VVVVjs RenderState)": { Color: [[0, 0, 1, 1]] } },
-  }]);
-  check("Fill thắng Color", fill.data[18] === 1 && fill.data[16] === 0);
+  const fill = buildQuadInstances([{ kind: "quad", Color: [0, 0, 1, 1] }]);
+  check("màu quad từ Color", fill.data[18] === 1 && fill.data[16] === 0);
 }
 
 console.log(`renderer: ${pass}/${total}`);

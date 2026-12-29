@@ -154,7 +154,9 @@ function demoPatch() {
   refreshInspector();
 }
 
+let exampleDir = "./examples/";
 async function loadExample(file) {
+  exampleDir = "./examples/" + file.slice(0, file.lastIndexOf("/") + 1);
   const xml = await (await fetch("./examples/" + file)).text();
   const result = importV4p(xml, createRegistry());
   patch = result.patch;
@@ -321,13 +323,39 @@ function draw(dragWire, marquee) {
 // ---------- Preview drawList (renderer Canvas2D) ----------
 const renderer2d = new CanvasRenderer(pctx);
 const textureCache = new Map();
+globalThis.__vvvvTextureInfo = new Map();
+globalThis.__vvvvMouse = { x: 0, y: 0, wheel: 0, lb: 0, mb: 0, rb: 0 };
+for (const el of [preview, document.getElementById("preview-gpu")]) {
+  el.addEventListener("mousemove", (e) => {
+    const rect = el.getBoundingClientRect();
+    globalThis.__vvvvMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    globalThis.__vvvvMouse.y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+  });
+  el.addEventListener("mousedown", (e) => {
+    if (e.button === 0) globalThis.__vvvvMouse.lb = 1;
+    if (e.button === 1) globalThis.__vvvvMouse.mb = 1;
+    if (e.button === 2) globalThis.__vvvvMouse.rb = 1;
+  });
+  el.addEventListener("mouseup", (e) => {
+    if (e.button === 0) globalThis.__vvvvMouse.lb = 0;
+    if (e.button === 1) globalThis.__vvvvMouse.mb = 0;
+    if (e.button === 2) globalThis.__vvvvMouse.rb = 0;
+  });
+  el.addEventListener("wheel", (e) => {
+    globalThis.__vvvvMouse.wheel += e.deltaY < 0 ? 1 : -1;
+  }, { passive: true });
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
 function resolveTexture(texture) {
   const filename = texture?.filename;
   if (!filename) return texture?.image ?? null;
   if (!textureCache.has(filename)) {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.src = filename;
+    img.onload = () => globalThis.__vvvvTextureInfo.set(filename, {
+      width: img.naturalWidth, height: img.naturalHeight, loaded: true,
+    });
+    img.src = /^(https?:|data:|blob:|\/)/.test(filename) ? filename : exampleDir + filename;
     textureCache.set(filename, img);
   }
   const img = textureCache.get(filename);
@@ -738,11 +766,9 @@ document.getElementById("btn-redo").addEventListener("click", redo);
 
 // ---------- Toolbar ----------
 document.getElementById("btn-demo").addEventListener("click", demoPatch);
-document.getElementById("btn-example").addEventListener("click", () => loadExample("rotating_quads.v4p"));
-document.getElementById("btn-arcs").addEventListener("click", () => loadExample("canvas_arcs.v4p"));
-document.getElementById("btn-shadow").addEventListener("click", () => loadExample("shadow_text.v4p"));
-document.getElementById("btn-cloud").addEventListener("click", () => loadExample("canvas_cloud.v4p"));
-document.getElementById("btn-flowers").addEventListener("click", () => loadExample("canvas_flowers.v4p"));
+document.getElementById("example-select").addEventListener("change", (e) => {
+  if (e.target.value) loadExample(e.target.value);
+});
 document.getElementById("btn-export").addEventListener("click", () => {
   const blob = new Blob([JSON.stringify(JSON.parse(snapshot()), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
