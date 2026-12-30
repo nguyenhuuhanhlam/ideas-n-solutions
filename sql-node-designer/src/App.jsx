@@ -9,7 +9,10 @@ import {
   Handle,
   Position,
   ConnectionMode,
+  ConnectionLineType,
   MarkerType,
+  BaseEdge,
+  EdgeLabelRenderer,
   useReactFlow,
 } from '@xyflow/react';
 import {
@@ -28,6 +31,7 @@ import {
 import { DIALECTS, parseSql, exportSql, SAMPLE_SQL } from './sql.js';
 
 const STORAGE_KEY = 'sql-node-designer:v1';
+const SIDEBAR_KEY = 'sql-node-designer:sidebar';
 const FIELD_TYPES = [
   'BIGINT', 'INTEGER', 'SMALLINT', 'VARCHAR(255)', 'VARCHAR(100)', 'TEXT',
   'DECIMAL(12,2)', 'DOUBLE', 'BOOLEAN', 'DATE', 'TIMESTAMP', 'TIMESTAMPTZ',
@@ -43,7 +47,7 @@ function loadInitialModel() {
       if (isValidModel(parsed)) return parsed;
     }
   } catch {
-    // localStorage hỏng/không dùng được: rơi về dữ liệu mẫu
+    // localStorage broken/unavailable: fall back to sample data
   }
   return sampleModel();
 }
@@ -62,7 +66,9 @@ function Toggle({ label, title, active, onClick }) {
 }
 
 function TableNode({ data, selected }) {
-  const { table, fkFieldIds, callbacks } = data;
+  const { table, fkFieldIds, connectedFieldIds, callbacks } = data;
+  const handleClass = (fieldId) =>
+    `field-handle${connectedFieldIds.has(fieldId) ? ' field-handle--connected' : ''}`;
   return (
     <div className={`table-node${selected ? ' table-node--selected' : ''}`}>
       <div className="table-node__header">
@@ -70,14 +76,14 @@ function TableNode({ data, selected }) {
           className="table-node__name nodrag"
           value={table.name}
           spellCheck={false}
-          aria-label="Tên bảng"
+          aria-label="Table name"
           onChange={(e) => callbacks.renameTable(table.id, e.target.value)}
         />
-        {table.stub && <span className="badge" title="Bảng được tham chiếu nhưng chưa có CREATE TABLE">ngoài</span>}
+        {table.stub && <span className="badge" title="Referenced table with no CREATE TABLE">external</span>}
         <button
           type="button"
           className="icon-btn nodrag"
-          title="Xoá bảng"
+          title="Delete table"
           onClick={() => callbacks.deleteTable(table.id)}
         >
           ×
@@ -86,49 +92,49 @@ function TableNode({ data, selected }) {
       <div className="table-node__fields">
         {table.fields.map((field) => (
           <div className="field-row" key={field.id}>
-            <Handle type="target" position={Position.Left} id={`${field.id}-lt`} className="field-handle" />
-            <Handle type="source" position={Position.Left} id={`${field.id}-ls`} className="field-handle" />
+            <Handle type="target" position={Position.Left} id={`${field.id}-lt`} className={handleClass(field.id)} />
+            <Handle type="source" position={Position.Left} id={`${field.id}-ls`} className={handleClass(field.id)} />
             <input
               className="field-row__name nodrag"
               value={field.name}
               spellCheck={false}
-              aria-label="Tên field"
+              aria-label="Field name"
               onChange={(e) => callbacks.updateField(table.id, field.id, { name: e.target.value })}
             />
-            {fkFieldIds.has(field.id) && <span className="fk-badge" title="Khoá ngoại">FK</span>}
+            {fkFieldIds.has(field.id) && <span className="fk-badge" title="Foreign key">FK</span>}
             <input
               className="field-row__type nodrag"
               value={field.type}
               spellCheck={false}
               list="field-types"
-              aria-label="Kiểu dữ liệu"
+              aria-label="Data type"
               onChange={(e) => callbacks.updateField(table.id, field.id, { type: e.target.value })}
             />
             <div className="field-row__toggles">
-              <Toggle label="PK" title="Khoá chính" active={field.pk}
+              <Toggle label="PK" title="Primary key" active={field.pk}
                 onClick={() => callbacks.updateField(table.id, field.id, { pk: !field.pk, notNull: !field.pk ? true : field.notNull })} />
               <Toggle label="NN" title="NOT NULL" active={field.notNull}
                 onClick={() => callbacks.updateField(table.id, field.id, { notNull: !field.notNull })} />
               <Toggle label="UQ" title="UNIQUE" active={field.unique}
                 onClick={() => callbacks.updateField(table.id, field.id, { unique: !field.unique })} />
-              <Toggle label="AI" title="Tự tăng (AUTO_INCREMENT / SERIAL / IDENTITY)" active={field.autoIncrement}
+              <Toggle label="AI" title="Auto increment (AUTO_INCREMENT / SERIAL / IDENTITY)" active={field.autoIncrement}
                 onClick={() => callbacks.updateField(table.id, field.id, { autoIncrement: !field.autoIncrement })} />
             </div>
             <button
               type="button"
               className="icon-btn nodrag"
-              title="Xoá field"
+              title="Delete field"
               onClick={() => callbacks.deleteField(table.id, field.id)}
             >
               ×
             </button>
-            <Handle type="source" position={Position.Right} id={`${field.id}-rs`} className="field-handle" />
-            <Handle type="target" position={Position.Right} id={`${field.id}-rt`} className="field-handle" />
+            <Handle type="source" position={Position.Right} id={`${field.id}-rs`} className={handleClass(field.id)} />
+            <Handle type="target" position={Position.Right} id={`${field.id}-rt`} className={handleClass(field.id)} />
           </div>
         ))}
       </div>
       <button type="button" className="add-field nodrag" onClick={() => callbacks.addField(table.id)}>
-        + Thêm field
+        + Add field
       </button>
     </div>
   );
@@ -136,11 +142,67 @@ function TableNode({ data, selected }) {
 
 const nodeTypes = { table: TableNode };
 
+// Spline (cubic bezier) relation edge. Control points extend horizontally
+// from both handles; the label sits on the curve at the first sampled point
+// that is not covered by either table node, so same-column relations
+// (order_items -> orders) keep a readable label in the gap beside the nodes.
+function RelationEdge({
+  id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
+  style, markerEnd, data,
+}) {
+  const dist = Math.hypot(targetX - sourceX, targetY - sourceY);
+  const offset = Math.max(36, Math.min(110, dist * 0.32));
+  const dir = (pos) => (pos === Position.Left ? -1 : 1);
+  const c1x = sourceX + dir(sourcePosition) * offset;
+  const c2x = targetX + dir(targetPosition) * offset;
+  const path = `M ${sourceX},${sourceY} C ${c1x},${sourceY} ${c2x},${targetY} ${targetX},${targetY}`;
+  const pointAt = (t) => {
+    const u = 1 - t;
+    return {
+      x: u * u * u * sourceX + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * targetX,
+      y: u * u * u * sourceY + 3 * u * u * t * sourceY + 3 * u * t * t * targetY + t * t * t * targetY,
+    };
+  };
+  const rects = (data && data.rects) || [];
+  const covered = (pt) =>
+    rects.some((rc) => pt.x > rc.x - 16 && pt.x < rc.x + rc.w + 16 && pt.y > rc.y - 12 && pt.y < rc.y + rc.h + 12);
+  let labelPoint = pointAt(0.5);
+  for (const t of [0.5, 0.38, 0.62, 0.26, 0.74, 0.15, 0.85]) {
+    const pt = pointAt(t);
+    if (!covered(pt)) { labelPoint = pt; break; }
+  }
+  return (
+    <>
+      <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={18} />
+      <EdgeLabelRenderer>
+        <div
+          className={`edge-label${data && data.warning ? ' edge-label--warning' : ''}`}
+          style={{ transform: `translate(-50%, -50%) translate(${labelPoint.x}px, ${labelPoint.y}px)` }}
+        >
+          {data ? data.label : ''}
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const edgeTypes = { relation: RelationEdge };
+
 function Designer() {
   const reactFlow = useReactFlow();
   const [model, setModel] = useState(loadInitialModel);
   const [selected, setSelected] = useState(null); // { kind: 'table'|'relation', id }
   const [tab, setTab] = useState('props'); // props | import | export
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { return localStorage.getItem(SIDEBAR_KEY) !== 'closed'; } catch { return true; }
+  });
+  const openTab = useCallback((next) => {
+    setTab(next);
+    setSidebarOpen(true);
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? 'open' : 'closed'); } catch { /* ignore */ }
+  }, [sidebarOpen]);
   const [importDialect, setImportDialect] = useState('mysql');
   const [importText, setImportText] = useState(SAMPLE_SQL);
   const [importWarnings, setImportWarnings] = useState([]);
@@ -160,7 +222,7 @@ function Designer() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(model)); } catch { /* bỏ qua */ }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(model)); } catch { /* ignore */ }
     }, 300);
     return () => clearTimeout(timer);
   }, [model]);
@@ -171,8 +233,8 @@ function Designer() {
     messageTimerRef.current = setTimeout(() => setMessage(''), 4200);
   }, []);
 
-  // Mọi thay đổi mô hình đi qua đây để có undo/redo.
-  // coalesceKey: gõ phím liên tục trong cùng ô chỉ tạo 1 mốc undo.
+  // Every model change goes through here for undo/redo.
+  // coalesceKey: continuous typing in one input creates a single undo step.
   const commit = useCallback((next, coalesceKey = '') => {
     const now = Date.now();
     const coalesce = coalesceKey && coalesceRef.current.key === coalesceKey && now - coalesceRef.current.time < 1000;
@@ -219,7 +281,7 @@ function Designer() {
           relations: modelRef.current.relations.filter((r) => r.id !== selected.id),
         });
         setSelected(null);
-        showMessage('Đã xoá quan hệ. Ctrl+Z để hoàn tác.');
+        showMessage('Relation deleted. Ctrl+Z to undo.');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -237,7 +299,7 @@ function Designer() {
     deleteTable: (tableId) => {
       const m = modelRef.current;
       const table = findTable(m, tableId);
-      if (!window.confirm(`Xoá bảng "${table ? table.name : ''}" và các quan hệ của nó? (Ctrl+Z hoàn tác được)`)) return;
+      if (!window.confirm(`Delete table "${table ? table.name : ''}" and its relations? (Ctrl+Z can undo)`)) return;
       commit({
         tables: m.tables.filter((t) => t.id !== tableId),
         relations: m.relations.filter((r) => r.fromTable !== tableId && r.toTable !== tableId),
@@ -294,21 +356,39 @@ function Designer() {
     return map;
   }, [model]);
 
+  const connectedFieldIdsByTable = useMemo(() => {
+    const map = new Map();
+    const add = (tableId, fieldId) => {
+      if (!map.has(tableId)) map.set(tableId, new Set());
+      map.get(tableId).add(fieldId);
+    };
+    for (const r of model.relations) {
+      add(r.fromTable, r.fromField);
+      add(r.toTable, r.toField);
+    }
+    return map;
+  }, [model]);
+
   const nodes = useMemo(
     () =>
       model.tables.map((table) => ({
         id: table.id,
         type: 'table',
         position: { x: table.x, y: table.y },
-        // MiniMap chỉ vẽ node có kích thước (measured/width/initialWidth);
-        // node suy từ mô hình không có measured nên phải khai initial*.
-        // Cao ước lượng: header + nút thêm field ~65px, mỗi field 31px.
+        // MiniMap only draws nodes with a size (measured/width/initialWidth);
+        // model-derived nodes have no measured size, so declare initial*.
+        // Estimated height: header + add-field button ~65px, each field 31px.
         initialWidth: 356,
         initialHeight: 65 + table.fields.length * 31,
         selected: selected?.kind === 'table' && selected.id === table.id,
-        data: { table, fkFieldIds: fkFieldIdsByTable.get(table.id) || new Set(), callbacks },
+        data: {
+          table,
+          fkFieldIds: fkFieldIdsByTable.get(table.id) || new Set(),
+          connectedFieldIds: connectedFieldIdsByTable.get(table.id) || new Set(),
+          callbacks,
+        },
       })),
-    [model, selected, fkFieldIdsByTable, callbacks],
+    [model, selected, fkFieldIdsByTable, connectedFieldIdsByTable, callbacks],
   );
 
   const edges = useMemo(
@@ -317,10 +397,10 @@ function Designer() {
         const fromTable = findTable(model, relation.fromTable);
         const toTable = findTable(model, relation.toTable);
         const warning = relationWarning(model, relation);
-        // Chọn mép nối theo vị trí tương đối của 2 bảng. Hai bảng cùng cột
-        // (vd order_items -> orders) thì cả hai đầu vòng qua cùng một mép,
-        // đường smoothstep chạy trong khe trống cạnh node; nếu nối mép đối
-        // diện, điểm giữa cạnh (nơi đặt nhãn) rơi vào trong node và nhãn bị che.
+        // Pick handle sides from the tables' relative positions. Same-column
+        // tables (e.g. order_items -> orders) connect around the same side so
+        // the spline runs through the empty gap beside the nodes; opposite
+        // sides would put the curve (and its label) behind a node.
         const dx = fromTable && toTable ? fromTable.x - toTable.x : 0;
         let sourceSide = 'r';
         let targetSide = 'l';
@@ -334,26 +414,25 @@ function Designer() {
         }
         const isSelected = selected?.kind === 'relation' && selected.id === relation.id;
         const stroke = warning ? '#d97706' : isSelected ? '#2563eb' : '#64748b';
+        const rectOf = (t) => (t ? { x: t.x, y: t.y, w: 356, h: 65 + t.fields.length * 31 } : null);
         return {
           id: relation.id,
-          type: 'smoothstep',
-          pathOptions: { offset: 24, borderRadius: 0 },
+          type: 'relation',
           source: relation.fromTable,
           sourceHandle: `${relation.fromField}-${sourceSide}s`,
           target: relation.toTable,
           targetHandle: `${relation.toField}-${targetSide}t`,
-          label: `${relationLabel(model, relation)}${warning ? ' ⚠' : ''}`,
           selected: isSelected,
+          data: {
+            label: `${relationLabel(model, relation)}${warning ? ' \u26a0' : ''}`,
+            warning: Boolean(warning),
+            rects: [rectOf(fromTable), rectOf(toTable)].filter(Boolean),
+          },
           style: {
             stroke,
             strokeWidth: isSelected ? 2.4 : 1.6,
             strokeDasharray: warning ? '6 4' : undefined,
           },
-          labelStyle: { fontSize: 11.5, fill: warning ? '#b45309' : '#334155', fontWeight: 600 },
-          labelBgStyle: { fill: '#ffffff', stroke: '#94a3b8' },
-          labelShowBg: true,
-          labelBgPadding: [6, 3],
-          labelBgBorderRadius: 0,
           markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 16, height: 16 },
         };
       }),
@@ -403,7 +482,7 @@ function Designer() {
   const onConnect = useCallback((params) => {
     const m = modelRef.current;
     const start = connectStartRef.current;
-    // Field bắt đầu kéo = FK, field thả vào = cột tham chiếu.
+    // The field the drag starts from is the FK; the drop field is the reference.
     let fkTableId = params.source;
     let fkFieldId = fieldIdFromHandle(params.sourceHandle);
     let refTableId = params.target;
@@ -415,14 +494,14 @@ function Designer() {
       refFieldId = fieldIdFromHandle(params.sourceHandle);
     }
     if (fkTableId === refTableId && fkFieldId === refFieldId) {
-      showMessage('Không nối field vào chính nó.');
+      showMessage('Cannot connect a field to itself.');
       return;
     }
     const duplicate = m.relations.some(
       (r) => r.fromTable === fkTableId && r.fromField === fkFieldId && r.toTable === refTableId && r.toField === refFieldId,
     );
     if (duplicate) {
-      showMessage('Quan hệ này đã tồn tại.');
+      showMessage('This relation already exists.');
       return;
     }
     const relation = {
@@ -438,7 +517,7 @@ function Designer() {
     setSelected({ kind: 'relation', id: relation.id });
     setTab('props');
     const warning = relationWarning({ ...m, relations: [...m.relations, relation] }, relation);
-    if (warning) showMessage(`Đã tạo quan hệ nhưng có cảnh báo: ${warning}`);
+    if (warning) showMessage(`Relation created with a warning: ${warning}`);
   }, [commit, showMessage]);
 
   const runImport = useCallback(async () => {
@@ -447,18 +526,18 @@ function Designer() {
       const { model: imported, warnings } = await parseSql(importText, importDialect);
       setImportWarnings(warnings);
       if (!imported.tables.length) {
-        showMessage('Không dựng được bảng nào từ SQL này. Xem cảnh báo ở panel Import.');
+        showMessage('No tables could be built from this SQL. See the warnings in the Import panel.');
         return;
       }
       commit(imported);
       setSelected(null);
       showMessage(
-        `Đã dựng ${imported.tables.length} bảng, ${imported.relations.length} quan hệ` +
-          (warnings.length ? `, ${warnings.length} cảnh báo.` : '.'),
+        `Built ${imported.tables.length} tables, ${imported.relations.length} relations` +
+          (warnings.length ? `, ${warnings.length} warnings.` : '.'),
       );
       setTimeout(() => reactFlow.fitView({ padding: 0.15, duration: 300 }), 60);
     } catch (err) {
-      setImportWarnings([`Lỗi import: ${err.message}`]);
+      setImportWarnings([`Import error: ${err.message}`]);
     } finally {
       setImporting(false);
     }
@@ -470,9 +549,9 @@ function Designer() {
   const copyExport = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(exported.sql);
-      showMessage('Đã copy SQL vào clipboard.');
+      showMessage('SQL copied to clipboard.');
     } catch {
-      showMessage('Trình duyệt không cho copy tự động; hãy chọn text trong ô Export rồi Ctrl+C.');
+      showMessage('The browser blocked automatic copy; select the text in the Export box and press Ctrl+C.');
     }
   }, [exported.sql, showMessage]);
 
@@ -506,7 +585,7 @@ function Designer() {
       </datalist>
       <header className="toolbar">
         <div className="toolbar__title">SQL Node Designer</div>
-        <button type="button" className="btn btn--primary" onClick={addTableCenter}>+ Bảng</button>
+        <button type="button" className="btn btn--primary" onClick={addTableCenter}>+ Table</button>
         <button
           type="button"
           className="btn"
@@ -515,32 +594,32 @@ function Designer() {
             setTimeout(() => reactFlow.fitView({ padding: 0.15, duration: 300 }), 60);
           }}
         >
-          Sắp xếp tự động
+          Auto layout
         </button>
-        <button type="button" className={`btn${tab === 'import' ? ' btn--active' : ''}`} onClick={() => setTab('import')}>
+        <button type="button" className={`btn${tab === 'import' ? ' btn--active' : ''}`} onClick={() => openTab('import')}>
           Import SQL
         </button>
-        <button type="button" className={`btn${tab === 'export' ? ' btn--active' : ''}`} onClick={() => setTab('export')}>
+        <button type="button" className={`btn${tab === 'export' ? ' btn--active' : ''}`} onClick={() => openTab('export')}>
           Export SQL
         </button>
         <span className="toolbar__sep" />
-        <button type="button" className="btn" onClick={undo} disabled={!pastRef.current.length} title="Ctrl+Z">Hoàn tác</button>
-        <button type="button" className="btn" onClick={redo} disabled={!futureRef.current.length} title="Ctrl+Shift+Z">Làm lại</button>
+        <button type="button" className="btn" onClick={undo} disabled={!pastRef.current.length} title="Ctrl+Z">Undo</button>
+        <button type="button" className="btn" onClick={redo} disabled={!futureRef.current.length} title="Ctrl+Shift+Z">Redo</button>
         <button
           type="button"
           className="btn"
           onClick={() => {
-            if (!window.confirm('Đặt lại dữ liệu mẫu? Mô hình hiện tại sẽ bị thay (Ctrl+Z hoàn tác được).')) return;
+            if (!window.confirm('Reset to sample data? The current model will be replaced (Ctrl+Z can undo).')) return;
             commit(sampleModel());
             setSelected(null);
             setTimeout(() => reactFlow.fitView({ padding: 0.15, duration: 300 }), 60);
           }}
         >
-          Dữ liệu mẫu
+          Sample data
         </button>
         <div className="toolbar__meta">
-          {model.tables.length} bảng · {model.relations.length} quan hệ
-          {warnings.length ? ` · ${warnings.length} cảnh báo` : ''}
+          {model.tables.length} tables · {model.relations.length} relations
+          {warnings.length ? ` · ${warnings.length} warnings` : ''}
         </div>
       </header>
 
@@ -550,6 +629,7 @@ function Designer() {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onNodeClick={(_, node) => { setSelected({ kind: 'table', id: node.id }); setTab('props'); }}
             onEdgeClick={(_, edge) => { setSelected({ kind: 'relation', id: edge.id }); setTab('props'); }}
@@ -568,6 +648,8 @@ function Designer() {
             onConnect={onConnect}
             onConnectEnd={() => { connectStartRef.current = null; }}
             connectionMode={ConnectionMode.Loose}
+            connectionLineType={ConnectionLineType.Bezier}
+            connectionLineStyle={{ stroke: '#2563eb', strokeWidth: 1.8 }}
             zoomOnDoubleClick={false}
             deleteKeyCode={null}
             fitView
@@ -589,26 +671,60 @@ function Designer() {
             />
           </ReactFlow>
           <div className="canvas__hint">
-            Nhấp đúp nền trống để thêm bảng · kéo từ điểm nối của field FK sang field đích để tạo quan hệ
+            Double-click empty space to add a table · drag from an FK field connector to the target field to create a relation
           </div>
           {message && <div className="canvas__message">{message}</div>}
         </div>
 
-        <aside className="panel">
+        <aside className={`panel${sidebarOpen ? '' : ' panel--collapsed'}`}>
+          {!sidebarOpen && (
+            <div className="panel__rail">
+              <button
+                type="button"
+                className="rail-btn rail-btn--toggle"
+                title="Expand sidebar"
+                aria-label="Expand sidebar"
+                onClick={() => setSidebarOpen(true)}
+              >
+                {'\u00ab'}
+              </button>
+              {[['props', 'Properties'], ['import', 'Import SQL'], ['export', 'Export SQL']].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`rail-btn rail-btn--tab${tab === id ? ' rail-btn--active' : ''}`}
+                  title={label}
+                  onClick={() => openTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="panel__inner" aria-hidden={!sidebarOpen}>
           <div className="panel__tabs">
-            <button type="button" className={tab === 'props' ? 'tab tab--active' : 'tab'} onClick={() => setTab('props')}>Thuộc tính</button>
+            <button type="button" className={tab === 'props' ? 'tab tab--active' : 'tab'} onClick={() => setTab('props')}>Properties</button>
             <button type="button" className={tab === 'import' ? 'tab tab--active' : 'tab'} onClick={() => setTab('import')}>Import SQL</button>
             <button type="button" className={tab === 'export' ? 'tab tab--active' : 'tab'} onClick={() => setTab('export')}>Export SQL</button>
+            <button
+              type="button"
+              className="tab tab--collapse"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              onClick={() => setSidebarOpen(false)}
+            >
+              {'\u00bb'}
+            </button>
           </div>
 
           {tab === 'props' && (
             <div className="panel__body">
               {selectedRelation && (
                 <>
-                  <h2>Quan hệ {relationLabel(model, selectedRelation)}</h2>
+                  <h2>Relation {relationLabel(model, selectedRelation)}</h2>
                   <p className="panel__text">
                     <strong>{findTable(model, selectedRelation.fromTable)?.name}.{findField(model, selectedRelation.fromTable, selectedRelation.fromField)?.name}</strong>
-                    {' '}(khoá ngoại) →{' '}
+                    {' '}(foreign key) {'\u2192'}{' '}
                     <strong>{findTable(model, selectedRelation.toTable)?.name}.{findField(model, selectedRelation.toTable, selectedRelation.toField)?.name}</strong>
                   </p>
                   {relationWarning(model, selectedRelation) && (
@@ -634,47 +750,47 @@ function Designer() {
                       setSelected(null);
                     }}
                   >
-                    Xoá quan hệ
+                    Delete relation
                   </button>
                 </>
               )}
 
               {selectedTable && !selectedRelation && (
                 <>
-                  <h2>Bảng {selectedTable.name}</h2>
+                  <h2>Table {selectedTable.name}</h2>
                   <p className="panel__text">
-                    {selectedTable.fields.length} field ·{' '}
-                    {selectedTable.fields.filter((f) => f.pk).length} cột PK
-                    {selectedTable.stub ? ' · bảng tạm (ngoài)' : ''}
+                    {selectedTable.fields.length} fields ·{' '}
+                    {selectedTable.fields.filter((f) => f.pk).length} PK columns
+                    {selectedTable.stub ? ' · external stub table' : ''}
                   </p>
                   <p className="panel__text panel__text--muted">
-                    Sửa tên bảng, tên/kiểu field và PK/NN/UQ/AI ngay trong node trên canvas.
-                    Kéo từ điểm nối ở mép field sang field của bảng khác để tạo quan hệ.
+                    Edit the table name, field names/types and PK/NN/UQ/AI right in the node on the canvas.
+                    Drag from a field connector on the node edge to a field of another table to create a relation.
                   </p>
                   <div className="panel__row">
-                    <button type="button" className="btn" onClick={() => callbacks.addField(selectedTable.id)}>+ Thêm field</button>
-                    <button type="button" className="btn btn--danger" onClick={() => callbacks.deleteTable(selectedTable.id)}>Xoá bảng</button>
+                    <button type="button" className="btn" onClick={() => callbacks.addField(selectedTable.id)}>+ Add field</button>
+                    <button type="button" className="btn btn--danger" onClick={() => callbacks.deleteTable(selectedTable.id)}>Delete table</button>
                   </div>
                 </>
               )}
 
               {!selectedTable && !selectedRelation && (
                 <>
-                  <h2>Mô hình</h2>
+                  <h2>Model</h2>
                   <p className="panel__text">
-                    {model.tables.length} bảng, {model.tables.reduce((sum, t) => sum + t.fields.length, 0)} field,{' '}
-                    {model.relations.length} quan hệ. Mô hình tự lưu vào trình duyệt này.
+                    {model.tables.length} tables, {model.tables.reduce((sum, t) => sum + t.fields.length, 0)} fields,{' '}
+                    {model.relations.length} relations. The model is saved automatically in this browser.
                   </p>
                   <p className="panel__text panel__text--muted">
-                    Bấm một bảng hoặc một đường nối để sửa thuộc tính. Nhãn N–1 / 1–1 tự suy từ
-                    field FK: FK có UNIQUE thì quan hệ là 1–1.
+                    Click a table or a relation line to edit its properties. The N-1 / 1-1 label is derived
+                    from the FK field: a UNIQUE FK makes the relation 1-1.
                   </p>
                 </>
               )}
 
               {warnings.length > 0 && (
                 <>
-                  <h3>Cảnh báo mô hình</h3>
+                  <h3>Model warnings</h3>
                   {warnings.map((w, i) => <div className="warning" key={i}>{w}</div>)}
                 </>
               )}
@@ -685,9 +801,9 @@ function Designer() {
             <div className="panel__body">
               <h2>Import SQL</h2>
               <p className="panel__text panel__text--muted">
-                Dán DDL CREATE TABLE (kèm ALTER TABLE ADD FOREIGN KEY nếu có). Phần không hỗ trợ
-                sẽ liệt kê thành cảnh báo, không bỏ lặng. Import thay toàn bộ mô hình hiện tại,
-                Ctrl+Z hoàn tác được.
+                Paste CREATE TABLE DDL (with ALTER TABLE ADD FOREIGN KEY if any). Unsupported parts
+                are listed as warnings, never dropped silently. Import replaces the whole current model;
+                Ctrl+Z can undo.
               </p>
               <label className="field-label">
                 Dialect
@@ -704,13 +820,13 @@ function Designer() {
               />
               <div className="panel__row">
                 <button type="button" className="btn btn--primary" onClick={runImport} disabled={importing}>
-                  {importing ? 'Đang dựng…' : 'Dựng mô hình'}
+                  {importing ? 'Building...' : 'Build model'}
                 </button>
-                <button type="button" className="btn" onClick={() => setImportText(SAMPLE_SQL)}>Nạp SQL mẫu</button>
+                <button type="button" className="btn" onClick={() => setImportText(SAMPLE_SQL)}>Load sample SQL</button>
               </div>
               {importWarnings.length > 0 && (
                 <>
-                  <h3>Cảnh báo import</h3>
+                  <h3>Import warnings</h3>
                   {importWarnings.map((w, i) => <div className="warning" key={i}>{w}</div>)}
                 </>
               )}
@@ -729,16 +845,17 @@ function Designer() {
               <textarea className="sql-textarea" value={exported.sql} readOnly spellCheck={false} />
               <div className="panel__row">
                 <button type="button" className="btn btn--primary" onClick={copyExport}>Copy SQL</button>
-                <button type="button" className="btn" onClick={downloadExport}>Tải file .sql</button>
+                <button type="button" className="btn" onClick={downloadExport}>Download .sql</button>
               </div>
               {exported.warnings.length > 0 && (
                 <>
-                  <h3>Cảnh báo export</h3>
+                  <h3>Export warnings</h3>
                   {exported.warnings.map((w, i) => <div className="warning" key={i}>{w}</div>)}
                 </>
               )}
             </div>
           )}
+          </div>
         </aside>
       </div>
     </div>

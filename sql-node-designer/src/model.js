@@ -1,8 +1,8 @@
-// Mô hình dữ liệu của SQL Node Designer.
+// Data model for SQL Node Designer.
 // Table:    { id, name, x, y, stub?, fields: Field[] }
 // Field:    { id, name, type, pk, notNull, unique, autoIncrement, defaultValue }
 // Relation: { id, fromTable, fromField, toTable, toField, onDelete, onUpdate }
-//   from* = phía khoá ngoại (FK), to* = cột được tham chiếu.
+//   from* = foreign key (FK) side, to* = referenced column.
 
 let counter = 0;
 export function uid(prefix = 'id') {
@@ -91,21 +91,21 @@ export function findField(model, tableId, fieldId) {
   return table.fields.find((f) => f.id === fieldId) || null;
 }
 
-// Nhãn quan hệ tự suy: FK UNIQUE -> 1–1, còn lại N–1.
+// Relation label is derived: FK UNIQUE -> 1-1, otherwise N-1.
 export function relationLabel(model, relation) {
   const fk = findField(model, relation.fromTable, relation.fromField);
-  return fk && fk.unique ? '1–1' : 'N–1';
+  return fk && fk.unique ? '1-1' : 'N-1';
 }
 
-// Cột đích không phải PK/UNIQUE thì quan hệ không hợp lệ khi export.
+// A target column that is not PK/UNIQUE makes the relation invalid on export.
 export function relationWarning(model, relation) {
   const fromTable = findTable(model, relation.fromTable);
   const toTable = findTable(model, relation.toTable);
   const fk = findField(model, relation.fromTable, relation.fromField);
   const target = findField(model, relation.toTable, relation.toField);
-  if (!fromTable || !toTable || !fk || !target) return 'Quan hệ trỏ tới bảng/field không còn tồn tại.';
+  if (!fromTable || !toTable || !fk || !target) return 'Relation points to a table/field that no longer exists.';
   if (!target.pk && !target.unique) {
-    return `${fromTable.name}.${fk.name} → ${toTable.name}.${target.name}: cột đích không phải PK/UNIQUE, database sẽ từ chối FK này.`;
+    return `${fromTable.name}.${fk.name} -> ${toTable.name}.${target.name}: target column is not PK/UNIQUE, the database will reject this FK.`;
   }
   return null;
 }
@@ -115,19 +115,19 @@ export function modelWarnings(model) {
   const tableNames = new Map();
   for (const table of model.tables) {
     const key = table.name.trim().toLowerCase();
-    if (!key) warnings.push('Có bảng chưa có tên.');
-    else if (tableNames.has(key)) warnings.push(`Tên bảng trùng: ${table.name}.`);
+    if (!key) warnings.push('A table has no name.');
+    else if (tableNames.has(key)) warnings.push(`Duplicate table name: ${table.name}.`);
     else tableNames.set(key, table.id);
     const fieldNames = new Set();
     for (const field of table.fields) {
       const fk = field.name.trim().toLowerCase();
-      if (!fk) warnings.push(`Bảng ${table.name} có field chưa có tên.`);
-      else if (fieldNames.has(fk)) warnings.push(`Bảng ${table.name} trùng tên field: ${field.name}.`);
+      if (!fk) warnings.push(`Table ${table.name} has a field with no name.`);
+      else if (fieldNames.has(fk)) warnings.push(`Table ${table.name} has a duplicate field name: ${field.name}.`);
       else fieldNames.add(fk);
-      if (!field.type.trim()) warnings.push(`Field ${table.name}.${field.name} chưa có kiểu dữ liệu.`);
+      if (!field.type.trim()) warnings.push(`Field ${table.name}.${field.name} has no data type.`);
     }
     if (!table.stub && !table.fields.some((f) => f.pk)) {
-      warnings.push(`Bảng ${table.name} chưa có khoá chính (PK).`);
+      warnings.push(`Table ${table.name} has no primary key (PK).`);
     }
   }
   for (const relation of model.relations) {
@@ -137,7 +137,7 @@ export function modelWarnings(model) {
   return warnings;
 }
 
-// Xếp lớp theo phụ thuộc FK: bảng được tham chiếu nằm lớp trái hơn bảng chứa FK.
+// Layered layout by FK dependency: referenced tables sit left of FK tables.
 export function layoutModel(model) {
   const tables = model.tables.map((t) => ({ ...t }));
   const byId = new Map(tables.map((t) => [t.id, t]));
@@ -151,7 +151,7 @@ export function layoutModel(model) {
   const visiting = new Set();
   const compute = (id) => {
     if (layer.has(id)) return layer.get(id);
-    if (visiting.has(id)) return 0; // vòng FK: cắt để không lặp vô hạn
+    if (visiting.has(id)) return 0; // FK cycle: cut to avoid infinite recursion
     visiting.add(id);
     let max = -1;
     for (const dep of deps.get(id)) max = Math.max(max, compute(dep));

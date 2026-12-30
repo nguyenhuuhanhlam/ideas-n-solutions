@@ -1,33 +1,36 @@
 # SQL Node Designer
 
-Demo thiết kế schema SQL dạng node trên canvas: mỗi bảng là một node, mỗi field là một hàng
-có điểm nối ở hai mép; kéo từ field khoá ngoại sang field đích để tạo quan hệ.
+Demo SQL schema designer with tables as nodes on a canvas: each table is a node,
+each field is a row with round connectors on both edges; drag from a foreign-key
+field to the target field to create a relation (spline curve).
 
-## Chạy
+## Run
 
 ```bash
 npm install
 npm run dev     # http://127.0.0.1:5185
-npm test        # test parse + export 3 dialect
-npm run build   # base './' cố định trong vite.config.js
+npm test        # parse + export tests for 3 dialects
+npm run build   # base './' is fixed in vite.config.js
 ```
 
-## Tính năng demo
+## Demo features
 
-- Thêm/xoá bảng (nút + Bảng hoặc nhấp đúp nền trống), thêm/xoá field, sửa inline tên bảng,
-  tên/kiểu field, PK / NOT NULL / UNIQUE / tự tăng.
-- Kéo nối field tạo quan hệ: field bắt đầu kéo là FK, nhãn N–1 / 1–1 tự suy
-  (FK UNIQUE thì 1–1); cột đích không phải PK/UNIQUE bị đánh dấu cảnh báo vàng.
-- Panel phải: thuộc tính quan hệ (ON DELETE / ON UPDATE), Import SQL, Export SQL.
-- Import DDL MySQL / PostgreSQL / SQLite (parser node-sql-parser): CREATE TABLE,
-  PK inline + PK ghép, UNIQUE, DEFAULT, AUTO_INCREMENT / SERIAL / IDENTITY / AUTOINCREMENT,
-  FK trong bảng, REFERENCES inline, ALTER TABLE ADD FOREIGN KEY.
-  Câu lệnh không hỗ trợ liệt kê thành cảnh báo, không bỏ lặng.
-- Export SQL trực tiếp theo mô hình, chọn dialect, copy hoặc tải file .sql;
-  bảng được tham chiếu tạo trước, FK khai dạng constraint, PK ghép khai cuối bảng.
-- Tự lưu localStorage, undo/redo (Ctrl+Z / Ctrl+Shift+Z), sắp xếp tự động theo phụ thuộc FK.
+- Add/delete tables (+ Table button or double-click empty space), add/delete fields,
+  inline editing of table name, field name/type, PK / NOT NULL / UNIQUE / auto increment.
+- Drag field to field to create a relation: the drag-start field is the FK, the
+  N-1 / 1-1 label is derived (UNIQUE FK means 1-1); a target column that is not
+  PK/UNIQUE is flagged with an amber dashed line and a warning.
+- Right sidebar (collapsible to a narrow rail, state saved in localStorage):
+  Properties (relation ON DELETE / ON UPDATE), Import SQL, Export SQL.
+- Import MySQL / PostgreSQL / SQLite DDL (node-sql-parser): CREATE TABLE,
+  inline + composite PK, UNIQUE, DEFAULT, AUTO_INCREMENT / SERIAL / IDENTITY / AUTOINCREMENT,
+  in-table FK, inline REFERENCES, ALTER TABLE ADD FOREIGN KEY.
+  Unsupported statements are listed as warnings, never dropped silently.
+- Live SQL export from the model with dialect picker, copy or download .sql;
+  referenced tables are created first, FKs as constraints, composite PK at table end.
+- Auto-save to localStorage, undo/redo (Ctrl+Z / Ctrl+Shift+Z), auto layout by FK dependency.
 
-## Ngoài phạm vi demo
+## Out of demo scope
 
-Kết nối database thật, migration diff, FK ghép nhiều cột, enum, schema/namespace,
-tự sinh bảng trung gian nhiều–nhiều, kéo đổi thứ tự field.
+Real database connections, migration diff, composite FKs, enums, schema/namespace,
+auto-generated many-to-many junction tables, drag to reorder fields.

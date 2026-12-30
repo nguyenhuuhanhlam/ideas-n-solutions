@@ -1,4 +1,4 @@
-// Test parse + export cho 3 dialect. Chạy: npm test
+// Parse + export tests for 3 dialects. Run: npm test
 import assert from 'node:assert/strict';
 import { parseSql, exportSql, splitStatements } from '../src/sql.js';
 import { sampleModel } from '../src/model.js';
@@ -9,10 +9,10 @@ async function check(name, fn) {
   try {
     await fn();
     passed += 1;
-    console.log(`ĐẠT  ${name}`);
+    console.log(`PASS ${name}`);
   } catch (err) {
     failed += 1;
-    console.log(`HỎNG ${name}: ${err.message}`);
+    console.log(`FAIL ${name}: ${err.message}`);
   }
 }
 
@@ -20,12 +20,12 @@ const table = (model, name) => model.tables.find((t) => t.name === name);
 const field = (model, tableName, fieldName) =>
   table(model, tableName).fields.find((f) => f.name === fieldName);
 
-await check('splitStatements tôn trọng chuỗi chứa dấu ;', () => {
+await check('splitStatements respects strings containing ;', () => {
   const parts = splitStatements("CREATE TABLE a (x VARCHAR(9) DEFAULT 'a;b'); INSERT INTO a VALUES ('c');");
   assert.equal(parts.length, 2);
 });
 
-await check('MySQL: AUTO_INCREMENT, PK ghép khai cuối bảng, FK ON DELETE CASCADE, INSERT thành cảnh báo', async () => {
+await check('MySQL: AUTO_INCREMENT, composite PK at table end, FK ON DELETE CASCADE, INSERT becomes a warning', async () => {
   const ddl = `
     CREATE TABLE users (
       id BIGINT NOT NULL AUTO_INCREMENT,
@@ -55,17 +55,17 @@ await check('MySQL: AUTO_INCREMENT, PK ghép khai cuối bảng, FK ON DELETE CA
   assert.equal(model.relations.length, 1);
   assert.equal(model.relations[0].onDelete, 'CASCADE');
   assert.equal(model.relations[0].onUpdate, 'SET NULL');
-  assert.ok(warnings.some((w) => w.includes('INSERT')), 'thiếu cảnh báo INSERT');
-  assert.ok(warnings.some((w) => w.includes('Index')), 'thiếu cảnh báo index');
+  assert.ok(warnings.some((w) => w.includes('INSERT')), 'missing INSERT warning');
+  assert.ok(warnings.some((w) => w.includes('Index')), 'missing index warning');
 
   const out = exportSql(model, 'mysql');
   assert.ok(out.sql.includes('CREATE TABLE `users`'));
-  assert.ok(out.sql.indexOf('`users`') < out.sql.indexOf('`orders`'), 'users phải tạo trước orders');
+  assert.ok(out.sql.indexOf('`users`') < out.sql.indexOf('`orders`'), 'users must be created before orders');
   assert.ok(out.sql.includes('AUTO_INCREMENT'));
   assert.ok(out.sql.includes('FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE SET NULL'));
 });
 
-await check('PostgreSQL: SERIAL, IDENTITY, REFERENCES inline, ALTER ADD FK, CREATE INDEX cảnh báo', async () => {
+await check('PostgreSQL: SERIAL, IDENTITY, inline REFERENCES, ALTER ADD FK, CREATE INDEX warning', async () => {
   const ddl = `
     CREATE TABLE users (
       id SERIAL PRIMARY KEY,
@@ -84,12 +84,12 @@ await check('PostgreSQL: SERIAL, IDENTITY, REFERENCES inline, ALTER ADD FK, CREA
   assert.equal(model.tables.length, 2);
   assert.equal(field(model, 'users', 'id').autoIncrement, true);
   assert.equal(field(model, 'users', 'id').pk, true);
-  assert.equal(field(model, 'orders', 'id').autoIncrement, true, 'IDENTITY phải thành autoIncrement');
+  assert.equal(field(model, 'orders', 'id').autoIncrement, true, 'IDENTITY must become autoIncrement');
   assert.equal(field(model, 'users', 'created_at').defaultValue, 'now()');
-  // REFERENCES inline + ALTER cùng một cặp cột: dedupe còn 1 quan hệ
+  // inline REFERENCES + ALTER on the same column pair: deduped to 1 relation
   assert.equal(model.relations.length, 1);
   assert.equal(model.relations[0].onDelete, 'CASCADE');
-  assert.ok(warnings.some((w) => w.includes('INDEX')), 'thiếu cảnh báo CREATE INDEX');
+  assert.ok(warnings.some((w) => w.includes('INDEX')), 'missing CREATE INDEX warning');
 
   const out = exportSql(model, 'postgresql');
   assert.ok(out.sql.includes('CREATE TABLE "users"'));
@@ -97,7 +97,7 @@ await check('PostgreSQL: SERIAL, IDENTITY, REFERENCES inline, ALTER ADD FK, CREA
   assert.ok(out.sql.includes('REFERENCES "users" ("id") ON DELETE CASCADE'));
 });
 
-await check('SQLite: AUTOINCREMENT, PK ghép order_items, FK CASCADE', async () => {
+await check('SQLite: AUTOINCREMENT, composite PK order_items, FK CASCADE', async () => {
   const ddl = `
     CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, total REAL DEFAULT 0);
     CREATE TABLE products (id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT NOT NULL UNIQUE);
@@ -121,42 +121,42 @@ await check('SQLite: AUTOINCREMENT, PK ghép order_items, FK CASCADE', async () 
   assert.ok(out.sql.includes('"id" INTEGER PRIMARY KEY AUTOINCREMENT'));
   assert.ok(out.sql.includes('PRIMARY KEY ("order_id", "product_id")'));
   assert.ok(out.sql.includes('FOREIGN KEY ("order_id") REFERENCES "orders" ("id") ON DELETE CASCADE'));
-  assert.ok(out.sql.indexOf('"order_items"') > out.sql.indexOf('"orders"'), 'order_items tạo sau orders');
+  assert.ok(out.sql.indexOf('"order_items"') > out.sql.indexOf('"orders"'), 'order_items created after orders');
 });
 
-await check('FK tới bảng không có CREATE TABLE -> stub + cảnh báo, không bỏ lặng', async () => {
+await check('FK to a table without CREATE TABLE -> stub + warning, no silent drop', async () => {
   const { model, warnings } = await parseSql(
     'CREATE TABLE orders (id BIGINT PRIMARY KEY, user_id BIGINT REFERENCES users(id));',
     'postgresql',
   );
   const stub = table(model, 'users');
-  assert.ok(stub && stub.stub, 'phải có bảng tạm users');
+  assert.ok(stub && stub.stub, 'must have stub table users');
   assert.equal(model.relations.length, 1);
-  assert.ok(warnings.some((w) => w.includes('bảng tạm')));
+  assert.ok(warnings.some((w) => w.includes('external stub')));
   const out = exportSql(model, 'postgresql');
-  assert.ok(!out.sql.includes('CREATE TABLE "users"'), 'stub không xuất CREATE');
+  assert.ok(!out.sql.includes('CREATE TABLE "users"'), 'stub gets no CREATE');
   assert.ok(out.sql.includes('REFERENCES "users" ("id")'));
 });
 
-await check('Câu lệnh lỗi parse thành cảnh báo, câu còn lại vẫn dựng được', async () => {
+await check('Unparseable statement becomes a warning, the rest still builds', async () => {
   const { model, warnings } = await parseSql(
     'CREATE TABLE ok_table (id BIGINT PRIMARY KEY); CREATE TABLE broken (@@@);',
     'mysql',
   );
   assert.ok(table(model, 'ok_table'));
-  assert.ok(warnings.some((w) => w.includes('Không parse được')));
+  assert.ok(warnings.some((w) => w.includes('Could not parse')));
 });
 
-await check('Export dữ liệu mẫu 4 bảng, 3 dialect đều có đủ constraint', () => {
+await check('Export sample data: 4 tables, all 3 dialects have full constraints', () => {
   const model = sampleModel();
   for (const dialect of ['mysql', 'postgresql', 'sqlite']) {
     const { sql, warnings } = exportSql(model, dialect);
     assert.equal((sql.match(/CREATE TABLE/g) || []).length, 4, dialect);
     assert.equal((sql.match(/FOREIGN KEY/g) || []).length, 3, dialect);
-    assert.ok(sql.includes('PRIMARY KEY ('), `${dialect} thiếu PK ghép order_items`);
-    assert.deepEqual(warnings, [], `${dialect} không nên có cảnh báo: ${warnings.join(' | ')}`);
+    assert.ok(sql.includes('PRIMARY KEY ('), `${dialect} missing composite PK order_items`);
+    assert.deepEqual(warnings, [], `${dialect} should have no warnings: ${warnings.join(' | ')}`);
   }
 });
 
-console.log(`\nKết quả: ${passed} đạt, ${failed} hỏng`);
+console.log(`\nResult: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

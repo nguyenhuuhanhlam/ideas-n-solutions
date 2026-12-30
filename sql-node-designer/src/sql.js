@@ -1,6 +1,6 @@
-// Parse DDL (CREATE TABLE / ALTER TABLE ADD FK) thành mô hình node,
-// và export mô hình ngược ra SQL. Dialect: mysql | postgresql | sqlite.
-// Parser: node-sql-parser, nạp riêng từng dialect để bundle nhẹ.
+// Parse DDL (CREATE TABLE / ALTER TABLE ADD FK) into the node model,
+// and export the model back to SQL. Dialects: mysql | postgresql | sqlite.
+// Parser: node-sql-parser, loaded per dialect to keep the bundle light.
 
 import { makeField, makeTable, uid, layoutModel, modelWarnings } from './model.js';
 
@@ -23,8 +23,8 @@ async function loadParser(dialect) {
   return new Parser();
 }
 
-// Tách câu lệnh theo dấu ; ở cấp ngoài cùng, tôn trọng chuỗi nháy đơn/kép/backtick
-// và comment -- /* */. Nhờ vậy một câu lỗi không giết cả loạt import.
+// Split statements on top-level semicolons, respecting single/double/backtick
+// quoted strings and -- /* */ comments, so one bad statement cannot kill the import.
 export function splitStatements(sql) {
   const statements = [];
   let current = '';
@@ -75,8 +75,8 @@ export function splitStatements(sql) {
   return statements;
 }
 
-// node-sql-parser không hiểu GENERATED ... AS IDENTITY (PostgreSQL).
-// Gỡ cụm đó trước khi parse và ghi nhớ cột nào là identity để gắn autoIncrement sau.
+// node-sql-parser does not understand GENERATED ... AS IDENTITY (PostgreSQL).
+// Strip that clause before parsing and remember identity columns for autoIncrement.
 function extractIdentity(sql) {
   const identityColumns = [];
   const cleaned = sql.replace(
@@ -159,7 +159,7 @@ function onAction(referenceDefinition, kind) {
   return String(raw).toUpperCase() || 'NO ACTION';
 }
 
-// Trả về { model, warnings }. Câu lệnh không hỗ trợ -> cảnh báo, không bỏ lặng.
+// Returns { model, warnings }. Unsupported statements become warnings, never silent drops.
 export async function parseSql(sqlText, dialect) {
   const parser = await loadParser(dialect);
   const database = PARSER_DATABASE[dialect];
@@ -184,12 +184,12 @@ export async function parseSql(sqlText, dialect) {
     const toTableName = tableName(referenceDefinition && referenceDefinition.table && referenceDefinition.table[0]);
     const toColumns = ((referenceDefinition && referenceDefinition.definition) || []).map(columnName).filter(Boolean);
     if (!fromColumns.length || !toTableName || !toColumns.length) {
-      warnings.push(`${context}: khoá ngoại thiếu cột/bảng đích, đã bỏ qua quan hệ này.`);
+      warnings.push(`${context}: foreign key is missing its column/target table, relation skipped.`);
       return;
     }
     if (fromColumns.length > 1 || toColumns.length > 1) {
       warnings.push(
-        `${context}: FK ghép nhiều cột (${fromColumns.join(', ')} → ${toTableName}.${toColumns.join(', ')}) chưa hỗ trợ ở demo, quan hệ chưa được vẽ.`,
+        `${context}: composite FK (${fromColumns.join(', ')} -> ${toTableName}.${toColumns.join(', ')}) is not supported in this demo, relation not drawn.`,
       );
       return;
     }
@@ -205,7 +205,7 @@ export async function parseSql(sqlText, dialect) {
 
   const statements = splitStatements(sqlText);
   if (!statements.length) {
-    return { model: { tables: [], relations: [] }, warnings: ['Chưa có câu lệnh SQL nào để dựng mô hình.'] };
+    return { model: { tables: [], relations: [] }, warnings: ['No SQL statements to build a model from.'] };
   }
 
   for (const statement of statements) {
@@ -215,7 +215,7 @@ export async function parseSql(sqlText, dialect) {
       ast = parser.astify(cleaned, { database });
     } catch (err) {
       const preview = statement.replace(/\s+/g, ' ').slice(0, 80);
-      warnings.push(`Không parse được câu lệnh: "${preview}…" (${String(err.message).slice(0, 100)})`);
+      warnings.push(`Could not parse statement: "${preview}..." (${String(err.message).slice(0, 100)})`);
       continue;
     }
     const nodes = Array.isArray(ast) ? ast : [ast];
@@ -225,17 +225,17 @@ export async function parseSql(sqlText, dialect) {
       if (node.type === 'create' && node.keyword === 'table') {
         const name = tableName(node.table && node.table[0]);
         if (!name) {
-          warnings.push('CREATE TABLE không đọc được tên bảng, đã bỏ qua.');
+          warnings.push('CREATE TABLE without a readable table name, skipped.');
           continue;
         }
         if (node.query_expr || node.as) {
-          warnings.push(`CREATE TABLE ${name} AS SELECT chưa hỗ trợ, đã bỏ qua.`);
+          warnings.push(`CREATE TABLE ${name} AS SELECT is not supported, skipped.`);
           continue;
         }
         const existing = tableByName.get(name.toLowerCase());
         const table = existing && existing.stub ? existing : makeTable(name, 60, 60, []);
         if (existing && !existing.stub) {
-          warnings.push(`Bảng ${name} xuất hiện hai lần; giữ định nghĩa sau.`);
+          warnings.push(`Table ${name} appears twice; keeping the later definition.`);
           tables.splice(tables.indexOf(existing), 1);
         }
         delete table.stub;
@@ -261,8 +261,8 @@ export async function parseSql(sqlText, dialect) {
                 /^(SERIAL|BIGSERIAL|SMALLSERIAL)$/i.test(type),
               defaultValue: defaultString(def.default_val),
             });
-            if (def.check) warnings.push(`CHECK trên cột ${name}.${fieldName} chưa hỗ trợ, không đưa vào mô hình.`);
-            if (def.comment) warnings.push(`COMMENT trên cột ${name}.${fieldName} chưa hỗ trợ, không đưa vào mô hình.`);
+            if (def.check) warnings.push(`CHECK on column ${name}.${fieldName} is not supported, left out of the model.`);
+            if (def.comment) warnings.push(`COMMENT on column ${name}.${fieldName} is not supported, left out of the model.`);
             table.fields.push(field);
             if (def.reference_definition) {
               addFk(name, [{ column: fieldName }], def.reference_definition, `${name}.${fieldName}`);
@@ -275,28 +275,28 @@ export async function parseSql(sqlText, dialect) {
                 if (field) { field.pk = true; field.notNull = true; }
               }
             } else if (constraintType === 'foreign key') {
-              addFk(name, def.definition, def.reference_definition, `Bảng ${name}`);
+              addFk(name, def.definition, def.reference_definition, `Table ${name}`);
             } else if (constraintType === 'unique') {
               const cols = (def.definition || []).map(columnName).filter(Boolean);
               if (cols.length === 1) {
                 const field = table.fields.find((f) => f.name.toLowerCase() === cols[0].toLowerCase());
                 if (field) field.unique = true;
               } else {
-                warnings.push(`UNIQUE ghép (${cols.join(', ')}) ở bảng ${name} chưa hỗ trợ, không đưa vào mô hình.`);
+                warnings.push(`Composite UNIQUE (${cols.join(', ')}) on table ${name} is not supported, left out of the model.`);
               }
             } else {
               warnings.push(
-                `Constraint ${String(def.constraint_type || '').toUpperCase()} ở bảng ${name} chưa hỗ trợ, không đưa vào mô hình.`,
+                `Constraint ${String(def.constraint_type || '').toUpperCase()} on table ${name} is not supported, left out of the model.`,
               );
             }
           } else if (def.resource === 'index') {
-            warnings.push(`Index ${def.index || ''} ở bảng ${name} chưa hỗ trợ, không đưa vào mô hình.`);
+            warnings.push(`Index ${def.index || ''} on table ${name} is not supported, left out of the model.`);
           } else {
-            warnings.push(`Phần tử ${def.resource || 'không rõ'} ở bảng ${name} chưa hỗ trợ, không đưa vào mô hình.`);
+            warnings.push(`Element ${def.resource || 'unknown'} on table ${name} is not supported, left out of the model.`);
           }
         }
         if (node.table_options) {
-          warnings.push(`Tuỳ chọn bảng của ${name} (ENGINE/CHARSET…) không đưa vào mô hình.`);
+          warnings.push(`Table options of ${name} (ENGINE/CHARSET...) are left out of the model.`);
         }
       } else if (node.type === 'alter') {
         const name = tableName(node.table && node.table[0]);
@@ -313,17 +313,17 @@ export async function parseSql(sqlText, dialect) {
           }
         }
         if (!handled) {
-          warnings.push(`ALTER TABLE ${name} (không phải ADD FOREIGN KEY) chưa hỗ trợ, đã bỏ qua.`);
+          warnings.push(`ALTER TABLE ${name} (not ADD FOREIGN KEY) is not supported, skipped.`);
         }
       } else if (node.type === 'create') {
-        warnings.push(`CREATE ${String(node.keyword || '').toUpperCase()} chưa hỗ trợ, đã bỏ qua.`);
+        warnings.push(`CREATE ${String(node.keyword || '').toUpperCase()} is not supported, skipped.`);
       } else {
-        warnings.push(`Câu lệnh ${String(node.type).toUpperCase()} không thuộc DDL tạo bảng, đã bỏ qua.`);
+        warnings.push(`${String(node.type).toUpperCase()} statement is not table DDL, skipped.`);
       }
     }
   }
 
-  // Nối quan hệ sau khi đã có đủ bảng; bảng/cột đích thiếu thì tạo stub để vẫn thấy đường nối.
+  // Wire relations once all tables exist; missing target table/column gets a stub so the line still shows.
   const relations = [];
   for (const pending of pendingRelations) {
     const fromTable = tableByName.get(pending.fromTableName.toLowerCase()) || getOrCreateStub(pending.fromTableName);
@@ -332,16 +332,16 @@ export async function parseSql(sqlText, dialect) {
     if (!fromField) {
       fromField = makeField({ name: pending.fromFieldName, type: 'BIGINT' });
       fromTable.fields.push(fromField);
-      warnings.push(`Cột FK ${pending.fromTableName}.${pending.fromFieldName} không có trong định nghĩa bảng, đã tạo field tạm.`);
+      warnings.push(`FK column ${pending.fromTableName}.${pending.fromFieldName} is not in the table definition, created a placeholder field.`);
     }
     let toField = toTable.fields.find((f) => f.name.toLowerCase() === pending.toFieldName.toLowerCase());
     if (!toField) {
       toField = makeField({ name: pending.toFieldName, type: 'BIGINT', pk: true, notNull: true });
       toTable.fields.push(toField);
       if (toTable.stub) {
-        warnings.push(`Bảng ${pending.toTableName} được tham chiếu nhưng không có CREATE TABLE; đã tạo bảng tạm (ngoài) với cột ${pending.toFieldName}.`);
+        warnings.push(`Table ${pending.toTableName} is referenced but has no CREATE TABLE; created an external stub table with column ${pending.toFieldName}.`);
       } else {
-        warnings.push(`Cột đích ${pending.toTableName}.${pending.toFieldName} không có trong định nghĩa bảng, đã tạo field tạm.`);
+        warnings.push(`Target column ${pending.toTableName}.${pending.toFieldName} is not in the table definition, created a placeholder field.`);
       }
     }
     const duplicate = relations.some(
@@ -410,7 +410,7 @@ function fieldLine(field, table, dialect, singlePk) {
   return '  ' + parts.join(' ');
 }
 
-// Sắp xếp bảng: bảng được tham chiếu tạo trước. Vòng FK -> giữ thứ tự gốc + cảnh báo.
+// Order tables: referenced tables first. FK cycle -> keep original order + warn.
 function orderTables(model, warnings) {
   const real = model.tables.filter((t) => !t.stub);
   const ids = new Set(real.map((t) => t.id));
@@ -438,7 +438,7 @@ function orderTables(model, warnings) {
   }
   if (remaining.length) {
     warnings.push(
-      `Có vòng phụ thuộc FK giữa: ${remaining.map((t) => t.name).join(', ')}. Thứ tự CREATE giữ nguyên, có thể cần tách FK thành ALTER TABLE khi chạy thật.`,
+      `FK dependency cycle between: ${remaining.map((t) => t.name).join(', ')}. CREATE order kept as-is; you may need to split FKs into ALTER TABLE when running for real.`,
     );
     ordered.push(...remaining);
   }
@@ -476,12 +476,12 @@ export function exportSql(model, dialect) {
 
   const stubNames = model.tables.filter((t) => t.stub).map((t) => t.name);
   if (stubNames.length) {
-    warnings.push(`Bảng tạm (ngoài) không xuất CREATE TABLE: ${stubNames.join(', ')}. FK vẫn tham chiếu tới các bảng này.`);
+    warnings.push(`External stub tables get no CREATE TABLE: ${stubNames.join(', ')}. FKs still reference them.`);
   }
   return { sql: statements.join('\n\n') + (statements.length ? '\n' : ''), warnings };
 }
 
-export const SAMPLE_SQL = `-- Dán DDL của bạn vào đây, hoặc dùng mẫu này
+export const SAMPLE_SQL = `-- Paste your DDL here, or use this sample
 CREATE TABLE users (
   id BIGINT NOT NULL AUTO_INCREMENT,
   email VARCHAR(255) NOT NULL UNIQUE,
