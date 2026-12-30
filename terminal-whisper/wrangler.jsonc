@@ -2,7 +2,7 @@
   // TERMINAL WHISPER on Cloudflare Workers Static Assets.
   // The app is plain static files (no build step, no Worker code):
   // P2P via Trystero + encrypted Nostr relay run entirely in the browser.
-  "name": "terminal-whisper",
+  "name": "ideas-terminal-whisper",
   "compatibility_date": "2026-12-30",
   "workers_dev": true,
   "assets": {
