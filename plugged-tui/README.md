@@ -1,9 +1,9 @@
 # PLUGGED TUI
 
-[Plugged](https://github.com/TriptoAfsin/plugged) rewritten as a phosphor
-terminal UI — same style as Terminal Whisper: ratatui, double border,
-every glyph green (`#33ff66` body, brighter for emphasis, dimmer for
-metadata, reversed video for problems).
+[Plugged](https://github.com/TriptoAfsin/plugged) rewritten as a
+terminal UI: ratatui, double border, arcade-candy palette (deep purple
+background, sunny yellow body, pink selection, mint for good, orange
+for warnings, rose for problems).
 
 See what's plugged into your computer, how it's connected, and whether
 it runs at full speed: USB, PCIe, NVMe/SATA, RAM, Bluetooth, displays,

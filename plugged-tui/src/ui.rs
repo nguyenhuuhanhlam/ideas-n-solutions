@@ -15,11 +15,18 @@ use ratatui::{
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-pub const BG: Color = Color::Rgb(0x01, 0x0d, 0x05);
-pub const FG: Color = Color::Rgb(0x33, 0xff, 0x66);
-pub const BRIGHT: Color = Color::Rgb(0x8d, 0xff, 0xab);
-pub const DIM: Color = Color::Rgb(0x1e, 0x9e, 0x4a);
-pub const FAINT: Color = Color::Rgb(0x0f, 0x5c, 0x2a);
+pub const BG: Color = Color::Rgb(0x12, 0x08, 0x26);
+pub const FG: Color = Color::Rgb(0xff, 0xd1, 0x66);
+pub const BRIGHT: Color = Color::Rgb(0xff, 0xf6, 0xe5);
+pub const DIM: Color = Color::Rgb(0xb8, 0xa9, 0xe8);
+pub const FAINT: Color = Color::Rgb(0x6d, 0x5b, 0xa8);
+// Semantic accents: selection pink, good mint, warn orange,
+// bad rose, info sky.
+pub const ACCENT: Color = Color::Rgb(0xff, 0x5d, 0x8f);
+pub const OK: Color = Color::Rgb(0x06, 0xd6, 0xa0);
+pub const WARN: Color = Color::Rgb(0xff, 0x9f, 0x1c);
+pub const BAD: Color = Color::Rgb(0xef, 0x47, 0x6f);
+pub const INFO: Color = Color::Rgb(0x4c, 0xc9, 0xf0);
 
 fn st(color: Color) -> Style {
     Style::default().fg(color).bg(BG)
@@ -28,7 +35,20 @@ fn bold(color: Color) -> Style {
     st(color).add_modifier(Modifier::BOLD)
 }
 fn reversed() -> Style {
-    Style::default().fg(BG).bg(FG).add_modifier(Modifier::BOLD)
+    Style::default()
+        .fg(BG)
+        .bg(ACCENT)
+        .add_modifier(Modifier::BOLD)
+}
+
+fn bad_rev() -> Style {
+    Style::default().fg(BG).bg(BAD).add_modifier(Modifier::BOLD)
+}
+fn warn_rev() -> Style {
+    Style::default()
+        .fg(BG)
+        .bg(WARN)
+        .add_modifier(Modifier::BOLD)
 }
 
 fn width(s: &str) -> usize {
@@ -70,7 +90,7 @@ fn block(title: String) -> Block<'static> {
         .borders(Borders::ALL)
         .border_type(BorderType::Plain)
         .border_style(st(DIM))
-        .title(Span::styled(title, bold(FG)))
+        .title(Span::styled(title, bold(INFO)))
         .style(st(FG))
 }
 
@@ -148,7 +168,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         .borders(Borders::ALL)
         .border_type(BorderType::Double)
         .border_style(st(FG))
-        .title(Span::styled(" PLUGGED TUI ", bold(BRIGHT)))
+        .title(Span::styled(" PLUGGED TUI ", bold(ACCENT)))
         .title(
             Line::from(Span::styled(
                 format!(" {} · {} · SCAN {} ", app.host, clock(), app.last_scan),
@@ -231,7 +251,15 @@ fn draw_kpis(frame: &mut Frame, app: &App, area: Rect) {
         ("FREE PORTS", free, false),
     ];
     for (cell, (label, value, alarm)) in cells.iter().zip(items) {
-        let value_style = if alarm { reversed() } else { bold(BRIGHT) };
+        let value_style = if alarm && label == "PROBLEMS" {
+            bad_rev()
+        } else if alarm {
+            warn_rev()
+        } else if label == "FULL SPEED" {
+            bold(OK)
+        } else {
+            bold(BRIGHT)
+        };
         let text = Line::from(vec![
             Span::styled(format!(" {label} "), st(DIM)),
             Span::styled(format!(" {value} "), value_style),
@@ -398,7 +426,7 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect) {
     let line = Line::from(vec![
         Span::styled(format!(" {note} "), st(DIM)),
         Span::styled(format!("({state})"), st(FAINT)),
-        Span::styled(" : ", bold(BRIGHT)),
+        Span::styled(" : ", bold(ACCENT)),
         Span::styled(command, bold(BRIGHT)),
     ]);
     let x = area
@@ -440,13 +468,13 @@ fn window(area: Rect, selected: usize, header: bool) -> (usize, usize) {
 
 fn status_glyph(d: &Device) -> (&'static str, Style) {
     if !d.has_driver || d.problem != 0 {
-        ("!", reversed())
+        ("!", bad_rev())
     } else if d.is_slow() {
-        ("▲", bold(BRIGHT))
+        ("▲", bold(WARN))
     } else if !d.connected {
         ("○", st(FAINT))
     } else {
-        ("●", st(DIM))
+        ("●", st(OK))
     }
 }
 
@@ -520,7 +548,7 @@ fn draw_devices(frame: &mut Frame, app: &App, area: Rect) {
             Span::styled(
                 format!("{} ", pad(&running, 14)),
                 if d.is_slow() && !selected {
-                    bold(BRIGHT)
+                    bold(WARN)
                 } else {
                     rest_style
                 },
@@ -561,7 +589,7 @@ fn fact(lines: &mut Vec<Line>, key: &str, value: String) {
 
 fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(Span::styled(d.name.clone(), bold(BRIGHT))));
+    lines.push(Line::from(Span::styled(d.name.clone(), bold(ACCENT))));
     lines.push(Line::from(Span::styled(
         format!("{} · {}", d.kind.group(), d.bus_label),
         st(DIM),
@@ -570,17 +598,17 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
 
     // Status sentence.
     let status = if !d.has_driver {
-        ("NO DRIVER".to_string(), reversed())
+        ("NO DRIVER".to_string(), bad_rev())
     } else if d.problem != 0 {
-        (format!("PROBLEM CODE {}", d.problem), reversed())
+        (format!("PROBLEM CODE {}", d.problem), bad_rev())
     } else if !d.connected {
         ("NOT CONNECTED".to_string(), st(FAINT))
     } else if d.is_slow() {
-        ("▲ RUNNING BELOW ITS BEST".to_string(), bold(BRIGHT))
+        ("▲ RUNNING BELOW ITS BEST".to_string(), bold(WARN))
     } else if d.running.is_some() && d.capable.is_some() {
-        ("● FULL SPEED".to_string(), bold(FG))
+        ("● FULL SPEED".to_string(), bold(OK))
     } else {
-        ("● CONNECTED".to_string(), st(FG))
+        ("● CONNECTED".to_string(), st(OK))
     };
     lines.push(Line::from(Span::styled(status.0, status.1)));
 
@@ -594,7 +622,7 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
         let bar = format!("{}{}", "█".repeat(filled), "░".repeat(20 - filled));
         lines.push(Line::from(vec![
             Span::styled("LINK ", st(DIM)),
-            Span::styled(bar, if d.is_slow() { bold(BRIGHT) } else { st(FG) }),
+            Span::styled(bar, if d.is_slow() { bold(WARN) } else { st(OK) }),
             Span::styled(format!(" {} / {}", r.short(), c.short()), st(FG)),
         ]));
         lines.push(Line::from(Span::styled(
@@ -617,9 +645,9 @@ fn draw_device_detail(frame: &mut Frame, app: &App, d: &Device, area: Rect) {
 
     for issue in app.issues.iter().filter(|i| i.device == d.id) {
         let style = match issue.severity {
-            Severity::Bad => reversed(),
-            Severity::Warn => bold(BRIGHT),
-            Severity::Info => st(DIM),
+            Severity::Bad => bad_rev(),
+            Severity::Warn => bold(WARN),
+            Severity::Info => st(INFO),
         };
         lines.push(Line::from(Span::styled(
             format!(" {} ", issue.title),
@@ -764,8 +792,8 @@ fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
     for (i, issue) in issues.iter().enumerate().skip(offset).take(visible) {
         let selected = i == app.selected;
         let (glyph, glyph_style) = match issue.severity {
-            Severity::Bad => ("!", reversed()),
-            Severity::Warn => ("▲", bold(BRIGHT)),
+            Severity::Bad => ("!", bad_rev()),
+            Severity::Warn => ("▲", bold(WARN)),
             Severity::Info => ("·", st(DIM)),
         };
         let text_style = if selected { reversed() } else { st(FG) };
@@ -799,7 +827,7 @@ fn draw_issues(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(issue) = issues.get(app.selected) {
-        detail.push(Line::from(Span::styled(issue.title.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(issue.title.clone(), bold(ACCENT))));
         detail.push(Line::from(""));
         detail.push(Line::from(Span::styled("WHAT TO TRY", st(FAINT))));
         detail.push(Line::from(Span::styled(issue.advice.clone(), st(FG))));
@@ -887,7 +915,7 @@ fn draw_ports(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(p) = ports.get(app.selected) {
-        detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(p.name.clone(), bold(ACCENT))));
         detail.push(Line::from(""));
         fact(&mut detail, "Bus", p.bus.label().to_string());
         if let Some(c) = p.capable {
@@ -967,8 +995,8 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
             reversed()
         } else {
             match p.state {
-                PrinterState::Ready => bold(BRIGHT),
-                PrinterState::Error => reversed(),
+                PrinterState::Ready => bold(OK),
+                PrinterState::Error => bad_rev(),
                 _ => st(DIM),
             }
         };
@@ -1008,9 +1036,9 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(p) = printers.get(app.selected) {
-        detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(p.name.clone(), bold(ACCENT))));
         detail.push(Line::from(""));
-        detail.push(Line::from(Span::styled("DRIVER", bold(BRIGHT))));
+        detail.push(Line::from(Span::styled("DRIVER", bold(INFO))));
         let di = &p.driver_info;
         let dfact = |detail: &mut Vec<Line>, key: &str, value: &str| {
             if !value.is_empty() {
@@ -1037,7 +1065,7 @@ fn draw_printers(frame: &mut Frame, app: &App, area: Rect) {
         dfact(&mut detail, "Hardware ID", &di.hardware_id);
         dfact(&mut detail, "PPD", &di.ppd_path);
         detail.push(Line::from(""));
-        detail.push(Line::from(Span::styled("PRINTER", bold(BRIGHT))));
+        detail.push(Line::from(Span::styled("PRINTER", bold(INFO))));
         fact(&mut detail, "Port", p.port.clone());
         fact(
             &mut detail,
@@ -1281,8 +1309,8 @@ fn draw_log(frame: &mut Frame, app: &App, area: Rect) {
 
 fn care_badge(care: Care) -> (&'static str, Style) {
     match care {
-        Care::Safe => ("SAFE", bold(BRIGHT)),
-        Care::Careful => ("CAREFUL", bold(FG)),
+        Care::Safe => ("SAFE", bold(OK)),
+        Care::Careful => ("CAREFUL", bold(WARN)),
         Care::Leave => ("LEAVE", st(FAINT)),
     }
 }
@@ -1452,7 +1480,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
         match row {
             LeftoverRow::Ghost(g) => {
                 let g = &l.ghosts[g];
-                detail.push(Line::from(Span::styled(g.name.clone(), bold(BRIGHT))));
+                detail.push(Line::from(Span::styled(g.name.clone(), bold(ACCENT))));
                 detail.push(Line::from(Span::styled(
                     "Device Windows remembers, not connected",
                     st(DIM),
@@ -1468,7 +1496,7 @@ fn draw_leftovers(frame: &mut Frame, app: &App, area: Rect) {
             }
             LeftoverRow::Paired(p) => {
                 let p = &l.paired[p];
-                detail.push(Line::from(Span::styled(p.name.clone(), bold(BRIGHT))));
+                detail.push(Line::from(Span::styled(p.name.clone(), bold(ACCENT))));
                 detail.push(Line::from(Span::styled(
                     "Paired Bluetooth, not connected",
                     st(DIM),
@@ -1644,9 +1672,9 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
         let warn = h.count(Severity::Warn);
         let stale = now_unix().saturating_sub(h.generated_at) > 2 * 86_400;
         let (glyph, glyph_style, status) = if bad > 0 {
-            ("!", reversed(), format!("{bad} problems"))
+            ("!", bad_rev(), format!("{bad} problems"))
         } else if warn > 0 {
-            ("▲", bold(BRIGHT), format!("{warn} warnings"))
+            ("▲", bold(WARN), format!("{warn} warnings"))
         } else {
             ("●", st(DIM), "OK".to_string())
         };
@@ -1710,7 +1738,7 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(h) = app.selected_host() {
-        detail.push(Line::from(Span::styled(h.host.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(h.host.clone(), bold(ACCENT))));
         if h.host == app.host {
             detail.push(Line::from(Span::styled("this computer", st(DIM))));
         }
@@ -1731,7 +1759,7 @@ fn draw_fleet(frame: &mut Frame, app: &App, area: Rect) {
             let style = match issue.severity {
                 Severity::Bad => reversed(),
                 Severity::Warn => bold(BRIGHT),
-                Severity::Info => st(DIM),
+                Severity::Info => st(INFO),
             };
             detail.push(Line::from(Span::styled(
                 format!(" [{}] {} ", issue.kind.label(), issue.title),
@@ -1844,7 +1872,7 @@ fn draw_apps(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(row) = app.selected_app() {
-        detail.push(Line::from(Span::styled(row.name.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(row.name.clone(), bold(ACCENT))));
         detail.push(Line::from(""));
         fact(&mut detail, "CPU", format!("{:.1} % of one core", row.cpu));
         fact(&mut detail, "Memory", crate::apps::fmt_mem(row.mem));
@@ -2016,7 +2044,7 @@ fn draw_net(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut detail: Vec<Line> = Vec::new();
     if let Some(row) = app.selected_net() {
-        detail.push(Line::from(Span::styled(row.app.clone(), bold(BRIGHT))));
+        detail.push(Line::from(Span::styled(row.app.clone(), bold(ACCENT))));
         detail.push(Line::from(""));
         fact(&mut detail, "Protocol", row.proto.to_string());
         fact(&mut detail, "Endpoint", row.endpoint.clone());
@@ -2243,7 +2271,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
     app.hits.borrow_mut().help = Some(hit(rect));
     frame.render_widget(Clear, rect);
     let text = vec![
-        Line::from(Span::styled("KEYS", bold(BRIGHT))),
+        Line::from(Span::styled("KEYS", bold(INFO))),
         Line::from(""),
         Line::from("  ↑↓ / j k      move            PgUp PgDn   page"),
         Line::from("  g / G         first / last    Shift+J/K   scroll detail"),
@@ -2266,7 +2294,7 @@ fn draw_help(frame: &mut Frame, app: &App, area: Rect) {
         Line::from("  ?             this help (click closes)"),
         Line::from("  q / Esc       quit / clear"),
         Line::from(""),
-        Line::from(Span::styled("FIND SYNTAX", bold(BRIGHT))),
+        Line::from(Span::styled("FIND SYNTAX", bold(INFO))),
         Line::from(""),
         Line::from("  bus:usb  kind:storage  is:slow  is:problem"),
         Line::from("  is:removable  is:off  speed:<5g  -bus:bluetooth"),
@@ -2355,7 +2383,7 @@ mod tests {
     }
 
     #[test]
-    fn devices_frame_is_phosphor_only() {
+    fn devices_frame_uses_arcade_palette_only() {
         let app = demo_app();
         let (text, colors) = render(&app, 132, 38);
         assert!(text.contains("PLUGGED TUI"), "{text}");
@@ -2365,10 +2393,9 @@ mod tests {
             text.contains("FULL SPEED") || text.contains("SLOW"),
             "{text}"
         );
+        let palette = [BG, FG, BRIGHT, DIM, FAINT, ACCENT, OK, WARN, BAD, INFO];
         for color in colors {
-            if let Color::Rgb(r, g, b) = color {
-                assert!(g >= r && g >= b, "non-phosphor fg rgb({r},{g},{b})");
-            }
+            assert!(palette.contains(&color), "off-palette color {color:?}");
         }
     }
 
