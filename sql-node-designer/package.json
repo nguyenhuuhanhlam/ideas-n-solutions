@@ -1,0 +1,22 @@
+{
+  "name": "sql-node-designer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5185",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5185",
+    "test": "node test/sql.test.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.8.2",
+    "node-sql-parser": "^5.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.2",
+    "vite": "^8.3.4"
+  }
+}
