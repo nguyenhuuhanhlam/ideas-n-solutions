@@ -77,7 +77,7 @@ jobs:
         working-directory: vvvv-modern
       # Ghép các app + trang chủ ở root thành một site duy nhất
       - run: |
-          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper _site/qr-reader _site/kinh-mach-3d _site/jungle-solitaire _site/cbr-reader _site/twenty-app-shell _site/sequence-diagram _site/sql-node-designer _site/bai-viet-hay _site/vvvv-modern
+          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper _site/qr-reader _site/jungle-solitaire _site/cbr-reader _site/twenty-app-shell _site/sequence-diagram _site/sql-node-designer _site/bai-viet-hay _site/vvvv-modern
           cp -r timeline-projects/dist/* _site/timeline-projects/
           cp -r english-learning/dist/* _site/english-learning/
           cp -r synaps-draft/web/dist/* _site/synaps-draft/
@@ -98,7 +98,6 @@ jobs:
           cp -r word-receipts/* _site/word-receipts/
           cp -r terminal-whisper/* _site/terminal-whisper/
           cp -r qr-reader/* _site/qr-reader/
-          cp -r kinh-mach-3d/* _site/kinh-mach-3d/
           cp -r jungle-solitaire/* _site/jungle-solitaire/
           cp -r cbr-reader/* _site/cbr-reader/
           cp -r twenty-app-shell/* _site/twenty-app-shell/
