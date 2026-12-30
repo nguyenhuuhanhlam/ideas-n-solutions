@@ -300,6 +300,11 @@ function Designer() {
         id: table.id,
         type: 'table',
         position: { x: table.x, y: table.y },
+        // MiniMap chỉ vẽ node có kích thước (measured/width/initialWidth);
+        // node suy từ mô hình không có measured nên phải khai initial*.
+        // Cao ước lượng: header + nút thêm field ~65px, mỗi field 31px.
+        initialWidth: 356,
+        initialHeight: 65 + table.fields.length * 31,
         selected: selected?.kind === 'table' && selected.id === table.id,
         data: { table, fkFieldIds: fkFieldIdsByTable.get(table.id) || new Set(), callbacks },
       })),
@@ -312,15 +317,31 @@ function Designer() {
         const fromTable = findTable(model, relation.fromTable);
         const toTable = findTable(model, relation.toTable);
         const warning = relationWarning(model, relation);
-        const fromLeft = fromTable && toTable ? fromTable.x > toTable.x + 150 : false;
+        // Chọn mép nối theo vị trí tương đối của 2 bảng. Hai bảng cùng cột
+        // (vd order_items -> orders) thì cả hai đầu vòng qua cùng một mép,
+        // đường smoothstep chạy trong khe trống cạnh node; nếu nối mép đối
+        // diện, điểm giữa cạnh (nơi đặt nhãn) rơi vào trong node và nhãn bị che.
+        const dx = fromTable && toTable ? fromTable.x - toTable.x : 0;
+        let sourceSide = 'r';
+        let targetSide = 'l';
+        if (dx > 140) {
+          sourceSide = 'l';
+          targetSide = 'r';
+        } else if (dx >= -140) {
+          const side = fromTable && fromTable.x < 100 ? 'r' : 'l';
+          sourceSide = side;
+          targetSide = side;
+        }
         const isSelected = selected?.kind === 'relation' && selected.id === relation.id;
         const stroke = warning ? '#d97706' : isSelected ? '#2563eb' : '#64748b';
         return {
           id: relation.id,
+          type: 'smoothstep',
+          pathOptions: { offset: 24, borderRadius: 0 },
           source: relation.fromTable,
-          sourceHandle: `${relation.fromField}-${fromLeft ? 'ls' : 'rs'}`,
+          sourceHandle: `${relation.fromField}-${sourceSide}s`,
           target: relation.toTable,
-          targetHandle: `${relation.toField}-${fromLeft ? 'rt' : 'lt'}`,
+          targetHandle: `${relation.toField}-${targetSide}t`,
           label: `${relationLabel(model, relation)}${warning ? ' ⚠' : ''}`,
           selected: isSelected,
           style: {
@@ -328,9 +349,10 @@ function Designer() {
             strokeWidth: isSelected ? 2.4 : 1.6,
             strokeDasharray: warning ? '6 4' : undefined,
           },
-          labelStyle: { fontSize: 11, fill: warning ? '#b45309' : '#475569', fontWeight: 500 },
-          labelBgStyle: { fill: '#ffffff', stroke: '#d7dee8' },
-          labelBgPadding: [5, 2],
+          labelStyle: { fontSize: 11.5, fill: warning ? '#b45309' : '#334155', fontWeight: 600 },
+          labelBgStyle: { fill: '#ffffff', stroke: '#94a3b8' },
+          labelShowBg: true,
+          labelBgPadding: [6, 3],
           labelBgBorderRadius: 0,
           markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 16, height: 16 },
         };
@@ -351,7 +373,7 @@ function Designer() {
 
   const addTableCenter = useCallback(() => {
     const center = reactFlow.screenToFlowPosition({
-      x: window.innerWidth / 2 - 160,
+      x: window.innerWidth / 2 - 178,
       y: window.innerHeight / 2 - 80,
     });
     const offset = (modelRef.current.tables.length % 5) * 28;
@@ -360,7 +382,7 @@ function Designer() {
 
   const onCanvasDoubleClick = useCallback((e) => {
     if (!e.target.classList || !e.target.classList.contains('react-flow__pane')) return;
-    const position = reactFlow.screenToFlowPosition({ x: e.clientX - 150, y: e.clientY - 22 });
+    const position = reactFlow.screenToFlowPosition({ x: e.clientX - 178, y: e.clientY - 22 });
     addTableAt(position);
   }, [reactFlow, addTableAt]);
 
@@ -555,7 +577,16 @@ function Designer() {
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#cbd5e1" />
             <Controls showInteractive={false} />
-            <MiniMap pannable zoomable nodeColor="#dbe4f0" maskColor="rgba(241,245,249,0.7)" />
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor="#8fa3bd"
+              nodeStrokeColor="#54677f"
+              nodeStrokeWidth={1.5}
+              nodeBorderRadius={0}
+              maskColor="rgba(203,213,225,0.45)"
+              style={{ backgroundColor: '#e8edf3' }}
+            />
           </ReactFlow>
           <div className="canvas__hint">
             Nhấp đúp nền trống để thêm bảng · kéo từ điểm nối của field FK sang field đích để tạo quan hệ

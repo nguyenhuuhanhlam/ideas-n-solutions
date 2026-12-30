@@ -49,14 +49,14 @@ export function sampleModel() {
     makeField({ name: 'name', type: 'VARCHAR(255)', notNull: true }),
     makeField({ name: 'price', type: 'DECIMAL(12,2)', notNull: true, defaultValue: '0' }),
   ]);
-  const orders = makeTable('orders', 480, 60, [
+  const orders = makeTable('orders', 516, 60, [
     makeField({ name: 'id', type: 'BIGINT', pk: true, notNull: true, autoIncrement: true }),
     makeField({ name: 'user_id', type: 'BIGINT', notNull: true }),
     makeField({ name: 'status', type: 'VARCHAR(30)', notNull: true, defaultValue: "'pending'" }),
     makeField({ name: 'total', type: 'DECIMAL(12,2)', notNull: true, defaultValue: '0' }),
     makeField({ name: 'created_at', type: 'TIMESTAMP', notNull: true, defaultValue: 'CURRENT_TIMESTAMP' }),
   ]);
-  const orderItems = makeTable('order_items', 480, 380, [
+  const orderItems = makeTable('order_items', 516, 380, [
     makeField({ name: 'order_id', type: 'BIGINT', pk: true, notNull: true }),
     makeField({ name: 'product_id', type: 'BIGINT', pk: true, notNull: true }),
     makeField({ name: 'qty', type: 'INTEGER', notNull: true, defaultValue: '1' }),
@@ -168,7 +168,7 @@ export function layoutModel(model) {
     if (!columns.has(l)) columns.set(l, []);
     columns.get(l).push(t);
   }
-  const NODE_W = 300;
+  const NODE_W = 356;
   const GAP_X = 140;
   const GAP_Y = 56;
   for (const [l, column] of [...columns.entries()].sort((a, b) => a[0] - b[0])) {

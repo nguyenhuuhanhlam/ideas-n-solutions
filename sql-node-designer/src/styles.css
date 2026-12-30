@@ -51,7 +51,7 @@ body {
 
 /* ---------- Table node ---------- */
 .table-node {
-  width: 300px; background: #ffffff; border: 1px solid #c3cedd;
+  width: 356px; background: #ffffff; border: 1px solid #c3cedd;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
 }
 .table-node--selected { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb, 0 4px 14px rgba(37, 99, 235, 0.14); }
@@ -70,35 +70,35 @@ body {
   border: 1px solid #f2d492; padding: 1px 5px; white-space: nowrap;
 }
 .icon-btn {
-  font: inherit; font-size: 15px; line-height: 1; width: 20px; height: 20px;
+  font: inherit; font-size: 15px; line-height: 1; width: 18px; height: 18px;
   padding: 0; background: transparent; border: 1px solid transparent;
   color: #94a3b8; cursor: pointer; flex: none;
 }
 .icon-btn:hover { color: #b91c1c; border-color: #e5c4c4; background: #fdf2f2; }
 
 .field-row {
-  position: relative; display: flex; align-items: center; gap: 4px;
-  height: 31px; padding: 0 8px 0 10px; border-bottom: 1px solid #edf1f6;
+  position: relative; display: flex; align-items: center; gap: 3px;
+  height: 31px; padding: 0 6px 0 8px; border-bottom: 1px solid #edf1f6;
 }
 .field-row:hover { background: #f8fafc; }
 .field-row__name {
-  flex: 1; min-width: 52px; font: inherit; font-size: 12.5px; font-weight: 400;
-  color: #1e293b; background: transparent; border: 1px solid transparent; padding: 2px 3px;
+  flex: 1; min-width: 64px; font: inherit; font-size: 12.5px; font-weight: 400;
+  color: #1e293b; background: transparent; border: 1px solid transparent; padding: 2px;
 }
 .field-row__type {
-  width: 82px; flex: none; font: inherit; font-size: 11.5px; color: #64748b;
-  background: transparent; border: 1px solid transparent; padding: 2px 3px;
+  width: 100px; flex: none; font: inherit; font-size: 11.5px; color: #64748b;
+  background: transparent; border: 1px solid transparent; padding: 2px;
 }
 .field-row__name:focus, .field-row__type:focus {
   outline: none; border-color: #9db8e8; background: #ffffff;
 }
 .fk-badge {
-  font-size: 9.5px; font-weight: 500; color: #b45309;
-  border: 1px solid #ecc88f; background: #fffbeb; padding: 0 3px; flex: none;
+  font-size: 9px; font-weight: 500; color: #b45309;
+  border: 1px solid #ecc88f; background: #fffbeb; padding: 0 2px; flex: none;
 }
-.field-row__toggles { display: flex; gap: 2px; flex: none; }
+.field-row__toggles { display: flex; gap: 1px; flex: none; }
 .toggle {
-  font: inherit; font-size: 9.5px; font-weight: 500; width: 23px; height: 18px;
+  font: inherit; font-size: 9px; font-weight: 500; width: 20px; height: 18px;
   padding: 0; background: transparent; border: 1px solid transparent;
   color: #b3bfd0; cursor: pointer;
 }
@@ -124,7 +124,7 @@ body {
 .react-flow__edge.selected .react-flow__edge-path { stroke: #2563eb; }
 .react-flow__controls { box-shadow: none; border: 1px solid #ccd5e1; }
 .react-flow__controls-button { border-bottom: 1px solid #e2e8f0; }
-.react-flow__minimap { border: 1px solid #ccd5e1; }
+.react-flow__minimap { border: 1px solid #ccd5e1; background: #e8edf3; }
 .react-flow__attribution { font-size: 9.5px; color: #a8b4c6; background: transparent; }
 
 /* ---------- Panel ---------- */
