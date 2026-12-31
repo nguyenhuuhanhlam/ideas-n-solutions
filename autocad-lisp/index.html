@@ -58,7 +58,7 @@
           <h3>Chuẩn bị trước</h3>
           <ul>
             <li>Mỗi khung in là 1 polyline khép kín (rectang). Polyline chưa khép kín sẽ bị bỏ qua khi chọn.</li>
-            <li>Cấu hình in được khai sẵn trong hàm <code>pp-plot-one</code> của file: máy <code>DWG To PDF - NO PREVIEW.pc3</code>, giấy <code>ISO A4 (297.00 x 210.00 MM)</code>, đơn vị Millimeters, tỷ lệ Fit, căn giữa (Center), plot style <code>monochrome.ctb</code>. Nếu máy hoặc bản vẽ của bạn dùng cấu hình khác, sửa các giá trị này trong file trước khi nạp.</li>
+            <li>In theo đúng cấu trúc setting đã <strong>Apply to Layout</strong> trước đó (bản mềm dẻo 31-12-2026): mở hộp thoại Plot một lần, chỉnh máy in PDF, khổ giấy, hướng giấy, tỷ lệ (Fit hoặc 1/N), căn giữa/offset, plot style… rồi bấm <code>Apply to Layout</code> (không cần in thật). Lệnh chỉ tự khai vùng Window của từng khung và tên file PDF; không còn khai cứng máy in/khổ giấy/ctb và không hỏi Fit/Scale nữa. Bản apply sai thì in sai theo — xem kỹ file PDF đầu tiên.</li>
             <li>Lệnh chạy ở model space (hoặc paper space của layout). Đang ở trong viewport của layout thì lệnh sẽ dừng và báo thoát ra ngoài trước.</li>
           </ul>
           <h3>Cách dùng</h3>
@@ -67,15 +67,15 @@
             <li>Gõ <code>PLOTPDF</code>.</li>
             <li>Click từng rectang theo đúng thứ tự muốn in. Rectang vừa chọn sẽ hiện khung đỏ ảo kèm số thứ tự to ở giữa. Bấm Enter để kết thúc chọn.</li>
             <li>Chọn thư mục lưu PDF trong hộp thoại hiện ra (mỗi lần chạy chọn lại).</li>
-            <li>Chờ in xong: dòng lệnh báo từng file kèm dung lượng. File được đặt tên <code>&lt;tên bản vẽ&gt;_01.pdf</code>, <code>_02.pdf</code>… theo thứ tự đã chọn.</li>
+            <li>Chờ in xong (không còn bước chọn Fit/Scale): dòng lệnh báo từng file kèm dung lượng. File được đặt tên <code>&lt;tên bản vẽ&gt;_01.pdf</code>, <code>_02.pdf</code>… theo thứ tự đã chọn.</li>
           </ol>
           <h3>Lưu ý</h3>
           <ul>
             <li>Rectang đã in thành công ở lần chạy trước (trong cùng phiên mở bản vẽ) sẽ tự bị bỏ qua khi click lại, tránh in trùng. Muốn in lại các khung đó, chạy <code>PLOTPDFRESET</code> trước. Rectang in lỗi thì không bị ghi nhớ, chọn lại in lại bình thường.</li>
             <li>Khung đỏ và số thứ tự là đồ họa tạm, không phải entity trong bản vẽ — chạy <code>REGEN</code> (hoặc <code>REDRAW</code>) là tự mất.</li>
-            <li>Hướng giấy ngang/dọc tự chọn theo chiều của rectang. Page setup của bản vẽ không bị thay đổi sau khi in (lệnh luôn trả lời "Save changes: No"). Khung nhìn (view) cũng được giữ nguyên như trước khi chạy lệnh.</li>
+            <li>Hướng giấy, tỷ lệ, offset, plot style, lineweights, shade plot lấy nguyên theo bản đã apply, không tự xoay theo chiều rectang. Đơn vị giấy và Plot upside down được lệnh đọc từ page setup rồi khai tường minh (Enter ở hai prompt này không giữ giá trị apply — đã kiểm chứng AutoCAD 2022). Page setup của bản vẽ không bị thay đổi sau khi in (lệnh luôn trả lời "Save changes: No"). Khung nhìn (view) cũng được giữ nguyên như trước khi chạy lệnh.</li>
             <li>Nếu dòng lệnh báo 1 file chỉ 1353 bytes kèm chú thích "(trang trang?)", file đó bị trắng — cần xem kỹ lại cấu hình in và vùng khung.</li>
-            <li>File chạy được cả trên AutoCAD for Mac, nhưng tên máy in khai sẵn ở trên là pc3 tự chế phía Windows — trên Mac nên dùng bản PLOTPDFM ở mục dưới.</li>
+            <li>File nạp được cả trên AutoCAD for Mac, nhưng phần đọc page setup qua ActiveX chỉ có trên Windows — trên Mac nên dùng bản PLOTPDFM ở mục dưới.</li>
           </ul>
           <a class="dl" href="./plotpdf.lsp" download>Tải plotpdf.lsp</a>
         </div>

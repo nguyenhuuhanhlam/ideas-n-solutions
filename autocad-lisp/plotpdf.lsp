@@ -17,21 +17,34 @@
 ;;;   mở bản vẽ) sẽ bị bỏ qua khi click lại, tránh chọn lại in
 ;;;   trùng. Muốn in lại từ đầu thì chạy lệnh PLOTPDFRESET để xóa
 ;;;   danh sách đã in.
-;;; - Cách in: mỗi rectang in bằng lệnh -PLOT ở chế độ CHI TIẾT,
-;;;   tự khai toàn bộ thông số ngay trong chuỗi lệnh (thiết bị, khổ
-;;;   giấy, vùng Window + 2 góc, Fit, Center, plot style) — các giá
-;;;   trị này sao đúng page setup đã đặt trước của bản vẽ:
-;;;   máy "DWG To PDF - NO PREVIEW.pc3", giấy A4, monochrome.ctb.
-;;;   Đổi máy in/khổ/style thì sửa các giá trị trong pp-plot-one.
-;;;   Trả lời "Save changes: No" nên page setup của bản vẽ không
-;;;   bị thay đổi sau khi in.
+;;; - Cách in (sửa mềm dẻo 2026-12-31): mỗi rectang in bằng lệnh
+;;;   -PLOT ở chế độ CHI TIẾT, nhưng KHÔNG khai cứng máy in/khổ
+;;;   giấy/tỉ lệ/plot style nữa — in theo đúng cấu trúc setting
+;;;   đã Apply to Layout trước đó trong hộp thoại Plot (hoặc Page
+;;;   Setup) của layout/model hiện tại. Trước khi chạy PLOTPDF,
+;;;   mở Plot một lần, chỉnh máy in PDF, khổ giấy, tỉ lệ, ctb...
+;;;   rồi bấm "Apply to Layout" (không cần in thật). Lệnh chỉ tự
+;;;   khai vùng Window + 2 góc của từng rectang và tên file PDF;
+;;;   các prompt còn lại đáp Enter giữ giá trị đã apply. Hai
+;;;   prompt Enter KHÔNG giữ được giá trị apply (kiểm chứng thực
+;;;   tế AutoCAD 2022, 31-12): đơn vị giấy (mặc định luôn Inches)
+;;;   và Plot upside down (mặc định luôn No) — hai giá trị này
+;;;   lệnh đọc từ page setup hiện tại qua ActiveX rồi khai tường
+;;;   minh; tên máy in và khổ giấy cũng đọc và khai tường minh
+;;;   theo bản apply để không lệ thuộc mặc định của phiên. Trả
+;;;   lời "Save changes: No" nên page setup không bị thay đổi
+;;;   sau khi in. Đánh đổi: bản apply sai (máy in không phải
+;;;   PDF, khổ lạ, tỉ lệ lạ) thì in sai theo, không cảnh báo —
+;;;   xem kỹ file PDF đầu tiên trước khi in cả loạt.
 ;;; - Chạy được cả trên AutoCAD for Mac (sửa 2026-11-26): Mac
 ;;;   không có ActiveX/COM — tài liệu Autodesk ghi rõ vl-load-com
 ;;;   và các hàm vla-/vlax-/vlr- chỉ có trên Windows — nên file
 ;;;   tránh ActiveX: khung bao tính từ đỉnh polyline, chọn thư mục
-;;;   trên Mac lùi về getfiled. Riêng tên máy in trong pp-plot-one
-;;;   là pc3 tự chế phía Windows, máy Mac sẽ không có — chạy trên
-;;;   Mac thì sửa tên máy/khổ giấy trong pp-plot-one theo máy Mac.
+;;;   trên Mac lùi về getfiled. Từ bản mềm dẻo 31-12, pp-plot-one
+;;;   đọc page setup qua ActiveX (chỉ Windows có) để khai tường
+;;;   minh đơn vị giấy + upside down; trên Mac không đọc được thì
+;;;   hai prompt đó đáp Enter (Inches/No) — chạy trên Mac nên
+;;;   dùng bản PLOTPDFM riêng như trước.
 ;;;   Thêm nữa (test Mac tối 26-11): biến BACKGROUNDPLOT bị Mac
 ;;;   từ chối đặt ("AutoCAD variable setting rejected") vì Mac
 ;;;   không có in nền — lỗi đó từng làm lệnh chết ngay sau bước
@@ -57,14 +70,11 @@
 ;;;   đánh dấu ảo + báo cáo, hỏi xác nhận mới in. Thuật toán
 ;;;   này giữ nguyên từ PLOTSCAN (tiền tố pps-), PLOTSCAN user
 ;;;   đã test trên bản vẽ thật 28-11: "khá ổn, nhận dạng tốt".
-;;; - Thêm OPTION TỈ LỆ Ở KHÂU IN, hỏi sau khi chọn thư mục:
-;;;   Fit (như cũ, ép vừa A4) hoặc Scale (tỉ lệ cố định 1/N, N
-;;;   mặc định 100): khổ giấy ISO tự chọn theo từng khung —
-;;;   khổ nhỏ nhất từ A4 tới A0 mà khung ở tỉ lệ đó vừa (đã
-;;;   trừ lề 5mm mỗi phía); khung lớn hơn A0 ở tỉ lệ đó thì
-;;;   lùi về Fit vào A0 và ghi chú rõ ở dòng báo cáo file đó.
-;;;   Chuỗi tỉ lệ truyền vào -PLOT dạng "1=N". Chế độ Scale là
-;;;   mới, cần test thật trên 1 khung trước khi in cả loạt.
+;;; - Thêm OPTION TỈ LỆ Ở KHÂU IN (Fit/Scale, khổ giấy tự chọn
+;;;   theo khung): ĐÃ BỎ ở bản mềm dẻo 2026-12-31 — tỉ lệ và khổ
+;;;   giấy nay lấy nguyên theo bản đã Apply to Layout, lệnh không
+;;;   hỏi Fit/Scale nữa. Muốn Fit hay tỉ lệ cố định 1/N thì đặt
+;;;   ngay trong hộp thoại Plot rồi Apply trước khi chạy.
 ;;;
 ;;; Bài học rút ra (kiểm chứng thực tế + tra cứu tài liệu Autodesk,
 ;;; 2026-11-25):
@@ -439,36 +449,6 @@
   out
 )
 
-(defun pps-paper-for (w h denom / fl fs papers p result)
-  ;; Khổ giấy ISO nhỏ nhất (A4 -> A0) mà khung w x h in ở tỉ lệ
-  ;; 1/denom vừa được, đã trừ lề 5mm mỗi phía. Không khổ nào
-  ;; vừa thì trả nil. Tên khổ theo đúng chuỗi DWG To PDF.pc3
-  ;; như khổ A4 đang dùng trong pp-plot-one.
-  (setq fl (/ (max w h) denom)
-        fs (/ (min w h) denom)
-        papers '(("ISO A4 (297.00 x 210.00 MM)" 297.0 210.0)
-                 ("ISO A3 (420.00 x 297.00 MM)" 420.0 297.0)
-                 ("ISO A2 (594.00 x 420.00 MM)" 594.0 420.0)
-                 ("ISO A1 (841.00 x 594.00 MM)" 841.0 594.0)
-                 ("ISO A0 (1189.00 x 841.00 MM)" 1189.0 841.0))
-        result nil)
-  (foreach p papers
-    (if (and (not result)
-             (<= (+ fl 10.0) (nth 1 p))
-             (<= (+ fs 10.0) (nth 2 p)))
-      (setq result (car p))
-    )
-  )
-  result
-)
-
-(defun pps-scale-str (denom)
-  ;; Chuỗi tỉ lệ cho -PLOT: "1=100" cho tỉ lệ 1/100.
-  (if (= denom (float (fix denom)))
-    (strcat "1=" (itoa (fix denom)))
-    (strcat "1=" (rtos denom 2 2)))
-)
-
 (defun pps-scan (/ p1u p2u p1 p2 ss total i en data typ pts bb rec
                   nnotpoly nnotclosed nnot4 nnotrect cands dedup dup
                   kept containers round changed newkept k childs sub
@@ -601,41 +581,127 @@
   )
 )
 
-(defun pp-plot-one (x1 y1 x2 y2 fpath paper scaleans)
-  ;; In 1 rectang ra PDF bằng -PLOT chi tiết. Chuỗi đáp án theo
-  ;; đúng thứ tự prompt của AutoCAD 2022 (model space):
-  ;;   Detailed? Yes -> layout: hiện tại -> thiết bị -> khổ giấy ->
-  ;;   đơn vị giấy -> hướng giấy (theo chiều rectang) -> in ngược?
-  ;;   No -> vùng in: Window -> góc dưới-trái -> góc trên-phải ->
-  ;;   tỷ lệ: Fit -> offset: Center -> plot style? Yes -> bảng
-  ;;   style -> lineweights? Yes -> shade plot: As displayed ->
-  ;;   tên file -> Save changes? No -> Proceed? Yes.
-  ;; (Prompt "Scale lineweights" chỉ có ở layout, model không hỏi;
-  ;; prompt "Write plot to a file?" không có với máy in PDF.)
+(defun pp-applied (/ lay vals)
+  ;; Đọc cấu trúc setting đã Apply to Layout của layout/model
+  ;; hiện tại qua ActiveX (Windows). Trả list:
+  ;;   (device media units upside filedev)
+  ;; device  = tên máy in đã apply (ConfigName), nil nếu không đọc được
+  ;; media   = tên khổ giấy hiển thị (GetLocaleMediaName theo
+  ;;           CanonicalMediaName đã apply), nil nếu không đọc được
+  ;; units   = đáp án đơn vị giấy: "_Millimeters"/"_Inches",
+  ;;           'omit nếu đơn vị là Pixels (prompt đơn vị không hiện
+  ;;           với máy in raster), nil nếu không đọc được
+  ;; upside  = "_Yes"/"_No" theo PlotRotation, nil nếu không đọc được
+  ;; filedev = T nếu máy in là loại ghi file (PDF/DWF/ảnh), nil nếu
+  ;;           là máy in thật (khi đó -PLOT hỏi thêm "Write the
+  ;;           plot to a file?"), 'unknown nếu không đọc được
+  ;; Không có ActiveX (Mac, accoreconsole) thì mọi phần tử nil/
+  ;; 'unknown và pp-plot-one đáp Enter như bản PLOTPDFM.
+  ;; Lưu ý bài học HATCHSOLID: không truyền hàm wrapper vla-*
+  ;; dạng symbol cho vl-catch-all-apply — gọi thẳng trong lambda.
+  (setq vals (list nil nil nil nil 'unknown))
+  (vl-catch-all-apply
+    '(lambda ()
+       (setq lay (vla-get-ActiveLayout
+                   (vla-get-ActiveDocument (vlax-get-acad-object))))
+       (setq vals
+         (list
+           (vl-catch-all-apply
+             '(lambda () (vla-get-ConfigName lay)) nil)
+           (vl-catch-all-apply
+             '(lambda ()
+                (vla-RefreshPlotDeviceInfo lay)
+                (vla-GetLocaleMediaName lay
+                  (vla-get-CanonicalMediaName lay)))
+             nil)
+           (vl-catch-all-apply
+             '(lambda ()
+                (cond ((= (vla-get-PaperUnits lay) 1) "_Millimeters")
+                      ((= (vla-get-PaperUnits lay) 0) "_Inches")
+                      (T 'omit)))
+             nil)
+           (vl-catch-all-apply
+             '(lambda ()
+                (if (>= (vla-get-PlotRotation lay) 2) "_Yes" "_No"))
+             nil)
+           'unknown))
+       ;; Máy ghi file hay máy in thật: nhận diện theo tên pc3
+       (if (and (car vals) (not (vl-catch-all-error-p (car vals))))
+         (setq vals
+           (list (nth 0 vals) (nth 1 vals) (nth 2 vals) (nth 3 vals)
+                 (if (or (vl-string-search "DWG To PDF" (car vals))
+                         (vl-string-search "AutoCAD PDF" (car vals))
+                         (vl-string-search "DWF" (car vals))
+                         (vl-string-search "PublishToWeb" (car vals)))
+                   T nil)))
+       )
+     )
+    nil)
+  ;; Phần tử lỗi đọc -> nil (đáp Enter giữ mặc định)
+  (mapcar '(lambda (v) (if (vl-catch-all-error-p v) nil v)) vals)
+)
+
+(defun pp-plot-one (x1 y1 x2 y2 fpath / ap args)
+  ;; In 1 rectang ra PDF bằng -PLOT chi tiết, in theo đúng cấu
+  ;; trúc setting đã Apply to Layout trước đó. Chuỗi prompt
+  ;; AutoCAD 2022 (model space; layout thay prompt shade bằng
+  ;; "Scale lineweights", cùng 1 đáp án Enter):
+  ;;   Detailed? Yes -> layout: Enter (hiện tại) -> thiết bị ->
+  ;;   khổ giấy -> đơn vị giấy -> hướng giấy -> upside down ->
+  ;;   vùng in: Window -> góc dưới-trái -> góc trên-phải ->
+  ;;   tỉ lệ -> offset -> plot styles? -> bảng style ->
+  ;;   lineweights? -> shade/scale lineweights -> [Write to
+  ;;   file? nếu máy in thật] -> tên file -> Save changes? No
+  ;;   -> Proceed? Yes.
+  ;; Đáp Enter giữ giá trị đã apply ở: layout, hướng giấy, tỉ
+  ;; lệ (Fit hoặc 1/N), offset (Center hoặc x,y), plot styles
+  ;; Yes/No + tên ctb (prompt tên bảng hiện cả khi styles = No,
+  ;; kiểm chứng 31-12), lineweights, shade plot. Khai tường
+  ;; minh theo bản apply (đọc qua pp-applied): tên máy in, khổ
+  ;; giấy, đơn vị giấy và upside down — hai prompt sau Enter
+  ;; không giữ giá trị apply (mặc định luôn Inches/No, kiểm
+  ;; chứng thực tế 31-12 trên AutoCAD 2022), còn máy in/khổ
+  ;; khai rõ để không lệ thuộc mặc định của phiên làm việc.
+  ;; Hướng giấy giữ nguyên bản apply, không tự xoay theo chiều
+  ;; rectang như bản cũ.
   ;; Trả mã: 0 = đã tạo được file, 2 = không tạo được file.
   ;; Xóa file cũ cùng tên trước để bước kiểm chứng file mới tin cậy.
   (if (findfile fpath) (vl-file-delete fpath))
+  (setq ap (pp-applied)
+        args (list "_Yes" ""
+                   (cond ((nth 0 ap)) (""))
+                   (cond ((nth 1 ap)) (""))))
+  ;; Đơn vị giấy: 'omit = máy raster, prompt không hiện, bỏ đáp án
+  (if (/= (nth 2 ap) 'omit)
+    (setq args (append args (list (cond ((nth 2 ap)) ("")))))
+  )
+  (setq args
+    (append args
+      (list ""                                  ; hướng giấy: bản apply
+            (cond ((nth 3 ap)) (""))            ; upside down: bản apply
+            "_Window" (list x1 y1) (list x2 y2)
+            ""                                  ; tỉ lệ: bản apply
+            ""                                  ; offset: bản apply
+            ""                                  ; plot styles: bản apply
+            ""                                  ; tên ctb: bản apply
+            ""                                  ; lineweights: bản apply
+            "")))                               ; shade/scale lw: bản apply
+  ;; Máy in thật thì -PLOT hỏi thêm "Write the plot to a file?"
+  ;; trước prompt tên file; đáp Yes để vẫn ra file như mục đích
+  ;; của lệnh. Máy ghi file (PDF/DWF/ảnh) không hỏi prompt này.
+  (if (not (nth 4 ap))
+    (setq args (append args (list "_Yes")))
+  )
+  (setq args (append args (list fpath "_No" "_Yes")))
   (vl-catch-all-apply
-    '(lambda ()
-       (command "_.-PLOT" "_Yes" ""
-                "DWG To PDF - NO PREVIEW.pc3"
-                paper
-                "_Millimeters"
-                (if (> (- x2 x1) (- y2 y1)) "_Landscape" "_Portrait")
-                "_No"
-                "_Window" (list x1 y1) (list x2 y2)
-                scaleans "_Center"
-                "_Yes" "monochrome.ctb" "_Yes"
-                ""
-                fpath "_No" "_Yes")
-     )
+    '(lambda () (apply 'command (cons "_.-PLOT" args)))
     nil)
   (if (vl-file-systime fpath) 0 2)
 )
 
 (defun c:PLOTPDF (/ *error* ent i en data mn mx bb sep rects notclosed
                    folder dwgbase pad bg fd r res ok fail vctr vsize fpath
-                   go mode smode denom paper scaleans note w h)
+                   go mode)
   (defun *error* (msg)
     (if bg (pp-setvar "BACKGROUNDPLOT" bg))
     (if fd (pp-setvar "FILEDIA" fd))
@@ -710,17 +776,9 @@
               ;; tránh màn hình bị nhảy khi hoàn tất lệnh
               (setq vctr (getvar "VIEWCTR")
                     vsize (getvar "VIEWSIZE"))
-              ;; --- Option tỉ lệ in: Fit (như cũ) hoặc Tile (tỉ lệ
-              ;; cố định 1/N, khổ giấy tự chọn theo từng khung) ---
-              (initget "Fit Scale")
-              (setq smode (getkword "\nPlot scale [Fit/Scale] <Fit>: "))
-              (if (not smode) (setq smode "Fit"))
-              (if (= smode "Scale")
-                (progn
-                  (setq denom (getreal "\nScale denominator for 1/N <100>: "))
-                  (if (or (not denom) (<= denom 0)) (setq denom 100.0))
-                )
-              )
+              ;; Tỉ lệ/khổ giấy/máy in: lấy nguyên theo bản đã
+              ;; Apply to Layout, lệnh không hỏi Fit/Scale nữa
+              ;; (bản mềm dẻo 2026-12-31).
               ;; --- In từng rectang theo thứ tự đã chọn ---
               (setq dwgbase (vl-filename-base (getvar "DWGNAME"))
                     pad (strlen (itoa (length rects)))
@@ -739,26 +797,10 @@
                                                 '("\\" "/"))
                                       "" sep)
                                     dwgbase "_" (pp-pad i pad) ".pdf"))
-                (setq w (- (nth 3 r) (nth 1 r))
-                      h (- (nth 4 r) (nth 2 r))
-                      paper "ISO A4 (297.00 x 210.00 MM)"
-                      scaleans "_Fit"
-                      note "")
-                (if (= smode "Scale")
-                  (progn
-                    (setq scaleans (pps-scale-str denom)
-                          paper (pps-paper-for w h denom))
-                    (if (not paper)
-                      (setq paper "ISO A0 (1189.00 x 841.00 MM)"
-                            scaleans "_Fit"
-                            note " (frame larger than A0 at this scale - fitted to A0)")
-                    )
-                  )
-                )
                 (setq res (vl-catch-all-apply
                             'pp-plot-one
                             (list (nth 1 r) (nth 2 r)
-                                  (nth 3 r) (nth 4 r) fpath paper scaleans)))
+                                  (nth 3 r) (nth 4 r) fpath)))
                 (cond
                   ((vl-catch-all-error-p res)
                    (setq fail (1+ fail)))
@@ -770,7 +812,7 @@
                                   ".pdf - " (itoa (vl-file-size fpath))
                                   " bytes"
                                   (if (<= (vl-file-size fpath) 1353)
-                                    " (blank page?)" "") note)))
+                                    " (blank page?)" ""))))
                   (T (setq fail (1+ fail)))
                 )
               )
@@ -808,5 +850,5 @@
   (princ)
 )
 
-(princ "\nPLOTPDF loaded - run PLOTPDF, choose Pick (click each rectangle) or Scan (pick P1->P2 to find frames in bulk), choose a folder, choose Fit or Scale (fixed ratio), then print. Run PLOTPDFRESET to clear the printed list.")
+(princ "\nPLOTPDF loaded - first Apply your plot settings in the Plot dialog (printer, paper, scale, ctb), then run PLOTPDF, choose Pick (click each rectangle) or Scan (pick P1->P2 to find frames in bulk), choose a folder, and print with the applied settings. Run PLOTPDFRESET to clear the printed list.")
 (princ)
