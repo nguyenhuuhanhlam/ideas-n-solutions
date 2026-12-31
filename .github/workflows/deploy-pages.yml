@@ -32,6 +32,7 @@ jobs:
             gis-tt16-node-model/package-lock.json
             sequence-diagram/package-lock.json
             sql-node-designer/package-lock.json
+            osi-simulator/package-lock.json
       # Mỗi app nằm trong thư mục riêng; build với base là subpath Pages của app đó
       - run: npm ci
         working-directory: timeline-projects
@@ -69,6 +70,11 @@ jobs:
       # base của sql-node-designer là './' trong vite.config.js nên build trần
       - run: npm run build
         working-directory: sql-node-designer
+      - run: npm ci
+        working-directory: osi-simulator
+      # base cua osi-simulator la './' trong vite.config.ts nen build tran
+      - run: npm run build
+        working-directory: osi-simulator
       # vvvv-modern editor: strip type TS bằng Node 22, không dependency
       - uses: actions/setup-node@v4
         with:
@@ -77,7 +83,7 @@ jobs:
         working-directory: vvvv-modern
       # Ghép các app + trang chủ ở root thành một site duy nhất
       - run: |
-          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper _site/qr-reader _site/jungle-solitaire _site/cbr-reader _site/twenty-app-shell _site/sequence-diagram _site/sql-node-designer _site/bai-viet-hay _site/vvvv-modern
+          mkdir -p _site/timeline-projects _site/english-learning _site/synaps-draft _site/photo-app _site/command-map _site/gis-tt16-node-model _site/hairline-ui _site/mientay-demo _site/autocad-lisp _site/chinese-read _site/anime-chat _site/twenty-clone _site/agri-sales _site/cafe-manager _site/thoi-khoa-bieu-6a5 _site/midi-mod-player _site/tracker-ui _site/word-receipts _site/terminal-whisper _site/qr-reader _site/jungle-solitaire _site/cbr-reader _site/twenty-app-shell _site/sequence-diagram _site/sql-node-designer _site/bai-viet-hay _site/vvvv-modern _site/osi-simulator
           cp -r timeline-projects/dist/* _site/timeline-projects/
           cp -r english-learning/dist/* _site/english-learning/
           cp -r synaps-draft/web/dist/* _site/synaps-draft/
@@ -105,6 +111,7 @@ jobs:
           cp -r sql-node-designer/dist/* _site/sql-node-designer/
           cp -r bai-viet-hay/* _site/bai-viet-hay/
           cp -r vvvv-modern/editor/* _site/vvvv-modern/
+          cp -r osi-simulator/dist/* _site/osi-simulator/
           cp index.html _site/index.html
       - uses: actions/configure-pages@v5
         with:
