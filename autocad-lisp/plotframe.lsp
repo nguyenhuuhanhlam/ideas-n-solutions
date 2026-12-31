@@ -1,7 +1,12 @@
-;;; PLOTPDF.LSP — In hàng loạt vùng rectang ra PDF (model space)
+;;; PLOTFRAME.LSP — In hàng loạt vùng rectang theo khung (model space)
+;;;
+;;; Đổi tên 2026-12-31: lệnh chính PLOTFRAME (trước là PLOTPDF,
+;;; vì bản mềm dẻo in theo máy in đã Apply — PDF hoặc máy in
+;;; thật — không hẳn luôn ra PDF). PLOTPDF và PLOTPDFRESET vẫn
+;;; giữ làm alias gọi cùng hàm cho quen tay.
 ;;;
 ;;; Cách dùng: APPLOAD file này trong AutoCAD, ở model space (hoặc
-;;; paper space của layout), gõ lệnh PLOTPDF, click chọn từng rectang
+;;; paper space của layout), gõ lệnh PLOTFRAME, click chọn từng rectang
 ;;; theo thứ tự muốn in, Enter để kết thúc chọn, rồi chọn thư mục lưu.
 ;;;
 ;;; - Mỗi rectang (polyline khép kín) là 1 vùng in -> 1 file PDF riêng.
@@ -15,14 +20,14 @@
 ;;;   là các dấu tự mất.
 ;;; - Rectang đã in thành công ở lần chạy trước (trong cùng phiên
 ;;;   mở bản vẽ) sẽ bị bỏ qua khi click lại, tránh chọn lại in
-;;;   trùng. Muốn in lại từ đầu thì chạy lệnh PLOTPDFRESET để xóa
+;;;   trùng. Muốn in lại từ đầu thì chạy lệnh PLOTFRAMERESET để xóa
 ;;;   danh sách đã in.
 ;;; - Cách in (sửa mềm dẻo 2026-12-31): mỗi rectang in bằng lệnh
 ;;;   -PLOT ở chế độ CHI TIẾT, nhưng KHÔNG khai cứng máy in/khổ
 ;;;   giấy/tỉ lệ/plot style nữa — in theo đúng cấu trúc setting
 ;;;   đã Apply to Layout trước đó trong hộp thoại Plot (hoặc Page
-;;;   Setup) của layout/model hiện tại. Trước khi chạy PLOTPDF,
-;;;   mở Plot một lần, chỉnh máy in PDF, khổ giấy, tỉ lệ, ctb...
+;;;   Setup) của layout/model hiện tại. Trước khi chạy PLOTFRAME,
+;;;   mở Plot một lần, chỉnh máy in (PDF hoặc máy in thật), khổ giấy, tỉ lệ, ctb...
 ;;;   rồi bấm "Apply to Layout" (không cần in thật). Lệnh chỉ tự
 ;;;   khai vùng Window + 2 góc của từng rectang và tên file PDF;
 ;;;   các prompt còn lại đáp Enter giữ giá trị đã apply. Hai
@@ -43,8 +48,7 @@
 ;;;   trên Mac lùi về getfiled. Từ bản mềm dẻo 31-12, pp-plot-one
 ;;;   đọc page setup qua ActiveX (chỉ Windows có) để khai tường
 ;;;   minh đơn vị giấy + upside down; trên Mac không đọc được thì
-;;;   hai prompt đó đáp Enter (Inches/No) — chạy trên Mac nên
-;;;   dùng bản PLOTPDFM riêng như trước.
+;;;   hai prompt đó đáp Enter (Inches/No).
 ;;;   Thêm nữa (test Mac tối 26-11): biến BACKGROUNDPLOT bị Mac
 ;;;   từ chối đặt ("AutoCAD variable setting rejected") vì Mac
 ;;;   không có in nền — lỗi đó từng làm lệnh chết ngay sau bước
@@ -55,7 +59,7 @@
 ;;; - Khung nhìn (view) được giữ nguyên như trước khi chạy lệnh.
 ;;; - Rectang trên layer khóa vẫn in bình thường (in không sửa entity).
 ;;;
-;;; NÂNG CẤP 2026-11-28 — nối PLOTSCAN vào PLOTPDF (đã thảo luận
+;;; NÂNG CẤP 2026-11-28 — nối PLOTSCAN vào lệnh in khung (nay là PLOTFRAME) (đã thảo luận
 ;;; và kiểm chứng riêng bằng lệnh PLOTSCAN trước khi nối):
 ;;; - Thêm CHẾ ĐỘ CHỌN "Scan" bên cạnh chế độ cũ "Pick"
 ;;;   (mặc định vẫn là Pick, hành vi cũ không đổi): pick P1
@@ -161,7 +165,7 @@
   (if (not path)
     (progn
       (setq f (getfiled "Select output folder: open the folder and click OK (the file name is only a placeholder)"
-                        "plotpdf.pdf" "pdf" 1))
+                        "plotframe.pdf" "pdf" 1))
       (if f (setq path (vl-filename-directory f)))
     )
   )
@@ -286,7 +290,7 @@
 (setq *pps-tol* 0.5)           ; dung sai hinh hoc (don vi ban ve)
 
 (defun pps-area (r)
-  ;; r = (ename x1 y1 x2 y2 handle) — cùng khuôn rects của PLOTPDF
+  ;; r = (ename x1 y1 x2 y2 handle) — cùng khuôn rects của PLOTFRAME
   (* (- (nth 3 r) (nth 1 r)) (- (nth 4 r) (nth 2 r)))
 )
 
@@ -454,7 +458,7 @@
                   kept containers round changed newkept k childs sub
                   plaus ordered out skipped conf s blocked d r)
   ;; Quét 1 vùng P1 -> P2, trả danh sách rects đã sắp xếp đúng
-  ;; khuôn của PLOTPDF (ename x1 y1 x2 y2 handle), đã lọc bỏ
+  ;; khuôn của PLOTFRAME (ename x1 y1 x2 y2 handle), đã lọc bỏ
   ;; rectang in rồi ở lần chạy trước, đã đánh dấu ảo và đã hỏi
   ;; xác nhận in. Hủy/không có khung thì trả nil.
   (setq p1u (getpoint "\nPick first corner P1 of the scan region: "))
@@ -596,7 +600,7 @@
   ;;           là máy in thật (khi đó -PLOT hỏi thêm "Write the
   ;;           plot to a file?"), 'unknown nếu không đọc được
   ;; Không có ActiveX (Mac, accoreconsole) thì mọi phần tử nil/
-  ;; 'unknown và pp-plot-one đáp Enter như bản PLOTPDFM.
+  ;; 'unknown và pp-plot-one đáp Enter giữ mặc định.
   ;; Lưu ý bài học HATCHSOLID: không truyền hàm wrapper vla-*
   ;; dạng symbol cho vl-catch-all-apply — gọi thẳng trong lambda.
   (setq vals (list nil nil nil nil 'unknown))
@@ -699,7 +703,7 @@
   (if (vl-file-systime fpath) 0 2)
 )
 
-(defun c:PLOTPDF (/ *error* ent i en data mn mx bb sep rects notclosed
+(defun c:PLOTFRAME (/ *error* ent i en data mn mx bb sep rects notclosed
                    folder dwgbase pad bg fd r res ok fail vctr vsize fpath
                    go mode)
   (defun *error* (msg)
@@ -843,12 +847,16 @@
   (princ)
 )
 
-(defun c:PLOTPDFRESET ()
+(defun c:PLOTFRAMERESET ()
   ;; Xóa danh sách rectang đã in, để chọn in lại từ đầu.
   (setq *pp-printed* nil)
   (princ "\nPrinted list cleared - you can select and print everything again.")
   (princ)
 )
 
-(princ "\nPLOTPDF loaded - first Apply your plot settings in the Plot dialog (printer, paper, scale, ctb), then run PLOTPDF, choose Pick (click each rectangle) or Scan (pick P1->P2 to find frames in bulk), choose a folder, and print with the applied settings. Run PLOTPDFRESET to clear the printed list.")
+;; Alias tên cũ (trước 31-12-2026) — gọi cùng hàm, giữ quen tay.
+(defun c:PLOTPDF () (c:PLOTFRAME))
+(defun c:PLOTPDFRESET () (c:PLOTFRAMERESET))
+
+(princ "\nPLOTFRAME loaded - first Apply your plot settings in the Plot dialog (printer, paper, scale, ctb), then run PLOTFRAME (alias PLOTPDF), choose Pick (click each rectangle) or Scan (pick P1->P2 to find frames in bulk), choose a folder, and print with the applied settings. Run PLOTFRAMERESET (alias PLOTPDFRESET) to clear the printed list.")
 (princ)

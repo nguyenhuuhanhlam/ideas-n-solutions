@@ -1,6 +1,6 @@
 ;;; PLOTSCAN.LSP — Quét 1 vùng chọn, tìm đúng các khu vực in (chưa in)
 ;;;
-;;; Lệnh thử nghiệm đi kèm PLOTPDF, làm riêng để kiểm chứng bài toán
+;;; Lệnh thử nghiệm đi kèm PLOTFRAME, làm riêng để kiểm chứng bài toán
 ;;; CHỌN ĐÚNG KHU VỰC IN trước khi nối vào phần in:
 ;;;
 ;;; Cách dùng: APPLOAD file này trong AutoCAD, gõ lệnh PLOTSCAN,
@@ -12,7 +12,7 @@
 ;;; hay sửa entity thật trong bản vẽ; REGEN/REDRAW là dấu ảo mất.
 ;;; Danh sách khung tìm được (đã sắp xếp) lưu trong biến toàn cục
 ;;; *ps-last* dạng (ename x1 y1 x2 y2 handle) để bước sau nối vào
-;;; PLOTPDF dùng lại.
+;;; PLOTFRAME dùng lại.
 ;;;
 ;;; Thuật toán (đã thảo luận và chốt với user 2026-11-28):
 ;;; 1. Chọn Crossing qua P1/P2: rectang nào bị vùng chọn CHẠM vào
@@ -46,9 +46,9 @@
 ;;; giấy hợp lý, dung sai hình học *ps-tol* (đơn vị bản vẽ, mặc
 ;;; định 0,5 — bản vẽ mm).
 ;;;
-;;; Tương thích: tránh ActiveX (không vla-/vlax-) như PLOTPDF để
+;;; Tương thích: tránh ActiveX (không vla-/vlax-) như PLOTFRAME để
 ;;; chạy cả AutoCAD for Mac; khung bao tính từ đỉnh polyline.
-;;; Bài học từ HATCHSOLID/PLOTPDF: *error* luôn in thông báo lỗi
+;;; Bài học từ HATCHSOLID/PLOTFRAME: *error* luôn in thông báo lỗi
 ;;; thật; mỗi đối tượng xử lý có bắt lỗi riêng, một đối tượng lạ
 ;;; không làm chết cả lệnh.
 
@@ -87,7 +87,7 @@
 
 (defun ps-vertices (en data / elev pt pts e vd)
   ;; Danh sách đỉnh WCS (x y) của polyline, thuần entget/entnext
-  ;; như pp-bbox của PLOTPDF (không ActiveX, chạy được trên Mac).
+  ;; như pp-bbox của PLOTFRAME (không ActiveX, chạy được trên Mac).
   ;; LWPOLYLINE: điểm group 10 là OCS, đổi sang WCS bằng trans
   ;; với cao độ group 38. POLYLINE cũ: điểm 10 của VERTEX là WCS.
   (setq pts nil)
@@ -244,7 +244,7 @@
 
 (defun ps-digit (ch)
   ;; Các nét vẽ của 1 chữ số trên lưới x: 0..2, y: 0..3.
-  ;; Sao từ pp-digit của PLOTPDF để hai file nạp chung không
+  ;; Sao từ pp-digit của PLOTFRAME để hai file nạp chung không
   ;; đụng tên hàm mà vẫn cùng một kiểu số.
   (cdr
     (assoc ch
@@ -266,7 +266,7 @@
 (defun ps-mark (x1 y1 x2 y2 n / s len dh unit dw gap tw ox oy i dx sg vecs)
   ;; Đánh dấu ẢO màu đỏ: khung theo đúng khu vực in + số thứ tự
   ;; to ở giữa (cao 40% chiều cao khung). Vẽ bằng grvecs như
-  ;; pp-mark của PLOTPDF — đồ họa tạm, REGEN/REDRAW là tự mất.
+  ;; pp-mark của PLOTFRAME — đồ họa tạm, REGEN/REDRAW là tự mất.
   (setq s (itoa n)
         len (strlen s)
         dh (* 0.4 (- y2 y1))
@@ -306,7 +306,7 @@
     (princ)
   )
 
-  ;; Chặn trường hợp đang ở trong viewport của layout như PLOTPDF:
+  ;; Chặn trường hợp đang ở trong viewport của layout như PLOTFRAME:
   ;; tọa độ lúc đó không phải tọa độ model.
   (if (and (= (getvar "TILEMODE") 0) (> (getvar "CVPORT") 1))
     (princ "\nYou are inside a viewport - exit and run again.")
