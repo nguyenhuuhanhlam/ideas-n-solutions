@@ -1,0 +1,163 @@
+/*
+ * NSDT — chi tiết đợt nghỉ dưới hàng nhân viên đang mở:
+ * mỗi dòng đợt nghỉ là một "viên" nền tím thật nhẹ ôm vừa
+ * phần text xuất hiện (fit-content, không tô cả row),
+ * hai đầu bo tròn hoàn toàn kiểu pill.
+ * Sáng: #f1eafd; Tối: #2a2438 (tím đậm rất nhẹ).
+ * light-dark() theo color-scheme của theme Astryx nên tự đổi
+ * theo chế độ Sáng/Tối/Theo hệ thống; chữ dùng token của theme
+ * nên tương phản giữ nguyên ở cả hai mode.
+ */
+@scope ([data-astryx-theme]) {
+  .nsdt-leave-detail {
+    padding: 8px 12px;
+  }
+
+  .nsdt-leave-pill {
+    align-self: flex-start;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    background-color: light-dark(#f1eafd, #2a2438);
+    border-radius: 999px;
+    padding: 4px 14px;
+  }
+}
+
+
+/*
+ * Quy tắc thanh lọc/công cụ cho mọi app của user: mỗi dòng canh
+ * đúng center theo chiều dọc (align-items: center), chiều cao
+ * control đồng nhất (cùng size sm), không phần tử nào lệch lên
+ * xuống. Thanh nhiều control thì NGẮT THÀNH 2 DÒNG ở vị trí hợp
+ * lý theo nhóm ý nghĩa, không kéo dài một dòng gây cuộn ngang.
+ * Hành động phụ như tải/làm mới dữ liệu hỗ trợ chỉ dùng icon
+ * nhỏ kèm tooltip, và button phải nằm cùng dòng/cạnh đúng
+ * thành phần nó liên quan (VD icon làm mới đơn vị/loại phép
+ * nằm cùng dòng đơn vị/loại phép).
+ */
+@scope ([data-astryx-theme]) {
+  /* Xếp các dòng của thanh lọc, khoảng cách hai dòng gọn. */
+  .nsdt-toolbar-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Một dòng của thanh lọc: một line, canh đúng center dọc. */
+  .nsdt-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .nsdt-toolbar > * {
+    flex: none;
+  }
+}
+
+/*
+ * Nút Thêm/Sửa ở header ngay sau tiêu đề app: Thêm xanh lá,
+ * Sửa cam, chữ/icon trắng. Astryx Button không có variant
+ * xanh/cam nên override scoped đúng nút này; hover/active
+ * đậm hơn một bậc; light-dark() giữ sắc + tương phản Sáng/Tối.
+ */
+@scope ([data-astryx-theme]) {
+  button.nsdt-context-action,
+  button.nsdt-context-action svg { color: #ffffff; }
+  button.nsdt-context-action--add {
+    background-color: light-dark(#177245, #1e8a4c);
+    border-color: light-dark(#177245, #1e8a4c);
+  }
+  button.nsdt-context-action--add:hover {
+    background-color: light-dark(#125c37, #177245);
+    border-color: light-dark(#125c37, #177245);
+  }
+  button.nsdt-context-action--add:active {
+    background-color: light-dark(#0e4a2c, #125c37);
+    border-color: light-dark(#0e4a2c, #125c37);
+  }
+  button.nsdt-context-action--edit {
+    background-color: light-dark(#b45309, #c2610a);
+    border-color: light-dark(#b45309, #c2610a);
+  }
+  button.nsdt-context-action--edit:hover {
+    background-color: light-dark(#92400e, #a85408);
+    border-color: light-dark(#92400e, #a85408);
+  }
+  button.nsdt-context-action--edit:active {
+    background-color: light-dark(#78350f, #92400e);
+    border-color: light-dark(#78350f, #92400e);
+  }
+}
+/*
+ * Chọn row đợt nghỉ để sửa: viên tím bấm chọn được, row được
+ * chọn viền cam (màu nút Sửa) + nền đậm hơn; icon bút ở cuối
+ * viên hiện khi hover hoặc khi row đang chọn.
+ */
+@scope ([data-astryx-theme]) {
+  .nsdt-leave-pill {
+    cursor: pointer;
+    border: 1.5px solid transparent;
+  }
+  .nsdt-leave-pill:hover {
+    border-color: light-dark(#c9b8f2, #4a3f6b);
+  }
+  .nsdt-leave-pill:focus-visible {
+    outline: 2px solid light-dark(#b45309, #c2610a);
+    outline-offset: 2px;
+  }
+  .nsdt-leave-pill--selected {
+    background-color: light-dark(#e3d5fb, #3a2f57);
+    border-color: light-dark(#b45309, #c2610a);
+  }
+  .nsdt-leave-pill-edit {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0;
+  }
+  .nsdt-leave-pill:hover .nsdt-leave-pill-edit,
+  .nsdt-leave-pill--selected .nsdt-leave-pill-edit {
+    opacity: 1;
+  }
+}
+
+/*
+ * Form nhiều dòng đợt nghỉ: mỗi dòng là một khối viền nhẹ, dòng
+ * được chọn viền cam + nền tím thật nhẹ; badge nhỏ cho dòng đang
+ * chọn (cam) và dòng mới thêm (xanh lá). Hàng trường trong dòng
+ * ngắt dòng hợp lý theo nhóm, canh đều mép dưới của control có
+ * nhãn, không kéo dài gây cuộn ngang.
+ */
+@scope ([data-astryx-theme]) {
+  .nsdt-leave-row {
+    border: 1.5px solid light-dark(#e2e2e2, #3a3a3a);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .nsdt-leave-row--selected {
+    border-color: light-dark(#b45309, #c2610a);
+    background-color: light-dark(#faf7ff, #241f33);
+  }
+  .nsdt-leave-row-badge {
+    font-size: 12px;
+    line-height: 1;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .nsdt-leave-row-badge--selected {
+    background-color: light-dark(#b45309, #c2610a);
+  }
+  .nsdt-leave-row-badge--new {
+    background-color: light-dark(#177245, #1e8a4c);
+  }
+  .nsdt-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+}

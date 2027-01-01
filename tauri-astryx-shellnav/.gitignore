@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/target-new/
+src-tauri/target-fixed/
+nsdt-aux-cache.json
+nsdt-aux-cache.json.tmp
+.env
+.env.*
+*.log
+shots/
+.DS_Store

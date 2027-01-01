@@ -1,0 +1,48 @@
+/*
+ * Typography theo lưu ý của user (2027-01-01):
+ * heading không cần quá to, độ đậm tối đa Medium (500),
+ * ưu tiên hiển thị nhiều nội dung.
+ *
+ * Override token của Astryx tại một chỗ, ngoài @layer để thắng
+ * @layer astryx-theme của theme-neutral. Giá trị gốc (desktop):
+ * heading-1 24px/600, heading-4 14px/700, body 14px/400.
+ */
+@scope ([data-astryx-theme]) {
+  :scope {
+    /* Chặn mọi độ đậm trên Medium: nút, mục đang chọn, chữ nhấn. */
+    --font-weight-semibold: 500;
+    --font-weight-bold: 500;
+
+    --text-heading-1-size: 1.0625rem; /* 17px */
+    --text-heading-1-weight: var(--font-weight-medium);
+    --text-heading-1-leading: 1.35;
+
+    --text-heading-2-size: 1rem; /* 16px */
+    --text-heading-2-weight: var(--font-weight-medium);
+    --text-heading-2-leading: 1.375;
+
+    --text-heading-3-size: 0.9375rem; /* 15px */
+    --text-heading-3-weight: var(--font-weight-medium);
+    --text-heading-3-leading: 1.4;
+
+    --text-heading-4-size: 0.875rem; /* 14px */
+    --text-heading-4-weight: var(--font-weight-medium);
+    --text-heading-4-leading: 1.4;
+
+    --text-heading-5-size: 0.8125rem; /* 13px */
+    --text-heading-5-weight: var(--font-weight-medium);
+    --text-heading-5-leading: 1.45;
+
+    --text-heading-6-size: 0.75rem; /* 12px */
+    --text-heading-6-weight: var(--font-weight-medium);
+    --text-heading-6-leading: 1.45;
+
+    --text-large-weight: var(--font-weight-medium);
+    /* Thân chữ giữ 14px, supporting 12px như gốc. */
+  }
+
+  b,
+  strong {
+    font-weight: var(--font-weight-medium);
+  }
+}
