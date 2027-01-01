@@ -3,7 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { TopNav } from '@astryxdesign/core/TopNav';
 import { TopNavHeading } from '@astryxdesign/core/TopNav';
-import { SideNav, SideNavSection, SideNavItem } from '@astryxdesign/core/SideNav';
+import { SideNav, SideNavItem } from '@astryxdesign/core/SideNav';
+import { TreeList } from '@astryxdesign/core/TreeList';
 import { CommandPalette } from '@astryxdesign/core/CommandPalette';
 import { createStaticSource } from '@astryxdesign/core/Typeahead';
 import { Button } from '@astryxdesign/core/Button';
@@ -79,6 +80,12 @@ const SettingsIcon = makeIcon(
   <>
     <circle cx="12" cy="12" r="3.2" />
     <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+  </>,
+);
+
+const FolderIcon = makeIcon(
+  <>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
   </>,
 );
 
@@ -1993,21 +2000,43 @@ export default function App({ themeMode, setThemeMode }) {
     />
   );
 
-  // SideNav thu gọn thành rail icon-only: mục điều hướng phải là
-  // SideNavItem có icon (TreeList không biết trạng thái thu gọn nên
-  // nhãn bị bóp vỡ dòng). Controlled collapsed để ẩn chữ chân
-  // sidebar khi rail hẹp.
+  // Sidebar dạng tree folder như template Shell Nav: khi mở rộng,
+  // nhóm là mục cha mở/thu gọn được, trang là mục con thụt cấp kèm
+  // đường nối cấp bậc (TreeList variant lineGuides). Khi thu gọn,
+  // chuyển sang rail icon-only bằng SideNavItem có icon — TreeList
+  // không biết trạng thái thu gọn nên để nguyên sẽ bóp vỡ nhãn.
+  // Không thêm mục nào: cây chỉ gồm đúng các trang đang có trong
+  // điều hướng; trang con ẩn Thêm/Sửa vẫn sáng mục Kiểm tra.
   const navPages = PAGES.filter((p) => p.inNav !== false);
   const groups = [...new Set(navPages.map((p) => p.group))];
+  const treeItems = groups.map((group) => ({
+    id: `group-${group}`,
+    label: group,
+    startContent: <FolderIcon width={16} height={16} />,
+    // Nhóm chứa trang hiện tại luôn mở; các nhóm khác mở sẵn để
+    // thấy toàn bộ menu, user tự thu gọn khi muốn.
+    isExpanded: true,
+    children: navPages
+      .filter((p) => p.group === group)
+      .map((p) => {
+        const PageIcon = p.icon;
+        return {
+          id: p.id,
+          label: p.label,
+          startContent: <PageIcon width={16} height={16} />,
+          isSelected: selectedNavPage === p.id,
+          onClick: () => goPage(p.id),
+        };
+      }),
+  }));
   const sideNav = (
     <SideNav
       resizable
       collapsible={{ isCollapsed: navCollapsed, onCollapsedChange: setNavCollapsed }}
       footer={navCollapsed ? null : <Text type="supporting">Tauri v2 + Astryx 0.7.36</Text>}
     >
-      {groups.map((group) => (
-        <SideNavSection key={group} title={group}>
-          {navPages.filter((p) => p.group === group).map((p) => (
+      {navCollapsed
+        ? navPages.map((p) => (
             <SideNavItem
               key={p.id}
               label={p.label}
@@ -2015,15 +2044,26 @@ export default function App({ themeMode, setThemeMode }) {
               isSelected={selectedNavPage === p.id}
               onClick={() => goPage(p.id)}
             />
-          ))}
-        </SideNavSection>
-      ))}
+          ))
+        : (
+            <TreeList
+              aria-label="Điều hướng chính"
+              density="compact"
+              variant="lineGuides"
+              items={treeItems}
+            />
+          )}
     </SideNav>
   );
 
   return (
     <>
+      {/* Bo cong vùng content khá to: đệm nền 12px (contentPadding
+          3) cộng thêm 12px trái/trên qua wrapper dùng chung, tổng
+          trái/trên 24px, phải/dưới 12px — cụm nội dung lùi khỏi
+          đường bo, vẫn giữ mật độ hiển thị. */}
       <AppShell topNav={topNav} sideNav={sideNav} contentPadding={3}>
+        <div style={{ paddingLeft: 12, paddingTop: 12 }}>
         {page === 'overview' && <OverviewPage go={goPage} openPalette={() => setPaletteOpen(true)} />}
         {page === 'system' && <SystemPage />}
         {page === 'notes' && <NotesPage />}
@@ -2034,6 +2074,7 @@ export default function App({ themeMode, setThemeMode }) {
         {page === 'leave-add' && (
           <LeaveAddPage key={leaveFormSeed.nonce} seed={leaveFormSeed} />
         )}
+        </div>
       </AppShell>
       <CommandPalette
         isOpen={paletteOpen}
